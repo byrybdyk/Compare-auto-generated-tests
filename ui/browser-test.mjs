@@ -12,8 +12,12 @@ try {
   assert.match(page.url(), /\?run=[a-f0-9]{32}$/);
   await page.reload();
   await page.getByText("Fixture check passed.", { exact: true }).waitFor();
-  await page.getByText("PASS", { exact: true }).waitFor();
-  console.log("Browser run and persisted result passed.");
+  await page.getByText("Buggy PASS", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Run BugsInPy pilot" }).click();
+  await page.getByText("Fixed PASS", { exact: true }).waitFor();
+  await page.getByText("Buggy FAIL", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Download Mock ZIP" }).waitFor();
+  console.log("Browser fixture and pilot runs passed.");
 } finally {
   await browser.close();
 }

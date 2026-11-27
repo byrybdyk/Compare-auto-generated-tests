@@ -5,7 +5,7 @@ from hashlib import sha256
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-URL = "http://127.0.0.1:8000/fixture/buggy"
+URL = "http://127.0.0.1:8000/jobs"
 ISOLATION_PROBE = """
 import os
 from pathlib import Path

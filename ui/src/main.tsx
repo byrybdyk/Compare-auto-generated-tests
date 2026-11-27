@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -8,6 +8,8 @@ type Event = {
   code?: string;
   reason?: string;
   buggy?: {status: string; logs: string};
+  fixed?: {status: string; logs: string};
+  metrics?: {D: number | string; F: number | string};
 };
 
 function App() {
@@ -39,14 +41,14 @@ function App() {
     };
   }, [id]);
 
-  async function start() {
+  async function start(defect: string) {
     setStarting(true);
     setError("");
     try {
       const response = await fetch("/api/runs", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: "{}",
+        body: JSON.stringify({defect}),
       });
       if (!response.ok) throw new Error("Could not start run.");
       const data: {id: string} = await response.json();
@@ -62,8 +64,9 @@ function App() {
 
   return <main>
     <h1>Test Generation Benchmark</h1>
-    <p>Method A · Mock Provider · Buggy fixture</p>
-    <button disabled={starting} onClick={() => void start()}>Run experiment</button>
+    <p>Method A · Mock Provider</p>
+    <button disabled={starting} onClick={() => void start("score-fixture")}>Run experiment</button>
+    <button disabled={starting} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>
     {error && <p role="alert">{error}</p>}
     <section aria-live="polite">
       {events.map((event, index) => <article key={index}>
@@ -71,7 +74,10 @@ function App() {
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}
         {event.code && <pre>{event.code}</pre>}
         {event.reason && <p>{event.reason}</p>}
-        {event.buggy && <><p>{event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
+        {event.buggy && <><p>Buggy {event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
+        {event.fixed && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
+        {event.metrics && <><p>D {event.metrics.D} · F {event.metrics.F}</p>
+          <a href={`/api/runs/${id}/export`}>Download Mock ZIP</a></>}
       </article>)}
     </section>
   </main>;

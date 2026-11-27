@@ -46,3 +46,22 @@ node ui/browser-test.mjs
 
 The browser check uses installed Microsoft Edge by default. Set
 `BENCHMARK_BROWSER` to another installed Playwright browser channel.
+
+## Method A on the BugsInPy pilot
+
+Build the two evaluation images before starting Compose. They contain only
+the corresponding original library code and Python runtime.
+
+```powershell
+foreach ($revision in 'buggy', 'fixed') {
+    docker build --target "evaluation-$revision" -t "compare-v01-evaluation:$revision" pilots/youtube-dl-1
+    if ($LASTEXITCODE) { throw "Build failed for $revision" }
+}
+docker compose up --build
+```
+
+**Run BugsInPy pilot** executes the generated check in independent Buggy and
+Fixed containers. It shows the outcomes and D/F on the run page. The Mock ZIP
+contains the initial configuration, input context, generated check, stage
+events, outcomes, metrics, and versioned manifest. Mock outcomes are marked
+as demonstration data.

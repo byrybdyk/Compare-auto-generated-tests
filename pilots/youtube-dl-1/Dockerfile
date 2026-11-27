@@ -14,3 +14,9 @@ ADD --unpack=true --checksum=sha256:26790fd4f0ee95bb4b8cb266e296dbae35dbede4d7c2
 WORKDIR /opt/source/youtube-dl-99036a1298089068dcf80c0985bfcc3f8c24f281
 COPY --from=regression-fixed /opt/source/youtube-dl-1cc47c667419e0eadc0a6989256ab7b276852adf/test/test_utils.py /opt/source/youtube-dl-99036a1298089068dcf80c0985bfcc3f8c24f281/test/test_utils.py
 CMD ["python", "-m", "unittest", "-q", "test.test_utils.TestUtil.test_match_str"]
+
+FROM runtime AS evaluation-buggy
+COPY --from=regression-buggy /opt/source/youtube-dl-99036a1298089068dcf80c0985bfcc3f8c24f281/youtube_dl /usr/local/lib/python3.7/site-packages/youtube_dl
+
+FROM runtime AS evaluation-fixed
+COPY --from=regression-fixed /opt/source/youtube-dl-1cc47c667419e0eadc0a6989256ab7b276852adf/youtube_dl /usr/local/lib/python3.7/site-packages/youtube_dl

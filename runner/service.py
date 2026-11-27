@@ -14,11 +14,11 @@ PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e
 LOG_LIMIT = 32_768
 
 
-class BuggyJob(BaseModel, extra="forbid"):
+class TestJob(BaseModel, extra="forbid"):
     run_id: str = Field(pattern=r"^[a-f0-9]{32}$")
-    defect: Literal["score-fixture"]
-    revision: Literal["buggy"]
-    environment: Literal["python-3.12"]
+    defect: Literal["score-fixture", "youtube-dl-1"]
+    revision: Literal["buggy", "fixed"]
+    environment: Literal["python-3.12", "python-3.7"]
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     code: str = Field(min_length=1, max_length=16_384)
     budget: float = Field(gt=0, le=120)
@@ -29,10 +29,18 @@ async def collect_output(stream: asyncio.StreamReader, output: bytearray) -> Non
         output.extend(chunk[:max(0, LOG_LIMIT - len(output))])
 
 
-@app.post("/fixture/buggy")
-async def execute(job: BuggyJob):
+@app.post("/jobs")
+async def execute(job: TestJob):
     if sha256(job.code.encode()).hexdigest() != job.artifact_sha256:
         raise HTTPException(status_code=422, detail="Artifact checksum mismatch")
+    if (job.defect, job.revision, job.environment) == ("score-fixture", "buggy", "python-3.12"):
+        image = PYTHON_IMAGE
+        program = BUGGY_CODE + job.code
+    elif job.defect == "youtube-dl-1" and job.environment == "python-3.7":
+        image = f"compare-v01-evaluation:{job.revision}"
+        program = job.code
+    else:
+        raise HTTPException(status_code=422, detail="Unsupported evaluation environment")
     name = f"compare-v01-{uuid4().hex}"
     create = await asyncio.create_subprocess_exec(
         "docker", "create", "-i", "--name", name, "--pull", "never",
@@ -40,7 +48,7 @@ async def execute(job: BuggyJob):
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--cpus", "0.5", "--memory", "128m", "--memory-swap", "128m",
         "--pids-limit", "32", "--log-driver", "none", "--tmpfs",
-        "/tmp:rw,nosuid,nodev,noexec,size=8m", PYTHON_IMAGE, "python", "-IBu", "-",
+        "/tmp:rw,nosuid,nodev,noexec,size=8m", image, "python", "-IBu", "-",
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
     )
     if await asyncio.wait_for(create.wait(), 10) != 0:
@@ -61,11 +69,12 @@ async def execute(job: BuggyJob):
             collect_output(process.stdout, output), collect_output(process.stderr, errors),
         )
         async with asyncio.timeout(job.budget):
-            process.stdin.write((BUGGY_CODE + job.code).encode())
+            process.stdin.write(program.encode())
             await process.stdin.drain()
             process.stdin.close()
             await asyncio.shield(drain)
             status = await process.wait()
+        duration = monotonic() - started
         inspect = await asyncio.create_subprocess_exec(
             "docker", "inspect", "--format", "{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}}", name,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
@@ -77,9 +86,12 @@ async def execute(job: BuggyJob):
             outcome, reason = "INFRASTRUCTURE_ERROR", "PROCESS_TERMINATED"
         else:
             outcome, reason = ("PASS", "COMPLETED") if status == 0 else ("FAIL", "NONZERO_EXIT")
+            if job.defect == "youtube-dl-1" and status != 0 and b"AssertionError" not in errors:
+                outcome, reason = "INCOMPATIBLE", "EXECUTION_ERROR"
     except TimeoutError:
         outcome, reason = "TIMEOUT", "BUDGET_EXHAUSTED"
         status = None
+        duration = monotonic() - started
     finally:
         cleanup = await asyncio.create_subprocess_exec(
             "docker", "rm", "-f", name,
@@ -103,5 +115,5 @@ async def execute(job: BuggyJob):
 
     stdout = output.decode("utf-8", errors="replace")
     stderr = errors.decode("utf-8", errors="replace")
-    return {"status": outcome, "stop_reason": reason, "duration": monotonic() - started,
+    return {"status": outcome, "stop_reason": reason, "duration": duration,
             "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}

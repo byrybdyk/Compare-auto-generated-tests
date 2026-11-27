@@ -4,3 +4,4 @@ button { background: #124e66; color: white; border: 0; border-radius: .4rem; pad
 article { background: white; margin-top: 1rem; padding: 1rem; border-radius: .4rem; }
 h2 { text-transform: capitalize; }
 pre { overflow: auto; background: #13253a; color: white; padding: 1rem; }
+button + button { margin-left: .5rem; }

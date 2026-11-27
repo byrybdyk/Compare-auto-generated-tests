@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import sqlite3
 from hashlib import sha256
@@ -7,13 +9,15 @@ from typing import Literal
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.fixture import BUGGY_CODE, REQUIREMENTS
-from app.method_a import Event, run_buggy
+from app.method_a import Event, run_buggy, run_pair
 from app.mock import generate_mock
 
 app = FastAPI()
@@ -22,6 +26,7 @@ RUN_LOCK = Lock()
 
 
 class RunSettings(BaseModel, extra="forbid"):
+    defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout"] = "success"
     budget: float = Field(default=120, gt=0, le=120)
 
@@ -36,13 +41,13 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
     def generate(context: dict[str, str], budget: float) -> tuple[str, float]:
         return generate_mock(context, budget, settings.scenario)
 
-    def execute(code: str, budget: float) -> Event:
+    def execute(revision: str, code: str, digest: str, budget: float) -> Event:
         request = Request(
-            "http://runner:8000/fixture/buggy",
+            "http://runner:8000/jobs",
             data=json.dumps({
-                "run_id": run_id, "defect": "score-fixture", "revision": "buggy",
-                "environment": "python-3.12", "code": code, "budget": budget,
-                "artifact_sha256": sha256(code.encode()).hexdigest(),
+                "run_id": run_id, "defect": settings.defect, "revision": revision,
+                "environment": "python-3.7" if settings.defect == "youtube-dl-1" else "python-3.12",
+                "code": code, "budget": budget, "artifact_sha256": digest,
             }).encode(),
             headers={"Content-Type": "application/json"},
         )
@@ -52,15 +57,26 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         except (URLError, TimeoutError):
             return {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
 
+    def publish(event: Event) -> None:
+        save(run_id, event)
+
     with RUN_LOCK:
-        run_buggy(generate, execute, BUGGY_CODE, REQUIREMENTS, settings.budget,
-                  lambda event: save(run_id, event))
+        if settings.defect == "youtube-dl-1":
+            buggy_code = Path("/pilot/buggy-context.txt").read_text(encoding="utf-8")
+            requirements = Path("/pilot/full.txt").read_text(encoding="utf-8")
+            publish({"stage": "context", "buggy_code": buggy_code, "requirements": requirements})
+            run_pair(generate, execute, buggy_code, requirements, settings.budget, publish)
+        else:
+            def execute_buggy(code: str, budget: float) -> Event:
+                return execute("buggy", code, sha256(code.encode()).hexdigest(), budget)
+
+            run_buggy(generate, execute_buggy, BUGGY_CODE, REQUIREMENTS, settings.budget, publish)
 
 
 @app.post("/api/runs", status_code=202)
 def start(settings: RunSettings, tasks: BackgroundTasks):
     run_id = uuid4().hex
-    save(run_id, {"stage": "queued", "provider": "Mock"})
+    save(run_id, {"stage": "queued", "provider": "Mock", "settings": settings.model_dump()})
     tasks.add_task(run_fixture, run_id, settings)
     return {"id": run_id}
 
@@ -73,6 +89,33 @@ def read(run_id: str):
     if not events:
         raise HTTPException(status_code=404, detail="Unknown run")
     return {"id": run_id, "events": events}
+
+
+@app.get("/api/runs/{run_id}/export")
+def export(run_id: str):
+    report = read(run_id)
+    events = report["events"]
+    if events[-1]["stage"] != "completed" or "metrics" not in events[-1]:
+        raise HTTPException(status_code=409, detail="Pilot report is unavailable")
+    archive = io.BytesIO()
+    metrics = events[-1]["metrics"]
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+        bundle.writestr("manifest.json", json.dumps({
+            "format_version": 1, "application_version": "0.1", "protocol_version": "0.1",
+            "run_id": run_id, "provider": "Mock", "scientific": False,
+        }))
+        bundle.writestr("events.json", json.dumps(events))
+        bundle.writestr("metrics.json", json.dumps(metrics))
+        checks = next((event["code"] for event in events if "code" in event), None)
+        if checks is not None:
+            bundle.writestr("checks.py", checks)
+        table = io.StringIO(newline="")
+        writer = csv.writer(table)
+        writer.writerow(["run_id", "provider", "D", "F"])
+        writer.writerow([run_id, "Mock", metrics["D"], metrics["F"]])
+        bundle.writestr("runs.csv", table.getvalue())
+    return Response(archive.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{run_id}.zip"'})
 
 
 DATABASE.parent.mkdir(parents=True, exist_ok=True)

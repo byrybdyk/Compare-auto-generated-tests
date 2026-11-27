@@ -1,22 +1,25 @@
+import io
 import json
 import os
 import time
 import unittest
 from urllib.request import Request, urlopen
+from zipfile import ZipFile
 
 BASE = os.environ.get("BENCHMARK_URL", "http://127.0.0.1:8000")
 
 
 class FixtureApiTests(unittest.TestCase):
-    def run_fixture(self, scenario):
+    def run_fixture(self, scenario, defect="score-fixture"):
         request = Request(
             f"{BASE}/api/runs",
-            data=json.dumps({"scenario": scenario, "budget": 0.2 if scenario == "timeout" else 5}).encode(),
+            data=json.dumps({"scenario": scenario, "defect": defect, "budget": 0.2 if scenario == "timeout" else 5}).encode(),
             headers={"Content-Type": "application/json"},
         )
         with urlopen(request, timeout=5) as response:
             self.assertEqual(response.status, 202)
             run_id = json.load(response)["id"]
+            self.run_id = run_id
         for _ in range(60):
             with urlopen(f"{BASE}/api/runs/{run_id}", timeout=5) as response:
                 events = json.load(response)["events"]
@@ -33,6 +36,22 @@ class FixtureApiTests(unittest.TestCase):
         self.assertIn("assert score", events[2]["code"])
         self.assertEqual(events[-1]["buggy"]["status"], "PASS")
         self.assertIn("Fixture check passed.", events[-1]["buggy"]["logs"])
+
+    def test_pilot_and_mock_zip(self):
+        events = self.run_fixture("success", "youtube-dl-1")
+        self.assertEqual(events[-1]["metrics"], {"D": 1, "F": 0})
+        self.assertEqual(events[-1]["reproduction"], "REPRODUCED")
+        self.assertEqual(events[-1]["buggy"]["status"], "FAIL")
+        self.assertEqual(events[-1]["fixed"]["status"], "PASS")
+        with urlopen(f"{BASE}/api/runs/{self.run_id}/export", timeout=5) as response:
+            archive = io.BytesIO(response.read())
+        with ZipFile(archive) as bundle:
+            manifest = json.loads(bundle.read("manifest.json"))
+            self.assertFalse(manifest["scientific"])
+            self.assertEqual(manifest["provider"], "Mock")
+            self.assertEqual(json.loads(bundle.read("metrics.json")), {"D": 1, "F": 0})
+            self.assertIn(b"assert match_str", bundle.read("checks.py"))
+            self.assertEqual(json.loads(bundle.read("events.json")), events)
 
     def test_invalid_code(self):
         events = self.run_fixture("invalid")
