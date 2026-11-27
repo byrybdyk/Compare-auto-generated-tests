@@ -10,6 +10,7 @@ const authenticated = process.argv.includes("--authenticated");
 const live = process.argv.includes("--live");
 const isolationProbe = process.argv.includes("--isolation-probe");
 const offlineTools = process.argv.includes("--offline-tools");
+const strictProfile = process.argv.includes("--strict-profile");
 const model = "gpt-6.2-sol";
 const disabledFeatures = [
   "shell_tool", "unified_exec", "multi_agent", "multi_agent_v2",
@@ -18,8 +19,11 @@ const disabledFeatures = [
 assert.ok(!live || authenticated, "--live requires --authenticated");
 assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe separately");
 assert.ok(!offlineTools || !authenticated, "The offline fixture must have no authenticated home");
+assert.ok(!strictProfile || offlineTools, "--strict-profile requires the credential-free offline fixture");
 const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
 assert.ok(codexHome, "Authenticated check requires a dedicated CODEX_HOME");
+const workspace = mkdtempSync("/tmp/admission-fixture-");
+const profile = "admission-read-input";
 const requests = [];
 const fixture = offlineTools ? createServer(async (request, response) => {
   const chunks = [];
@@ -46,6 +50,10 @@ const server = spawn("codex", [
   ...disabledFeatures.flatMap(feature => ["--disable", feature]),
   "-c", 'web_search="disabled"',
   "-c", "mcp_servers={}",
+  ...(strictProfile ? [
+    "-c", `default_permissions="${profile}"`,
+    "-c", `permissions.${profile}={filesystem={"${workspace}"="read","/auth"="deny"},network={enabled=false}}`,
+  ] : []),
   "app-server", "--listen", "stdio://",
 ], {
   stdio: ["pipe", "pipe", "inherit"],
@@ -96,7 +104,7 @@ try {
   server.stdin.write(JSON.stringify({
     id: 1,
     method: "initialize",
-    params: { clientInfo: { name: "v01_admission", version: "1" } },
+    params: {clientInfo: {name: "v01_admission", version: "1"}, capabilities: {experimentalApi: true}},
   }) + "\n");
 
   const message = await replyTo(1);
@@ -128,11 +136,11 @@ try {
     console.log("App Server stdio handshake and expected offline account status passed.");
   }
 
-  const workspace = mkdtempSync("/tmp/admission-fixture-");
   send(13, "config/read", {cwd: workspace, includeLayers: false});
   const settings = (await replyTo(13)).result?.config;
   assert.ok(settings, "Effective App Server configuration must be available");
   assert.equal(settings.web_search, "disabled");
+  if (strictProfile) assert.equal(settings.default_permissions, profile);
   for (const feature of disabledFeatures) {
     assert.equal(settings.features?.[feature], false, `Expected disabled feature ${feature}`);
   }
@@ -141,14 +149,18 @@ try {
   for (const id of [3, 4]) {
     server.stdin.write(JSON.stringify({
       id, method: "thread/start",
-      params: { model, cwd: workspace, ephemeral: true, sandbox: "read-only", approvalPolicy: "never" },
+      params: {
+        model, cwd: workspace, ephemeral: true, approvalPolicy: "never",
+        ...(strictProfile ? {} : {sandbox: "read-only"}),
+      },
     }) + "\n");
     const response = await replyTo(id);
     assert.ok(response.result, "App Server must create a fresh offline thread");
-    const { thread, approvalPolicy, sandbox } = response.result;
+    const {thread, approvalPolicy, activePermissionProfile, sandbox} = response.result;
     assert.equal(response.result.model, model);
     assert.equal(approvalPolicy, "never");
-    assert.equal(sandbox.type, "readOnly");
+    if (strictProfile) assert.equal(activePermissionProfile?.id, profile);
+    else assert.equal(sandbox.type, "readOnly");
     assert.equal(thread.ephemeral, true);
     assert.equal(thread.cwd, workspace);
     assert.deepEqual(thread.turns, []);

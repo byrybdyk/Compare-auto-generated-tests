@@ -93,3 +93,12 @@ passed in the credential-free fixture. Only assertion results are printed.
 This evidence supplements the earlier live shell-only probe and the
 offline empty registry. It does not exercise broad file or network access
 during an authenticated model turn.
+
+The opt-in --offline-tools --strict-profile fixture selects the documented
+named permission profile admission-read-input. It grants read access to the
+temporary input directory, explicitly denies /auth, and disables command
+network access. The test runs with no login volume and no external network.
+On the current Docker Desktop environment, App Server loaded the profile
+but refused to start the first thread: bubblewrap could not create a user
+namespace. The ordinary offline and quota tests still pass. The strict
+profile is not admitted on this environment.

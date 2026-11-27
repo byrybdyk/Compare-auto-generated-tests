@@ -84,3 +84,9 @@ pinned GPT-6.2 Sol account. Effective config has web search disabled and
 all eight restricted feature flags false; empty MCP, catalogue, quota
 snapshot and clean threads passed. The same assertions passed on the
 credential-free request fixture. Full live isolation remains unverified.
+
+#2 strict permission-profile check was added and tested without credentials.
+The current Docker host reproducibly rejects the user namespace needed by
+bubblewrap when App Server starts a restricted thread. Ordinary offline
+and quota tests pass. A compatible isolated Linux environment is needed
+to verify named-profile enforcement; no container security was relaxed.
