@@ -11,7 +11,7 @@ class FixtureApiTests(unittest.TestCase):
     def run_fixture(self, scenario):
         request = Request(
             f"{BASE}/api/runs",
-            data=json.dumps({"scenario": scenario, "budget": 5}).encode(),
+            data=json.dumps({"scenario": scenario, "budget": 0.2 if scenario == "timeout" else 5}).encode(),
             headers={"Content-Type": "application/json"},
         )
         with urlopen(request, timeout=5) as response:

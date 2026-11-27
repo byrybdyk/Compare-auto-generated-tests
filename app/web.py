@@ -1,12 +1,12 @@
+import json
+import sqlite3
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 from typing import Literal
-from uuid import uuid4
-import json
-import sqlite3
 from urllib.error import URLError
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy
+from app.mock import generate_mock
 
 app = FastAPI()
 DATABASE = Path("/data/runs.sqlite")
@@ -33,13 +34,7 @@ def save(run_id: str, event: Event) -> None:
 
 def run_fixture(run_id: str, settings: RunSettings) -> None:
     def generate(context: dict[str, str], budget: float) -> tuple[str, float]:
-        match settings.scenario:
-            case "success":
-                return 'assert score(2) == 3\nprint("Fixture check passed.")', 0
-            case "invalid":
-                return "assert (", 0
-            case "timeout":
-                return "", budget
+        return generate_mock(context, budget, settings.scenario)
 
     def execute(code: str, budget: float) -> Event:
         request = Request(

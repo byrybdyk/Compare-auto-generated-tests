@@ -1,7 +1,7 @@
-from hashlib import sha256
 import json
 import subprocess
 import unittest
+from hashlib import sha256
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -21,6 +21,12 @@ except OSError:
 else:
     raise AssertionError('root filesystem is writable')
 assert '/tmp' in Path('/proc/mounts').read_text()
+assert os.statvfs('/tmp').f_blocks * os.statvfs('/tmp').f_frsize <= 8 * 1024**2
+cgroup = Path('/sys/fs/cgroup')
+assert (cgroup / 'memory.max').read_text().strip() == str(128 * 1024**2)
+assert (cgroup / 'pids.max').read_text().strip() == '32'
+quota, period = map(int, (cgroup / 'cpu.max').read_text().split())
+assert quota * 2 == period
 assert 'CapEff:\t0000000000000000' in Path('/proc/self/status').read_text()
 assert 'NoNewPrivs:\t1' in Path('/proc/self/status').read_text()
 print('isolated')
@@ -57,7 +63,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(failure.exception.code, 422)
 
     def test_timeout_cleans_up_and_preserves_logs(self):
-        result = execute(code="import time\nprint('started')\ntime.sleep(30)", budget=3)
+        result = execute(code="import time\nprint('started')\nwhile True: print('x' * 4096)", budget=3)
         self.assertEqual(result["status"], "TIMEOUT", result)
         self.assertIn("started", result["logs"])
         remaining = subprocess.check_output(
