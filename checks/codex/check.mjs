@@ -12,7 +12,19 @@ assert.ok(!live || authenticated, "--live requires --authenticated");
 assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe separately");
 const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
 assert.ok(codexHome, "Authenticated check requires a dedicated CODEX_HOME");
-const server = spawn("codex", ["app-server", "--listen", "stdio://"], {
+const server = spawn("codex", [
+  "--disable", "shell_tool",
+  "--disable", "unified_exec",
+  "--disable", "multi_agent",
+  "--disable", "multi_agent_v2",
+  "--disable", "apps",
+  "--disable", "plugins",
+  "--disable", "skill_search",
+  "--disable", "skill_mcp_dependency_install",
+  "-c", 'web_search="disabled"',
+  "-c", "mcp_servers={}",
+  "app-server", "--listen", "stdio://",
+], {
   stdio: ["pipe", "pipe", "inherit"],
   env: { ...process.env, CODEX_HOME: codexHome },
 });
@@ -20,6 +32,7 @@ const closed = once(server, "close");
 const messages = createInterface({ input: server.stdout });
 const replies = messages[Symbol.asyncIterator]();
 const notifications = [];
+const textItems = new Set(["userMessage", "agentMessage", "reasoning"]);
 function send(id, method, params) {
   server.stdin.write(JSON.stringify({id, method, params}) + "\n");
 }
@@ -111,6 +124,9 @@ try {
     assert.equal(typeof thread.id, "string");
     threadIds.push(thread.id);
   }
+  send(11, "mcpServerStatus/list", {});
+  const mcp = await replyTo(11);
+  assert.deepEqual(mcp.result?.data, [], "MCP catalog must be empty");
   assert.notEqual(threadIds[0], threadIds[1]);
   console.log("Independent empty ephemeral App Server threads passed.");
 
@@ -154,7 +170,7 @@ try {
     assert.deepEqual(JSON.parse(message.params.item.text), {sum: 5});
     const completedItems = events.filter(event => event.method === "item/completed");
     assert.ok(completedItems.every(event =>
-      ["userMessage", "agentMessage", "reasoning"].includes(event.params.item.type)),
+      textItems.has(event.params.item.type)),
       "Unexpected tool activity in structured fixture");
     console.log(`Model ${model} returned the expected JSON; App Server delivered item and terminal events.`);
 
@@ -165,6 +181,7 @@ try {
     const interruptible = await replyTo(8);
     assert.ok(interruptible.result?.turn?.id, "Interrupt fixture failed to start");
     const turnId = interruptible.result.turn.id;
+    await new Promise(resolve => setTimeout(resolve, 250));
     send(9, "turn/interrupt", {threadId: threadIds[1], turnId});
     const interrupted = await replyTo(9);
     assert.ok(!interrupted.error, `Interrupt rejected (RPC code ${interrupted.error?.code})`);

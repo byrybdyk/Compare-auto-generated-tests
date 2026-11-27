@@ -63,3 +63,17 @@ and ephemeral thread checks passed. On gpt-6.2-sol, the JSON schema, item
 and terminal events, interruption, and rate-limit snapshot checks passed.
 The command admission probe still failed: one command tool invocation,
 exit 1, and no canary output. The negative admission decision remains.
+
+The admission checker disables shell_tool, unified_exec, multi_agent,
+multi_agent_v2, apps, plugins, skill_search, skill_mcp_dependency_install
+and web search and checks for an empty MCP catalog. With shell and exec
+disabled, the harmless command fixture completed with zero command events.
+After disabling built-in apps and plugins, authenticated GPT-6.2 Sol
+structured output, events, timed interruption and the empty MCP catalog
+also passed. Run node --test checks/codex/quota.test.mjs for synthetic
+quota classification without exhausting any live quota.
+
+The expanded authenticated probe requesting shell, web and file access
+was rejected by automatic approval review because experimenting with those
+capabilities in a container containing the login volume could expose
+credentials. It was not run. Complete runtime isolation remains unverified.

@@ -61,3 +61,13 @@ clean threads, JSON schema, events and interruption. The tool isolation
 probe still emits a command invocation (failed exit 1, canary absent).
 No quota exhaustion was induced. #2 remains open pending a tool-free
 configuration and full admission checks.
+
+#2 hardening: shell and executable tools off yielded zero command events
+on the harmless probe. Apps, plugins, web search, MCP and delegation were
+also restricted in configuration. Empty MCP catalog, live structured
+output, streamed events and timed interruption passed on GPT-6.2 Sol.
+Two synthetic quota-classification tests passed. Automatic approval review
+blocked a combined authenticated access probe because that container
+contains the login volume. It was removed without running it. Remaining:
+verify runtime isolation of web, agents and protected data in a test
+environment whose model-accessible side contains no credentials.
