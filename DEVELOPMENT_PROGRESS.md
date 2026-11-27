@@ -46,3 +46,9 @@ Review follow-up for #7 is committed as 415a2d6 and the issue is closed.
 its findings and rechecks from Replay. Unit and Docker acceptance tests
 are running. Next: confirm F=0, UNKNOWN and D=1/F=1, fix review findings,
 then take #14.
+
+#8 review follow-up separates measured timeout from Docker inspection
+failure, preserves a Fixed failure confirmed independently after interrupted
+Exploration, and shows every Replay outcome. Twenty-four unit tests pass.
+The full Docker/API/browser recheck is running. #14 can proceed independently
+from the closed #6 dependency.

@@ -24,6 +24,7 @@ from contextlib import redirect_stdout
 
 arguments = json.loads(sys.argv[1])
 phase = sys.argv[2]
+result_stream = sys.stdout
 namespace = {}
 try:
     with redirect_stdout(sys.stderr):
@@ -55,17 +56,17 @@ try:
             encoded = json.dumps(example, allow_nan=False)
             result = check(json.loads(encoded))
             if result is True:
-                print("CHECK_COMPLETED", flush=True)
+                print("CHECK_COMPLETED", file=result_stream, flush=True)
             if result is False:
-                print("COUNTEREXAMPLE " + encoded, flush=True)
+                print("COUNTEREXAMPLE " + encoded, file=result_stream, flush=True)
             return result is False
 
         try:
             with redirect_stdout(sys.stderr):
                 strategy = namespace["strategy"]()
-            find(strategy, fails, settings=settings(
-                database=None, deadline=None, phases=(Phase.generate, Phase.shrink)
-            ))
+                find(strategy, fails, settings=settings(
+                    database=None, deadline=None, phases=(Phase.generate, Phase.shrink)
+                ))
         except NoSuchExample:
             sys.exit(0)
         sys.exit(10)
@@ -200,10 +201,12 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
     if await asyncio.wait_for(create.wait(), 10) != 0:
         raise HTTPException(status_code=503, detail="Container creation failed")
     started = monotonic()
+    deadline = asyncio.get_running_loop().time() + job.budget
     output = bytearray()
     errors = bytearray()
     process = None
     drain = None
+    execution_finished = False
     try:
         process = await asyncio.create_subprocess_exec(
             "docker", "start", "-ai", name,
@@ -215,18 +218,25 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
             collect_output(process.stdout, output, remember if searching else None, count_completed),
             collect_output(process.stderr, errors),
         )
-        async with asyncio.timeout(job.budget):
+        async with asyncio.timeout_at(deadline):
             process.stdin.write(program.encode())
             await process.stdin.drain()
             process.stdin.close()
             await asyncio.shield(drain)
             status = await process.wait()
+        execution_finished = True
         duration = monotonic() - started
         inspect = await asyncio.create_subprocess_exec(
             "docker", "inspect", "--format", "{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}}", name,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
-        state, _ = await asyncio.wait_for(inspect.communicate(), 5)
+        try:
+            state, _ = await asyncio.wait_for(inspect.communicate(), 5)
+        except TimeoutError:
+            if inspect.returncode is None:
+                inspect.kill()
+                await inspect.communicate()
+            raise
         if inspect.returncode != 0 or state.decode().strip() != f"exited false {status}":
             outcome, reason = "INFRASTRUCTURE_ERROR", "CONTAINER_FAILURE"
         elif status >= 128:
@@ -236,9 +246,12 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
             if job.defect == "youtube-dl-1" and status not in {0, 10}:
                 outcome, reason = "INCOMPATIBLE", "EXECUTION_ERROR"
     except TimeoutError:
-        outcome, reason = "TIMEOUT", "BUDGET_EXHAUSTED"
-        status = None
-        duration = monotonic() - started
+        if execution_finished:
+            outcome, reason = "INFRASTRUCTURE_ERROR", "DOCKER_INSPECT_TIMEOUT"
+        else:
+            outcome, reason = "TIMEOUT", "BUDGET_EXHAUSTED"
+            status = None
+            duration = monotonic() - started
     finally:
         cleanup = await asyncio.create_subprocess_exec(
             "docker", "rm", "-f", name,

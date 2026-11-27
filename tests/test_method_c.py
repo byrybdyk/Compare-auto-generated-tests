@@ -117,3 +117,17 @@ class SearchReplayTests(unittest.TestCase):
                                 execute, "source", "requirements", 8, events.append, explore=True)
                 self.assertEqual(calls, [("search", 6), ("explore", 6)])
                 self.assertEqual(events[-1]["metrics"], {"D": 0, "F": expected})
+
+    def test_confirmed_exploration_failure_survives_infrastructure_interruption(self):
+        events = []
+        results = iter([
+            {"status": "PASS", "duration": 1},
+            {"status": "INFRASTRUCTURE_ERROR", "duration": 2,
+             "completed_checks": 1, "candidates": [[2]]},
+            {"status": "FAIL", "duration": 1},
+        ])
+        run_search_pair(lambda context, budget: ("def oracle(): pass", 0),
+                        lambda *args: next(results), "source", "requirements", 8,
+                        events.append, explore=True)
+        self.assertEqual(events[-1]["metrics"], {"D": 0, "F": 1})
+        self.assertFalse(events[-1]["exploration_completed"])

@@ -10,6 +10,7 @@ type Event = {
   buggy?: {status: string; logs: string};
   fixed?: {status: string; logs: string};
   arguments?: unknown[];
+  replays?: {arguments: unknown[]; result: {status: string; logs?: string}; reproduction?: string; fixed_reproduction?: string}[];
   replay_completed?: boolean;
   exploration?: {status: string; logs?: string; completed_checks?: number};
   exploration_completed?: boolean;
@@ -160,9 +161,16 @@ function App() {
         </>}
         {event.reason && <p>{event.reason}</p>}
         {event.buggy && <><p>Buggy {event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
-        {event.fixed && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
-        {event.reproduction && <p>Buggy recheck {event.reproduction}</p>}
-        {event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
+        {event.fixed && !event.replays && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
+        {event.replays?.map((replay, index) => <section key={index}>
+          <h3>Fixed Replay {index + 1}: {replay.result.status}</h3>
+          <pre>{JSON.stringify(replay.arguments, null, 2)}</pre>
+          {replay.reproduction && <p>Buggy recheck {replay.reproduction}</p>}
+          {replay.fixed_reproduction && <p>Fixed recheck {replay.fixed_reproduction}</p>}
+          {replay.result.logs && <pre>{replay.result.logs}</pre>}
+        </section>)}
+        {!event.replays && event.reproduction && <p>Buggy recheck {event.reproduction}</p>}
+        {!event.replays && event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
         {event.metrics && <><p>D {event.metrics.D} / F {event.metrics.F}</p>
           <a href={`/api/runs/${id}/export`}>Download Mock ZIP</a></>}
       </article>)}

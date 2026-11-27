@@ -34,6 +34,8 @@ def run_search_pair(
         def run(phase: str, left: float, arguments: list | None = None) -> tuple[Event, float]:
             started = monotonic()
             result = execute(phase, code, digest, left, arguments)
+            if result.get("status") == "INFRASTRUCTURE_ERROR" and "duration" not in result:
+                return result, 0.0
             return result, max(0.0, left - elapsed(result, started))
 
         search, buggy_left = run("search", remaining)
@@ -105,7 +107,7 @@ def run_search_pair(
                     publish({"stage": "recheck", "revision": "fixed", "phase": "exploration",
                              "arguments": arguments, "result": repeat, "reproduction": status})
                 exploration_rechecks.append({"arguments": arguments, "reproduction": status})
-                false_positive |= status != "UNSTABLE" and exploration_completed
+                false_positive |= status == "REPRODUCED" or (status == "NOT_RECHECKED" and exploration_completed)
             if failures and all(item["reproduction"] == "UNSTABLE" for item in exploration_rechecks):
                 exploration_completed = False
         elif explore:
