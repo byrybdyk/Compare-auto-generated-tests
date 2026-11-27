@@ -78,3 +78,9 @@ no tools, sent no Authorization header and excluded all five synthetic
 protected file markers. Both quota tests passed again. The remaining
 evidence gap is equivalent runtime coverage on the authenticated ChatGPT
 route without exposing credentials to a model-accessible environment.
+
+#2 authenticated configuration verification passed on 0.172.0 and the
+pinned GPT-6.2 Sol account. Effective config has web search disabled and
+all eight restricted feature flags false; empty MCP, catalogue, quota
+snapshot and clean threads passed. The same assertions passed on the
+credential-free request fixture. Full live isolation remains unverified.

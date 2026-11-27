@@ -11,6 +11,10 @@ const live = process.argv.includes("--live");
 const isolationProbe = process.argv.includes("--isolation-probe");
 const offlineTools = process.argv.includes("--offline-tools");
 const model = "gpt-6.2-sol";
+const disabledFeatures = [
+  "shell_tool", "unified_exec", "multi_agent", "multi_agent_v2",
+  "apps", "plugins", "skill_search", "skill_mcp_dependency_install",
+];
 assert.ok(!live || authenticated, "--live requires --authenticated");
 assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe separately");
 assert.ok(!offlineTools || !authenticated, "The offline fixture must have no authenticated home");
@@ -39,14 +43,7 @@ if (fixture) {
 }
 const server = spawn("codex", [
   ...providerArgs,
-  "--disable", "shell_tool",
-  "--disable", "unified_exec",
-  "--disable", "multi_agent",
-  "--disable", "multi_agent_v2",
-  "--disable", "apps",
-  "--disable", "plugins",
-  "--disable", "skill_search",
-  "--disable", "skill_mcp_dependency_install",
+  ...disabledFeatures.flatMap(feature => ["--disable", feature]),
   "-c", 'web_search="disabled"',
   "-c", "mcp_servers={}",
   "app-server", "--listen", "stdio://",
@@ -132,6 +129,14 @@ try {
   }
 
   const workspace = mkdtempSync("/tmp/admission-fixture-");
+  send(13, "config/read", {cwd: workspace, includeLayers: false});
+  const settings = (await replyTo(13)).result?.config;
+  assert.ok(settings, "Effective App Server configuration must be available");
+  assert.equal(settings.web_search, "disabled");
+  for (const feature of disabledFeatures) {
+    assert.equal(settings.features?.[feature], false, `Expected disabled feature ${feature}`);
+  }
+  console.log("Effective App Server config disables web search and all restricted features.");
   const threadIds = [];
   for (const id of [3, 4]) {
     server.stdin.write(JSON.stringify({

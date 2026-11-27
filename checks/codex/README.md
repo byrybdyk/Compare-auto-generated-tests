@@ -86,3 +86,10 @@ the admitted text, and absence of randomly generated canaries in synthetic
 outside-context, Fixed, patch, regression-test and prior-run files. This
 verifies the request built for the local fixture provider. It does not
 establish the authenticated ChatGPT provider's exact tool registry.
+
+An authenticated config/read assertion now verifies the effective web
+search policy and all eight disabled feature flags. The same assertion
+passed in the credential-free fixture. Only assertion results are printed.
+This evidence supplements the earlier live shell-only probe and the
+offline empty registry. It does not exercise broad file or network access
+during an authenticated model turn.
