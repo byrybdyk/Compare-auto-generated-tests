@@ -56,3 +56,10 @@ and live fixtures. An authenticated run stops before generation if that
 exact ID is missing from the account catalog. No fallback is used.
 The 0.163.0 authenticated catalogue did not advertise gpt-6.2-sol in the
 checked account. Older gpt-6.1-terra observations remain historical.
+
+Current admission image uses Codex CLI 0.172.0. Its authenticated catalogue
+returned ten entries including the required gpt-6.2-sol. Offline startup
+and ephemeral thread checks passed. On gpt-6.2-sol, the JSON schema, item
+and terminal events, interruption, and rate-limit snapshot checks passed.
+The command admission probe still failed: one command tool invocation,
+exit 1, and no canary output. The negative admission decision remains.

@@ -54,3 +54,10 @@ thread settings passed. The authenticated catalogue for App Server 0.163.0
 did not contain gpt-6.2-sol. No generation ran in that check. Confirm
 availability with a supported Codex client and this account before
 repeating the live admission fixtures.
+
+Codex CLI 0.172.0 now advertises the pinned gpt-6.2-sol. Offline and live
+Docker verification passed for startup, ChatGPT, catalogue, quota snapshot,
+clean threads, JSON schema, events and interruption. The tool isolation
+probe still emits a command invocation (failed exit 1, canary absent).
+No quota exhaustion was induced. #2 remains open pending a tool-free
+configuration and full admission checks.
