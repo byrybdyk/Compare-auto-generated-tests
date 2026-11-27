@@ -19,7 +19,8 @@ const disabledFeatures = [
 assert.ok(!live || authenticated, "--live requires --authenticated");
 assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe separately");
 assert.ok(!offlineTools || !authenticated, "The offline fixture must have no authenticated home");
-assert.ok(!strictProfile || offlineTools, "--strict-profile requires the credential-free offline fixture");
+assert.ok(!strictProfile || ((offlineTools || authenticated) && !isolationProbe),
+  "--strict-profile requires an offline fixture or an authenticated check without access probes");
 const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
 assert.ok(codexHome, "Authenticated check requires a dedicated CODEX_HOME");
 const workspace = mkdtempSync("/tmp/admission-fixture-");

@@ -96,3 +96,28 @@ Codex from the pinned Docker image. The new run-strict-linux.sh reproduces
 the credential-free result. This confirms profile activation in WSL,
 while strict Docker Desktop and the full authenticated isolation
 acceptance remain unresolved.
+
+## WSL2 admission work
+
+WSL2 was approved as the preferred Generation Service candidate. On the
+current machine Ubuntu used kernel 6.18.58.1-microsoft-standard-WSL2 and
+bubblewrap 0.11.1. The existing Docker web service, which currently hosts
+the Worker, reached a loopback-only HTTPS fixture on WSL through
+host.docker.internal. It verified the fixture certificate, received 401
+without the synthetic token and 200 with it. This probe does not expose
+generation and does not prove LAN reachability restrictions.
+
+Separate official ChatGPT device authorization succeeded inside the
+WSL admission wrapper. No Docker token was copied. With the strict named
+profile active in two clean ephemeral threads, 0.172.0 selected exactly
+gpt-6.2-sol, reported a ten-entry catalog and quota snapshot, returned the
+expected structured JSON, emitted item and terminal events, and interrupted
+the second turn by timer. The offline strict fixture and both synthetic
+quota tests passed again. No quota exhaustion was induced.
+
+The authorized live turns exercised benign output and interruption.
+Remaining: demonstrate the full protected-data/tool runtime restrictions,
+verify the actual generation interface including denial from outside the
+trusted boundary, and perform the second-developer installation check.
+Issue #2 remains open and #9 has not started. ADR and spec updates are
+deferred to positive local admission as requested.
