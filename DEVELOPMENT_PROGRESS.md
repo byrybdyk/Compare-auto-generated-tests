@@ -71,3 +71,10 @@ blocked a combined authenticated access probe because that container
 contains the login volume. It was removed without running it. Remaining:
 verify runtime isolation of web, agents and protected data in a test
 environment whose model-accessible side contains no credentials.
+
+#2 follow-up: offline tool and payload capture passed in Docker with no
+volumes or external network. Requests to the localhost fixture declared
+no tools, sent no Authorization header and excluded all five synthetic
+protected file markers. Both quota tests passed again. The remaining
+evidence gap is equivalent runtime coverage on the authenticated ChatGPT
+route without exposing credentials to a model-accessible environment.

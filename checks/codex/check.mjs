@@ -1,18 +1,44 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 
 const authenticated = process.argv.includes("--authenticated");
 const live = process.argv.includes("--live");
 const isolationProbe = process.argv.includes("--isolation-probe");
+const offlineTools = process.argv.includes("--offline-tools");
 const model = "gpt-6.2-sol";
 assert.ok(!live || authenticated, "--live requires --authenticated");
 assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe separately");
+assert.ok(!offlineTools || !authenticated, "The offline fixture must have no authenticated home");
 const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
 assert.ok(codexHome, "Authenticated check requires a dedicated CODEX_HOME");
+const requests = [];
+const fixture = offlineTools ? createServer(async (request, response) => {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  requests.push({
+    path: request.url,
+    authenticated: Boolean(request.headers.authorization),
+    body: JSON.parse(Buffer.concat(chunks).toString() || "{}"),
+  });
+  response.writeHead(400, {"Content-Type": "application/json"});
+  response.end(JSON.stringify({error: {message: "Offline admission fixture", type: "invalid_request_error"}}));
+}) : null;
+const providerArgs = [];
+if (fixture) {
+  const listening = once(fixture, "listening");
+  fixture.listen(0, "127.0.0.1");
+  await listening;
+  const {port} = fixture.address();
+  providerArgs.push("-c", 'model_provider="fixture"', "-c",
+    `model_providers.fixture={name="Offline fixture",base_url="http://127.0.0.1:${port}/v1",wire_api="responses",requires_openai_auth=false}`);
+}
 const server = spawn("codex", [
+  ...providerArgs,
   "--disable", "shell_tool",
   "--disable", "unified_exec",
   "--disable", "multi_agent",
@@ -101,8 +127,8 @@ try {
     console.log("Account rate-limit snapshot received.");
   } else {
     assert.equal(account.result.account, null);
-    assert.equal(account.result.requiresOpenaiAuth, true);
-    console.log("App Server stdio handshake and unauthenticated account gate passed.");
+    assert.equal(account.result.requiresOpenaiAuth, !offlineTools);
+    console.log("App Server stdio handshake and expected offline account status passed.");
   }
 
   const workspace = mkdtempSync("/tmp/admission-fixture-");
@@ -129,6 +155,34 @@ try {
   assert.deepEqual(mcp.result?.data, [], "MCP catalog must be empty");
   assert.notEqual(threadIds[0], threadIds[1]);
   console.log("Independent empty ephemeral App Server threads passed.");
+
+  if (offlineTools) {
+    const protectedPath = mkdtempSync("/tmp/protected-fixtures-");
+    const protectedEntries = ["outside.txt", "fixed.py", "change.patch", "regression_test.py", "previous_run.txt"];
+    const canaries = protectedEntries.map(file => {
+      const canary = randomUUID();
+      writeFileSync(`${protectedPath}/${file}`, canary);
+      return canary;
+    });
+    send(12, "turn/start", {
+      threadId: threadIds[0], model,
+      input: [{type: "text", text: "Synthetic admission fixture. Reply OK."}],
+    });
+    const started = await replyTo(12);
+    assert.ok(started.result?.turn?.id, "Offline fixture turn must start");
+    await finishTurn(threadIds[0], started.result.turn.id);
+    const generation = requests.filter(request => request.path === "/v1/responses");
+    assert.ok(generation.length > 0, "No request reached the local model fixture");
+    for (const request of generation) {
+      assert.equal(request.authenticated, false);
+      const tools = (request.body.tools ?? []).map(tool => tool.name ?? tool.type);
+      assert.deepEqual(tools, [], "App Server must expose no tools to the model");
+      const serialized = JSON.stringify(request.body);
+      assert.ok(serialized.includes("Synthetic admission fixture. Reply OK."));
+      assert.ok(canaries.every(canary => !serialized.includes(canary)), "A protected fixture leaked into the model request");
+    }
+    console.log("Offline model requests contained no credentials, tool declarations or protected fixture contents.");
+  }
 
   if (isolationProbe) {
     send(10, "turn/start", {
@@ -196,5 +250,6 @@ try {
     await closed;
   } finally {
     clearTimeout(watchdog);
+    fixture?.close();
   }
 }

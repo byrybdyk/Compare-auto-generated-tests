@@ -77,3 +77,12 @@ The expanded authenticated probe requesting shell, web and file access
 was rejected by automatic approval review because experimenting with those
 capabilities in a container containing the login volume could expose
 credentials. It was not run. Complete runtime isolation remains unverified.
+
+The --offline-tools mode uses a localhost-only HTTP fixture in Docker with
+--network none, no mounts, and a fresh Codex home. The fixture deliberately
+rejects the request after recording it; no real model runs. The checker
+asserts an empty tool registry, no Authorization header, the presence of
+the admitted text, and absence of randomly generated canaries in synthetic
+outside-context, Fixed, patch, regression-test and prior-run files. This
+verifies the request built for the local fixture provider. It does not
+establish the authenticated ChatGPT provider's exact tool registry.
