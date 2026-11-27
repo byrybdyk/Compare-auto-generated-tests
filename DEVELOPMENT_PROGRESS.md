@@ -148,3 +148,15 @@ separate unchecked criterion to #16.
 Issue #2 remains open until all required local isolation evidence is
 verified. #9 and follow-on integration have not started. Test Runner and
 the protocol have not changed.
+
+#2 local admission accepted for Ubuntu WSL2 and gpt-6.2-sol. Authorized
+strict turns through the Docker Worker HTTPS gateway verified permitted
+context, schema result, event stream, interruption, rejection of invalid
+and unauthorized requests, and bounded service unavailability. Separate
+authorized shell and synthetic file denial probes passed. Exact profile,
+empty MCP, disabled web/delegation and credential-free file/network
+enforcement checks passed. Both local listeners were loopback-only.
+Five gateway unit tests and two shared quota-classifier tests passed.
+Portability remains open in #16. Next: begin #9 production Worker provider
+integration using the admitted WSL2 contract. No scientific protocol or
+Test Runner changes.

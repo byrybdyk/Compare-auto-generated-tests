@@ -106,3 +106,18 @@ Experiment history can reopen a running session or a completed report.
 Copy settings restores a session's budget, repeats, methods and requirements.
 The pilot preview shows the exact Buggy code and both requirement variants.
 The theme preference stays in the current browser.
+
+## Local Codex admission
+
+Issue #2 locally admits the Ubuntu WSL2 Generation Service configuration
+with Codex App Server 0.172.0 and gpt-6.2-sol. See the
+[WSL installation, official login and verification guide](checks/codex/README.md).
+After setup and login, run
+`./checks/codex/start-wsl-admission.ps1` from PowerShell to start the
+admission gateway and Docker Compose and check the connection from Worker.
+
+The gateway remains an admission harness at this point. Issue #9 is
+responsible for routing real A and C runs from the application. Docker
+continues to host the other services and the isolated Buggy/Fixed runner.
+The separate installation and smoke test on the second developer's machine
+is an unchecked release criterion in Issue #16.

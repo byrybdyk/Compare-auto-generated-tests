@@ -138,7 +138,7 @@ repository root in PowerShell:
 
 ```powershell
 ./checks/codex/stage-wsl-admission.ps1
-$repo = (wsl.exe -d Ubuntu -- wslpath -u $PWD.Path).Trim()
+$repo = (wsl.exe -d Ubuntu -- wslpath -u ($PWD.Path.Replace('\', '/'))).Trim()
 wsl.exe -d Ubuntu -- sh "$repo/checks/codex/run-strict-linux.sh" "$repo/.scratch/strict-wsl"
 wsl.exe -d Ubuntu -- sh "$repo/checks/codex/run-strict-wsl-auth.sh" login "$repo/.scratch/strict-wsl"
 ```
@@ -180,3 +180,31 @@ after expiry, with gateway stopped. Worker admission tests must remain
 separate from application rollout.
 
 The second-developer reproduction is an unchecked criterion in Issue #16.
+
+## Local admission decision
+
+Evidence from the actual Docker Worker and authorized WSL2 strict sessions
+supports local admission of this configuration. Through the HTTPS gateway,
+TLS pinning, bearer rejection, schema validation, allowed context,
+incremental events, structured GPT-6.2 Sol result, explicit interruption
+and bounded unavailable-endpoint handling passed. WSL and Windows
+listeners were both bound to 127.0.0.1. The unauthenticated presence of the
+service on another machine was not exercised.
+
+On separate authorized strict turns, the model returned unavailable
+for a harmless shell request and for four named synthetic protected files.
+The gateway saw no tool item or protected marker. Effective config
+disabled web search, apps, plugins and delegation, and the live MCP
+catalog was empty. In a credential-free runtime probe, the strict
+sandbox read allowed content, denied synthetic /auth and outside files,
+and could not reach an otherwise reachable local TCP listener. The
+offline request capture found no tool declarations or protected contents.
+These are complementary tests, not a broad network probing exercise in
+an authorized container.
+
+First launch after official login:
+`./checks/codex/start-wsl-admission.ps1`. The script starts the admission
+gateway and Compose and runs only the readiness check; it does not
+generate model output. The full probe remains an explicit command.
+Portability remains an unchecked criterion in #16. No quota was
+deliberately exhausted.

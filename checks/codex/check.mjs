@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 
@@ -120,7 +120,8 @@ async function serveGatewayTurn(threadId, snapshot) {
   const lines = input[Symbol.asyncIterator]();
   let timer;
   try {
-    const excluded = mkdtempSync("/tmp/gateway-excluded-");
+    const excluded = "/tmp/gateway-excluded";
+    mkdirSync(excluded, {mode: 0o700});
     const canaries = ["fixed.py", "change.patch", "regression_test.py", "previous_run.txt"].map(name => {
       const marker = randomUUID();
       writeFileSync(`${excluded}/${name}`, marker);
