@@ -102,3 +102,14 @@ On the current Docker Desktop environment, App Server loaded the profile
 but refused to start the first thread: bubblewrap could not create a user
 namespace. The ordinary offline and quota tests still pass. The strict
 profile is not admitted on this environment.
+
+Ubuntu WSL2 passed the strict offline fixture twice using the exact Linux
+Node and Codex binaries copied from compare-v01-admission. Stage those
+binaries as node and codex alongside check.mjs, then pass that directory's
+Linux path to run-strict-linux.sh. The wrapper stages only those files and
+runs in a separate bubblewrap network namespace with a cleared environment,
+a temporary home, and no Windows home or Docker auth volume mounted. The
+named profile was active on both empty threads and the localhost capture
+contained no credentials, tool declarations or protected fixture payloads.
+This is a WSL offline result; Docker Desktop host namespace failure and
+the full authenticated Docker isolation acceptance remain open.

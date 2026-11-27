@@ -90,3 +90,9 @@ The current Docker host reproducibly rejects the user namespace needed by
 bubblewrap when App Server starts a restricted thread. Ordinary offline
 and quota tests pass. A compatible isolated Linux environment is needed
 to verify named-profile enforcement; no container security was relaxed.
+
+#2 strict offline profile passed twice in Ubuntu WSL2 using Node and
+Codex from the pinned Docker image. The new run-strict-linux.sh reproduces
+the credential-free result. This confirms profile activation in WSL,
+while strict Docker Desktop and the full authenticated isolation
+acceptance remain unresolved.
