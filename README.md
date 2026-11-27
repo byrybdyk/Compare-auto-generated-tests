@@ -72,3 +72,12 @@ The evaluator invokes the same oracle with the same arguments in both
 revisions. The controller records a failed check before scheduling its
 repeat or starting Fixed. An incompatible execution is reported separately
 from an oracle rejection.
+
+## Sequential run plan
+
+Choose the per-stage budget, repeat count and Full, Short or Both before
+starting. Defaults are 120 seconds and one repeat. The preview gives the
+number of jobs and the upper bound for measured time. A single worker
+takes jobs in saved order. Each job opens a new Mock process and uses its
+own run ID, events and evaluation containers. Run buttons in the queue
+open the selected result and ZIP.

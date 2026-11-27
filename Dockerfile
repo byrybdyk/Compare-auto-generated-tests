@@ -21,5 +21,5 @@ CMD ["uvicorn", "runner.service:app", "--host", "0.0.0.0", "--port", "8000"]
 FROM python AS web
 COPY --from=frontend /src/dist /ui
 COPY app/ ./app/
-COPY pilots/youtube-dl-1/buggy-context.txt pilots/youtube-dl-1/full.txt /pilot/
+COPY pilots/youtube-dl-1/buggy-context.txt pilots/youtube-dl-1/full.txt pilots/youtube-dl-1/short.txt /pilot/
 CMD ["uvicorn", "app.web:app", "--host", "0.0.0.0", "--port", "8000"]

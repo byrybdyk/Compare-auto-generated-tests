@@ -59,6 +59,43 @@ class FixtureApiTests(unittest.TestCase):
             self.assertIn(b"def oracle", bundle.read("checks.py"))
             self.assertEqual(json.loads(bundle.read("events.json")), events)
 
+    def test_queued_full_and_short_runs_are_independent_and_ordered(self):
+        request = Request(f"{BASE}/api/runs", data=json.dumps({
+            "defect": "youtube-dl-1", "budget": 5, "requirements": ["Full", "Short"], "repeats": 2,
+        }).encode(), headers={"Content-Type": "application/json"})
+        with urlopen(request, timeout=5) as response:
+            submitted = json.load(response)
+        session_url = f"{BASE}/api/sessions/{submitted['session_id']}"
+        for _ in range(160):
+            with urlopen(session_url, timeout=5) as response:
+                runs = json.load(response)["runs"]
+            running = [run for run in runs if run["status"] == "RUNNING"]
+            self.assertLessEqual(len(running), 1)
+            if running:
+                self.assertTrue(all(run["status"] == "COMPLETED"
+                                    for run in runs[:running[0]["number"] - 1]))
+            if all(run["status"] == "COMPLETED" for run in runs):
+                break
+            time.sleep(0.25)
+        else:
+            self.fail("Queue did not drain")
+        self.assertEqual([run["id"] for run in runs], submitted["run_ids"])
+        self.assertEqual([run["number"] for run in runs], [1, 2, 3, 4])
+        self.assertEqual([run["settings"]["requirements"][0] for run in runs],
+                         ["Full", "Full", "Short", "Short"])
+        contexts, generation_sessions = [], []
+        for run in runs:
+            with urlopen(f"{BASE}/api/runs/{run['id']}", timeout=5) as response:
+                events = json.load(response)["events"]
+            contexts.append(next(event["requirements"] for event in events if event["stage"] == "context"))
+            generation_sessions.append(next(event["session_id"] for event in events
+                                            if event["stage"] == "generation_session"))
+            self.assertEqual(events[-1]["metrics"], {"D": 1, "F": 0})
+        self.assertEqual(len(set(generation_sessions)), 4)
+        self.assertEqual(contexts[0], contexts[1])
+        self.assertEqual(contexts[2], contexts[3])
+        self.assertNotEqual(contexts[0], contexts[2])
+
     def test_invalid_code(self):
         events = self.run_fixture("invalid")
         self.assertEqual(events[-1], {"stage": "completed", "reason": "GENERATION_FAILED"})

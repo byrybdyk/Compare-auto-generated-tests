@@ -1,35 +1,44 @@
+import asyncio
 import csv
 import io
 import json
 import sqlite3
+from contextlib import asynccontextmanager, suppress
 from hashlib import sha256
 from pathlib import Path
-from threading import Lock
 from typing import Literal
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from app import run_queue
 from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.mock import generate_mock
 
-app = FastAPI()
 DATABASE = Path("/data/runs.sqlite")
-RUN_LOCK = Lock()
 
 
 class RunSettings(BaseModel, extra="forbid"):
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout"] = "success"
     budget: float = Field(default=120, gt=0, le=120)
+    requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
+    repeats: int = Field(default=1, ge=1, le=100)
+
+    @field_validator("requirements")
+    @classmethod
+    def unique_requirements(cls, variants):
+        if len(set(variants)) != len(variants):
+            raise ValueError("Requirements variants must be distinct")
+        return variants
 
 
 def save(run_id: str, event: Event) -> None:
@@ -43,6 +52,8 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
 
     def generate(context: dict[str, str], budget: float) -> tuple[str, float]:
         nonlocal check
+        if settings.defect == "youtube-dl-1":
+            save(run_id, {"stage": "generation_session", "session_id": uuid4().hex})
         code, used = generate_mock(context, budget, settings.scenario)
         if settings.defect == "youtube-dl-1" and used < budget:
             try:
@@ -73,25 +84,58 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             event = {**event, "check": check}
         save(run_id, event)
 
-    with RUN_LOCK:
-        if settings.defect == "youtube-dl-1":
-            buggy_code = Path("/pilot/buggy-context.txt").read_text(encoding="utf-8")
-            requirements = Path("/pilot/full.txt").read_text(encoding="utf-8")
-            publish({"stage": "context", "buggy_code": buggy_code, "requirements": requirements})
-            run_pair(generate, execute, buggy_code, requirements, settings.budget, publish)
-        else:
-            def execute_buggy(code: str, budget: float) -> Event:
-                return execute("buggy", code, sha256(code.encode()).hexdigest(), budget)
+    if settings.defect == "youtube-dl-1":
+        buggy_code = Path("/pilot/buggy-context.txt").read_text(encoding="utf-8")
+        requirements = (Path("/pilot") / f"{settings.requirements[0].lower()}.txt").read_text(encoding="utf-8")
+        publish({"stage": "context", "buggy_code": buggy_code, "requirements": requirements})
+        run_pair(generate, execute, buggy_code, requirements, settings.budget, publish)
+    else:
+        def execute_buggy(code: str, budget: float) -> Event:
+            return execute("buggy", code, sha256(code.encode()).hexdigest(), budget)
 
-            run_buggy(generate, execute_buggy, BUGGY_CODE, REQUIREMENTS, settings.budget, publish)
+        run_buggy(generate, execute_buggy, BUGGY_CODE, REQUIREMENTS, settings.budget, publish)
+
+
+async def process_queue() -> None:
+    while True:
+        job = await asyncio.to_thread(run_queue.claim, DATABASE)
+        if job is None:
+            await asyncio.sleep(0.1)
+            continue
+        run_id, configuration = job
+        try:
+            await asyncio.to_thread(run_fixture, run_id, RunSettings.model_validate(configuration))
+        except Exception:
+            save(run_id, {"stage": "completed", "reason": "INFRASTRUCTURE_ERROR"})
+        run_queue.finish(DATABASE, run_id)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    worker = asyncio.create_task(process_queue())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 @app.post("/api/runs", status_code=202)
-def start(settings: RunSettings, tasks: BackgroundTasks):
-    run_id = uuid4().hex
-    save(run_id, {"stage": "queued", "provider": "Mock", "settings": settings.model_dump()})
-    tasks.add_task(run_fixture, run_id, settings)
-    return {"id": run_id}
+def start(settings: RunSettings):
+    session_id, ids = run_queue.enqueue(DATABASE, settings.model_dump())
+    return {"id": ids[0], "session_id": session_id, "run_ids": ids}
+
+
+@app.get("/api/sessions/{session_id}")
+def session(session_id: str):
+    runs = run_queue.read_session(DATABASE, session_id)
+    if not runs:
+        raise HTTPException(status_code=404, detail="Unknown session")
+    return {"id": session_id, "runs": runs}
 
 
 @app.get("/api/runs/{run_id}")
@@ -136,5 +180,7 @@ with sqlite3.connect(DATABASE) as db:
     db.execute("""CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL
     )""")
+
+run_queue.initialize(DATABASE)
 
 app.mount("/", StaticFiles(directory="/ui", html=True), name="ui")

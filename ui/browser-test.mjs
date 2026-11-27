@@ -9,7 +9,7 @@ try {
   await page.goto(process.env.BENCHMARK_URL || "http://127.0.0.1:8000");
   await page.getByRole("button", { name: "Run experiment" }).click();
   await page.getByText("Fixture check passed.", { exact: true }).waitFor();
-  assert.match(page.url(), /\?run=[a-f0-9]{32}$/);
+  assert.match(new URL(page.url()).searchParams.get("run"), /^[a-f0-9]{32}$/);
   await page.reload();
   await page.getByText("Fixture check passed.", { exact: true }).waitFor();
   await page.getByText("Buggy PASS", { exact: true }).waitFor();

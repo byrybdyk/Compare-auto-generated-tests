@@ -14,3 +14,17 @@ Next: re-run unit, Runner, API and browser checks, then update #5.
 
 #5 follow-up passed 14 unit, 4 API, 6 Runner checks, Ruff, Compose,
 TypeScript/Vite and Edge E2E. Next is #6 after GitHub confirms #5 closed.
+
+## #6 in progress
+
+#5 was closed after the acceptance run in commit 8362701.
+The queue now persists a session and all jobs atomically. The worker
+claims jobs in saved order and creates a distinct generation per pilot
+run. API and browser verification is running. Next: confirm the Full and
+Short integration test, review the queue changes, and publish results to
+#6 before starting #7 or #14. Recovery of a job interrupted by a service
+restart belongs to #11, outside the authorized scope.
+
+Initial #6 checks passed: 15 unit, Ruff, 5 API checks, Compose/Vite,
+and Edge E2E. The API exercised four successful Full/Short pilot jobs
+in fixed order with distinct generation sessions and stored results.

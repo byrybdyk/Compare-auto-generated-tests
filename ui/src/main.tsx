@@ -14,7 +14,22 @@ type Event = {
   metrics?: {D: number | string; F: number | string};
 };
 
+type RunSummary = {
+  id: string;
+  number: number;
+  settings: {requirements: string[]};
+  status: "QUEUED" | "RUNNING" | "COMPLETED";
+};
+
 function App() {
+  const [sessionId, setSessionId] = useState(() => new URLSearchParams(location.search).get("session"));
+  const [runs, setRuns] = useState<RunSummary[]>([]);
+  const [budget, setBudget] = useState(120);
+  const [repeats, setRepeats] = useState(1);
+  const [requirements, setRequirements] = useState("Full");
+  const variants = requirements === "Both" ? ["Full", "Short"] : [requirements];
+  const runCount = repeats * variants.length;
+  const valid = Number.isInteger(repeats) && repeats >= 1 && repeats <= 100 && budget > 0 && budget <= 120;
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
   const [events, setEvents] = useState<Event[]>([]);
   const [error, setError] = useState("");
@@ -43,6 +58,37 @@ function App() {
     };
   }, [id]);
 
+  useEffect(() => {
+    if (!sessionId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function pollSession() {
+      try {
+        const response = await fetch(`/api/sessions/${sessionId}`, {signal: controller.signal});
+        if (!response.ok) throw new Error("Could not read session.");
+        const data: {runs: RunSummary[]} = await response.json();
+        if (controller.signal.aborted) return;
+        setRuns(data.runs);
+        if (data.runs.some(run => run.status !== "COMPLETED")) timer = setTimeout(pollSession, 300);
+      } catch (failure) {
+        if (!controller.signal.aborted) setError(String(failure));
+      }
+    }
+    void pollSession();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [sessionId]);
+
+  function selectRun(runId: string, session: string | null) {
+    const params = new URLSearchParams({run: runId});
+    if (session) params.set("session", session);
+    history.replaceState(null, "", `?${params}`);
+    setEvents([]);
+    setId(runId);
+  }
+
   async function start(defect: string) {
     setStarting(true);
     setError("");
@@ -50,13 +96,13 @@ function App() {
       const response = await fetch("/api/runs", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({defect}),
+        body: JSON.stringify({defect, budget, repeats, requirements: variants}),
       });
       if (!response.ok) throw new Error("Could not start run.");
-      const data: {id: string} = await response.json();
-      history.replaceState(null, "", `?run=${data.id}`);
-      setId(data.id);
-      setEvents([]);
+      const data: {id: string; session_id: string} = await response.json();
+      setRuns([]);
+      setSessionId(data.session_id);
+      selectRun(data.id, data.session_id);
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -66,9 +112,29 @@ function App() {
 
   return <main>
     <h1>Test Generation Benchmark</h1>
-    <p>Method A Â· Mock Provider</p>
-    <button disabled={starting} onClick={() => void start("score-fixture")}>Run experiment</button>
-    <button disabled={starting} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>
+    <p>Method A Ã‚Â· Mock Provider</p>
+    <fieldset>
+      <legend>Experiment settings</legend>
+      <label>Budget per stage (seconds) <input type="number" min="0.1" max="120" step="any" value={budget} onChange={event => setBudget(Number(event.target.value))} /></label>
+      <label>Independent runs <input type="number" min="1" max="100" value={repeats} onChange={event => setRepeats(Number(event.target.value))} /></label>
+      <label>Requirements <select value={requirements} onChange={event => setRequirements(event.target.value)}>
+        <option>Full</option><option>Short</option><option>Both</option>
+      </select></label>
+      {valid && <p>Planned runs: {runCount}. Measured time at most {runCount * 2 * budget} seconds (N × 2T).
+        This excludes environment setup, quota waits, interrupted generation attempts and other untimed operations.</p>}
+    </fieldset>
+    <button disabled={starting || !valid} onClick={() => void start("score-fixture")}>Run experiment</button>
+    <button disabled={starting || !valid} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>
+    {runs.length > 0 && <section aria-label="Run queue">
+      <p>{runs.find(run => run.status === "RUNNING")?.number
+        ? `Running ${runs.find(run => run.status === "RUNNING")?.number} of ${runs.length}`
+        : `${runs.filter(run => run.status === "COMPLETED").length} of ${runs.length} completed`}</p>
+      <ol>{runs.map(run => <li key={run.id}>
+        <button aria-current={run.id === id} onClick={() => selectRun(run.id, sessionId)}>
+          Run {run.number} · {run.settings.requirements[0]} · {run.status}
+        </button>
+      </li>)}</ol>
+    </section>}
     {error && <p role="alert">{error}</p>}
     <section aria-live="polite">
       {events.map((event, index) => <article key={index}>
@@ -80,7 +146,7 @@ function App() {
         {event.fixed && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
         {event.reproduction && <p>Buggy recheck {event.reproduction}</p>}
         {event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
-        {event.metrics && <><p>D {event.metrics.D} Â· F {event.metrics.F}</p>
+        {event.metrics && <><p>D {event.metrics.D} Ã‚Â· F {event.metrics.F}</p>
           <a href={`/api/runs/${id}/export`}>Download Mock ZIP</a></>}
       </article>)}
     </section>
