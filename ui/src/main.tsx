@@ -29,7 +29,7 @@ function App() {
   const [requirements, setRequirements] = useState("Full");
   const variants = requirements === "Both" ? ["Full", "Short"] : [requirements];
   const runCount = repeats * variants.length;
-  const valid = Number.isInteger(repeats) && repeats >= 1 && repeats <= 100 && budget > 0 && budget <= 120;
+  const valid = Number.isInteger(repeats) && repeats >= 1 && Number.isFinite(budget) && budget > 0;
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
   const [events, setEvents] = useState<Event[]>([]);
   const [error, setError] = useState("");
@@ -85,8 +85,10 @@ function App() {
     const params = new URLSearchParams({run: runId});
     if (session) params.set("session", session);
     history.replaceState(null, "", `?${params}`);
-    setEvents([]);
-    setId(runId);
+    if (id !== runId) {
+      setEvents([]);
+      setId(runId);
+    }
   }
 
   async function start(defect: string) {
@@ -96,7 +98,7 @@ function App() {
       const response = await fetch("/api/runs", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({defect, budget, repeats, requirements: variants}),
+        body: JSON.stringify(defect === "score-fixture" ? {defect} : {defect, budget, repeats, requirements: variants}),
       });
       if (!response.ok) throw new Error("Could not start run.");
       const data: {id: string; session_id: string} = await response.json();
@@ -112,15 +114,15 @@ function App() {
 
   return <main>
     <h1>Test Generation Benchmark</h1>
-    <p>Method A Ã‚Â· Mock Provider</p>
+    <p>Method A / Mock Provider</p>
     <fieldset>
-      <legend>Experiment settings</legend>
-      <label>Budget per stage (seconds) <input type="number" min="0.1" max="120" step="any" value={budget} onChange={event => setBudget(Number(event.target.value))} /></label>
-      <label>Independent runs <input type="number" min="1" max="100" value={repeats} onChange={event => setRepeats(Number(event.target.value))} /></label>
-      <label>Requirements <select value={requirements} onChange={event => setRequirements(event.target.value)}>
+      <legend>BugsInPy pilot settings</legend>
+      <label>Run budget T (seconds) <input type="number" min="0.1" step="any" value={budget} onChange={event => setBudget(Number(event.target.value))} /></label>
+      <label>Independent runs <input type="number" min="1" value={repeats} onChange={event => setRepeats(Number(event.target.value))} /></label>
+      <label htmlFor="requirements-variant">Requirements</label> <select id="requirements-variant" value={requirements} onChange={event => setRequirements(event.target.value)}>
         <option>Full</option><option>Short</option><option>Both</option>
-      </select></label>
-      {valid && <p>Planned runs: {runCount}. Measured time at most {runCount * 2 * budget} seconds (N × 2T).
+      </select>
+      {valid && <p>Planned runs: {runCount}. Measured time at most {runCount * 2 * budget} seconds (N x 2T) for planned uninterrupted runs.
         This excludes environment setup, quota waits, interrupted generation attempts and other untimed operations.</p>}
     </fieldset>
     <button disabled={starting || !valid} onClick={() => void start("score-fixture")}>Run experiment</button>
@@ -131,7 +133,7 @@ function App() {
         : `${runs.filter(run => run.status === "COMPLETED").length} of ${runs.length} completed`}</p>
       <ol>{runs.map(run => <li key={run.id}>
         <button aria-current={run.id === id} onClick={() => selectRun(run.id, sessionId)}>
-          Run {run.number} · {run.settings.requirements[0]} · {run.status}
+          Run {run.number} / {run.settings.requirements[0]} / {run.status}
         </button>
       </li>)}</ol>
     </section>}
@@ -146,7 +148,7 @@ function App() {
         {event.fixed && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
         {event.reproduction && <p>Buggy recheck {event.reproduction}</p>}
         {event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
-        {event.metrics && <><p>D {event.metrics.D} Ã‚Â· F {event.metrics.F}</p>
+        {event.metrics && <><p>D {event.metrics.D} / F {event.metrics.F}</p>
           <a href={`/api/runs/${id}/export`}>Download Mock ZIP</a></>}
       </article>)}
     </section>

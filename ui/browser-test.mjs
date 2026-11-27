@@ -7,11 +7,18 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage();
   await page.goto(process.env.BENCHMARK_URL || "http://127.0.0.1:8000");
+  await page.getByLabel("Independent runs").fill("2");
+  await page.getByLabel("Requirements", {exact: true}).selectOption("Both");
+  await page.getByText(/Planned runs: 4. Measured time at most 960 seconds/).waitFor();
+  await page.getByLabel("Independent runs").fill("1");
+  await page.getByLabel("Requirements", {exact: true}).selectOption("Full");
   await page.getByRole("button", { name: "Run experiment" }).click();
   await page.getByText("Fixture check passed.", { exact: true }).waitFor();
   assert.match(new URL(page.url()).searchParams.get("run"), /^[a-f0-9]{32}$/);
   await page.reload();
   await page.getByText("Fixture check passed.", { exact: true }).waitFor();
+  await page.getByText("Buggy PASS", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Run 1 / Full / COMPLETED" }).click();
   await page.getByText("Buggy PASS", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Run BugsInPy pilot" }).click();
   await page.getByText("Fixed PASS", { exact: true }).waitFor();

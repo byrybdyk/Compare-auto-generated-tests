@@ -42,7 +42,7 @@ class TestJob(BaseModel, extra="forbid"):
     environment: Literal["python-3.12", "python-3.7"]
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     code: str = Field(min_length=1, max_length=16_384)
-    budget: float = Field(gt=0, le=120)
+    budget: float = Field(gt=0, allow_inf_nan=False)
 
 
 async def collect_output(stream: asyncio.StreamReader, output: bytearray) -> None:
@@ -143,4 +143,4 @@ async def execute(job: TestJob):
     stdout = output.decode("utf-8", errors="replace")
     stderr = errors.decode("utf-8", errors="replace")
     return {"status": outcome, "stop_reason": reason, "duration": duration,
-            "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}
+            "container": name, "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}

@@ -15,7 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import run_queue
 from app.check_artifact import read_check
@@ -29,9 +29,9 @@ DATABASE = Path("/data/runs.sqlite")
 class RunSettings(BaseModel, extra="forbid"):
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout"] = "success"
-    budget: float = Field(default=120, gt=0, le=120)
+    budget: float = Field(default=120, gt=0, allow_inf_nan=False)
     requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
-    repeats: int = Field(default=1, ge=1, le=100)
+    repeats: int = Field(default=1, ge=1)
 
     @field_validator("requirements")
     @classmethod
@@ -39,6 +39,12 @@ class RunSettings(BaseModel, extra="forbid"):
         if len(set(variants)) != len(variants):
             raise ValueError("Requirements variants must be distinct")
         return variants
+
+    @model_validator(mode="after")
+    def fixture_has_one_configuration(self):
+        if self.defect == "score-fixture" and (self.requirements != ["Full"] or self.repeats != 1):
+            raise ValueError("The controlled fixture uses one Full run")
+        return self
 
 
 def save(run_id: str, event: Event) -> None:
@@ -96,9 +102,19 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         run_buggy(generate, execute_buggy, BUGGY_CODE, REQUIREMENTS, settings.budget, publish)
 
 
+async def queue_operation(operation, *arguments):
+    while True:
+        try:
+            return await asyncio.to_thread(operation, *arguments)
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                raise
+            await asyncio.sleep(0.2)
+
+
 async def process_queue() -> None:
     while True:
-        job = await asyncio.to_thread(run_queue.claim, DATABASE)
+        job = await queue_operation(run_queue.claim, DATABASE)
         if job is None:
             await asyncio.sleep(0.1)
             continue
@@ -106,13 +122,14 @@ async def process_queue() -> None:
         try:
             await asyncio.to_thread(run_fixture, run_id, RunSettings.model_validate(configuration))
         except Exception:
-            save(run_id, {"stage": "completed", "reason": "INFRASTRUCTURE_ERROR"})
-        run_queue.finish(DATABASE, run_id)
+            await queue_operation(save, run_id, {"stage": "completed", "reason": "INFRASTRUCTURE_ERROR"})
+        await queue_operation(run_queue.finish, DATABASE, run_id)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     worker = asyncio.create_task(process_queue())
+    _app.state.queue_worker = worker
     try:
         yield
     finally:
@@ -126,6 +143,8 @@ app = FastAPI(lifespan=lifespan)
 
 @app.post("/api/runs", status_code=202)
 def start(settings: RunSettings):
+    if app.state.queue_worker.done():
+        raise HTTPException(status_code=503, detail="Queue worker unavailable")
     session_id, ids = run_queue.enqueue(DATABASE, settings.model_dump())
     return {"id": ids[0], "session_id": session_id, "run_ids": ids}
 

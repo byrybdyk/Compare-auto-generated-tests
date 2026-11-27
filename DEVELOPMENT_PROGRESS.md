@@ -1,30 +1,19 @@
 # v0.1 development progress
 
-Current task is #5. Branch: integration/v0.1. Baseline: 9599400.
-#3 and #4 are closed with Docker and browser evidence in GitHub.
+Branch is integration/v0.1.
+Closed after acceptance: #3, #4, #5 and #6.
 #2 passed the offline stdio handshake. Official ChatGPT authorization and
 the authenticated admission checks are pending.
 
-The prior #5 demonstration passed four API checks, four Runner checks and
-browser E2E. Review identified aggregate outcomes, brittle stderr matching,
-missing check metadata, and missing reproduction status in the browser.
-The first follow-up adds a structured single-check artifact and evaluator.
-Next: re-run unit, Runner, API and browser checks, then update #5.
-#6 depends on #5, #7 and #14 on #6, and #8 on #7.
+#5 structured pilot evaluation and ZIP passed 14 unit, 4 API, 6 Runner
+checks, Ruff, Compose, TypeScript/Vite and Edge E2E (8362701).
+#6 sequential queue starts at bd59d02. Review fixes preserve the selected
+result, limit the variant planner to the BugsInPy pilot and retry SQLite
+lock contention. Passed 15 unit tests, Ruff, 5 API tests, 6 Runner checks,
+Compose, Vite/TypeScript and Edge E2E. The four-job integration case verified
+Full, Full, Short, Short, distinct generator sessions, distinct evaluation
+containers and separate ZIPs. Interrupted-job recovery belongs to #11.
 
-#5 follow-up passed 14 unit, 4 API, 6 Runner checks, Ruff, Compose,
-TypeScript/Vite and Edge E2E. Next is #6 after GitHub confirms #5 closed.
-
-## #6 in progress
-
-#5 was closed after the acceptance run in commit 8362701.
-The queue now persists a session and all jobs atomically. The worker
-claims jobs in saved order and creates a distinct generation per pilot
-run. API and browser verification is running. Next: confirm the Full and
-Short integration test, review the queue changes, and publish results to
-#6 before starting #7 or #14. Recovery of a job interrupted by a service
-restart belongs to #11, outside the authorized scope.
-
-Initial #6 checks passed: 15 unit, Ruff, 5 API checks, Compose/Vite,
-and Edge E2E. The API exercised four successful Full/Short pilot jobs
-in fixed order with distinct generation sessions and stored results.
+Next: #7 Method C, including Hypothesis search on Buggy, saved counterexamples
+and unchanged-artifact Replay on Fixed. Then #8 Fixed Exploration and #14
+experiment navigation and history. #14 depends on #6 and is also available.

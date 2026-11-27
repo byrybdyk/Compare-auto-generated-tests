@@ -83,7 +83,7 @@ class FixtureApiTests(unittest.TestCase):
         self.assertEqual([run["number"] for run in runs], [1, 2, 3, 4])
         self.assertEqual([run["settings"]["requirements"][0] for run in runs],
                          ["Full", "Full", "Short", "Short"])
-        contexts, generation_sessions = [], []
+        contexts, generation_sessions, containers = [], [], []
         for run in runs:
             with urlopen(f"{BASE}/api/runs/{run['id']}", timeout=5) as response:
                 events = json.load(response)["events"]
@@ -91,6 +91,13 @@ class FixtureApiTests(unittest.TestCase):
             generation_sessions.append(next(event["session_id"] for event in events
                                             if event["stage"] == "generation_session"))
             self.assertEqual(events[-1]["metrics"], {"D": 1, "F": 0})
+            containers.extend(events[-1][revision]["container"] for revision in ("buggy", "fixed"))
+            with urlopen(f"{BASE}/api/runs/{run['id']}/export", timeout=5) as response:
+                archive = io.BytesIO(response.read())
+            with ZipFile(archive) as bundle:
+                self.assertEqual(json.loads(bundle.read("manifest.json"))["run_id"], run["id"])
+                self.assertEqual(json.loads(bundle.read("events.json")), events)
+        self.assertEqual(len(set(containers)), 8)
         self.assertEqual(len(set(generation_sessions)), 4)
         self.assertEqual(contexts[0], contexts[1])
         self.assertEqual(contexts[2], contexts[3])
