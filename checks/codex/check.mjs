@@ -11,6 +11,15 @@ const server = spawn("codex", ["app-server", "--listen", "stdio://"], {
 const closed = once(server, "close");
 const messages = createInterface({ input: server.stdout });
 const replies = messages[Symbol.asyncIterator]();
+async function replyTo(id) {
+  while (true) {
+    const reply = await Promise.race([replies.next(), closed.then(() => ({done: true}))]);
+    assert.equal(reply.done, false, `App Server closed before reply ${id}`);
+    const message = JSON.parse(reply.value);
+    if (message.id === id) return message;
+  }
+}
+
 const watchdog = setTimeout(() => {
   console.error("App Server handshake timed out.");
   server.kill("SIGKILL");
@@ -24,18 +33,19 @@ try {
     params: { clientInfo: { name: "v01_admission", version: "1" } },
   }) + "\n");
 
-  const reply = await Promise.race([
-    replies.next(),
-    closed.then(() => ({ done: true })),
-  ]);
-  assert.equal(reply.done, false, "App Server must reply to initialize");
-  const message = JSON.parse(reply.value);
-  assert.equal(message.id, 1);
+  const message = await replyTo(1);
   assert.equal(typeof message.result?.userAgent, "string");
   await new Promise((resolve, reject) => {
     server.stdin.write('{"method":"initialized"}\n', error => error ? reject(error) : resolve());
   });
-  console.log("App Server stdio handshake passed.");
+  server.stdin.write(JSON.stringify({
+    id: 2, method: "account/read", params: {refreshToken: false},
+  }) + "\n");
+  const account = await replyTo(2);
+  assert.ok(account.result, "Account status must return a result");
+  assert.equal(account.result.account, null);
+  assert.equal(account.result.requiresOpenaiAuth, true);
+  console.log("App Server stdio handshake and unauthenticated account gate passed.");
 } finally {
   try {
     messages.close();

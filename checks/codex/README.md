@@ -15,3 +15,10 @@ authorization in the target Docker environment and a model available to that
 account. Verify structured output, event streaming, forced interruption,
 quota reading and classification, clean sessions and generation isolation.
 No authenticated requests were made.
+
+The offline check also calls account/read without refreshing credentials.
+In a clean Codex home the installed version reports no account and requires
+OpenAI authentication. The installed CLI lists its official --device-auth
+option. The authenticated phase requires the account owner to complete the
+official login in the target Docker environment. No login was initiated by
+the offline checker and no model or quota requests were made.
