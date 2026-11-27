@@ -50,7 +50,8 @@ class RunSettings(BaseModel, extra="forbid"):
     provider: Literal["Mock", "Codex", "Ollama"] = "Mock"
     provenance: dict = Field(default_factory=dict)
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
-    scenario: Literal["success", "invalid", "timeout", "fixed_false_positive"] = "success"
+    scenario: Literal["success", "invalid", "timeout", "fixed_false_positive", "quota_recover",
+                      "network_error", "authorization_error", "unknown_error", "incomplete", "local_unavailable"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
     requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
     repeats: int = Field(default=1, ge=1)
@@ -81,9 +82,9 @@ def save(run_id: str, event: Event) -> None:
 def run_fixture(run_id: str, settings: RunSettings) -> None:
     check = None
 
-    def generate(context: dict[str, str], budget: float) -> tuple[str, float]:
+    def invoke(context: dict[str, str], budget: float) -> tuple[str, float]:
         nonlocal check
-        if settings.defect == "youtube-dl-1":
+        if settings.defect == "youtube-dl-1" or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
             save(run_id, {"stage": "generation_session", "session_id": uuid4().hex})
         publish_generation = lambda event: save(run_id, {"stage": "generation_event", "event": event})
         if settings.provider == 'Ollama':
@@ -91,18 +92,12 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                 raise GenerationFailure('MODEL_MISMATCH')
             cancel = threading.Event()
             ACTIVE_GENERATIONS[run_id] = cancel
-            generation_started = monotonic()
             try:
                 code, used = OllamaProvider().generate(context, budget, settings.methods[0], publish_generation, cancel)
-            except GenerationFailure as error:
-                save(run_id, {'stage': 'generation_stopped', 'reason': error.code,
-                              'generation_seconds': monotonic() - generation_started,
-                              'at': datetime.now(timezone.utc).isoformat()})
-                raise
             finally:
                 ACTIVE_GENERATIONS.pop(run_id, None)
         else:
-            provider: LLMProvider = CodexProvider() if settings.provider == "Codex" else MockProvider(settings.scenario)
+            provider: LLMProvider = CodexProvider() if settings.provider == "Codex" else MockProvider(settings.scenario, run_queue.attempt_count(DATABASE, run_id))
             code, used = provider.generate(context, budget, settings.methods[0], publish_generation)
         if settings.defect == "youtube-dl-1" and used < budget:
             try:
@@ -111,6 +106,24 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                 return "assert (", used
             save(run_id, {"stage": "check", "check": check})
         return code, used
+
+    def generate(context, budget):
+        carried = run_queue.generation_spent(DATABASE, run_id)
+        started = monotonic()
+        if settings.defect == 'youtube-dl-1' or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
+            save(run_id, {'stage': 'attempt_started', 'attempt': run_queue.attempt_count(DATABASE, run_id),
+                          'generation_budget': max(0, budget - carried), 'carried_generation_seconds': carried})
+        try:
+            if carried >= budget:
+                raise GenerationFailure('BUDGET_EXHAUSTED')
+            code, used = invoke(context, budget - carried)
+            return code, used + carried
+        except GenerationFailure as error:
+            error.generation_seconds = carried + monotonic() - started
+            save(run_id, {'stage': 'generation_stopped', 'reason': error.code,
+                          'generation_seconds': error.generation_seconds,
+                          'at': datetime.now(timezone.utc).isoformat()})
+            raise
 
     def execute(
         revision: str, code: str, digest: str, budget: float,
@@ -191,6 +204,15 @@ async def process_queue() -> None:
         try:
             await asyncio.to_thread(run_fixture, run_id, RunSettings.model_validate(configuration))
         except GenerationFailure as error:
+            if error.code == 'WAITING_FOR_QUOTA':
+                await queue_operation(run_queue.wait_for_quota, DATABASE, run_id)
+                continue
+            if error.code in {'AUTH_REQUIRED', 'NETWORK_ERROR', 'UNKNOWN_PROVIDER_ERROR',
+                              'SERVICE_UNAVAILABLE', 'PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_HTTP_ERROR',
+                              'MODEL_MISSING', 'MODEL_MISMATCH', 'VERSION_MISMATCH', 'RESOURCE_EXHAUSTED',
+                              'RUNTIME_MISMATCH', 'INVALID_READINESS'}:
+                await queue_operation(run_queue.pause, DATABASE, run_id, error.code, error.generation_seconds)
+                continue
             await queue_operation(save, run_id, {
                 "stage": "completed", "reason": "QUOTA_EXHAUSTED" if error.code == "WAITING_FOR_QUOTA" else error.code,
                 "metrics": {"D": 0 if error.code in {"BUDGET_EXHAUSTED", "INVALID_RESULT"} else "UNKNOWN", "F": "UNKNOWN"},
@@ -244,6 +266,15 @@ def cancel_generation(run_id: str, x_benchmark_intent: str = Header(default=''))
     cancel.set()
     save(run_id, {'stage': 'cancellation_requested', 'at': datetime.now(timezone.utc).isoformat()})
     return {'status': 'cancellation_requested'}
+
+
+@app.post('/api/runs/{run_id}/resume-generation', status_code=202)
+def resume_generation(run_id: str, x_benchmark_intent: str = Header(default='')):
+    if x_benchmark_intent != 'resume-generation':
+        raise HTTPException(status_code=403, detail='RESUME_INTENT_REQUIRED')
+    if not run_queue.resume(DATABASE, run_id):
+        raise HTTPException(status_code=409, detail='NOT_PAUSED')
+    return {'status': 'queued_with_remaining_budget'}
 
 
 @app.post("/api/providers/codex/login")

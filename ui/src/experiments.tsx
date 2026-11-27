@@ -16,7 +16,7 @@ export type SessionSummary = {
   provider: string;
   created_at: string | null;
   completed: number;
-  status: "Queued" | "Running" | "Completed";
+  status: "Queued" | "Running" | "Completed" | "Waiting for quota" | "Paused";
   planned: number;
   settings: Settings;
   legacy: boolean;

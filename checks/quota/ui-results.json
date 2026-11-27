@@ -1,0 +1,228 @@
+{
+  "quota": {
+    "id": "e9e0a2e7668847698fbb5141d2062587",
+    "events": [
+      {
+        "stage": "queued",
+        "provider": "Mock",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "score-fixture",
+          "scenario": "quota_recover",
+          "budget": 120,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "created_at": "2026-11-27T21:45:29.159182+00:00"
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 1,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "dbe434851b83438785c92d56a49b6c36"
+      },
+      {
+        "stage": "generation_event",
+        "event": {
+          "type": "delta",
+          "text": "discarded synthetic partial response"
+        }
+      },
+      {
+        "stage": "generation_stopped",
+        "reason": "WAITING_FOR_QUOTA",
+        "generation_seconds": 0.011135089000163134,
+        "at": "2026-11-27T21:45:29.257404+00:00"
+      },
+      {
+        "stage": "quota_wait",
+        "reason": "WAITING_FOR_QUOTA",
+        "attempt": 1,
+        "waiting_since": 1795815929.2612734,
+        "next_probe_at": 1795815930.2612734,
+        "recovery_at": null,
+        "interval_seconds": 1
+      },
+      {
+        "stage": "quota_probe",
+        "wait_seconds": 1.0150783061981201
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 2,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "97262848e86e431e9f6b6e53eebb94c1"
+      },
+      {
+        "stage": "generation_event",
+        "event": {
+          "type": "delta",
+          "text": "discarded synthetic partial response"
+        }
+      },
+      {
+        "stage": "generation_stopped",
+        "reason": "WAITING_FOR_QUOTA",
+        "generation_seconds": 0.009379037001053803,
+        "at": "2026-11-27T21:45:30.293588+00:00"
+      },
+      {
+        "stage": "quota_wait",
+        "reason": "WAITING_FOR_QUOTA",
+        "attempt": 2,
+        "waiting_since": 1795815930.2967513,
+        "next_probe_at": 1795815932.2967513,
+        "recovery_at": null,
+        "interval_seconds": 2
+      },
+      {
+        "stage": "quota_probe",
+        "wait_seconds": 2.025958299636841
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 3,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "aea8450ea41b4dfb83369387f9bc0d26"
+      },
+      {
+        "stage": "buggy",
+        "budget": 119.98142774599546,
+        "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+        "generation_seconds": 0.01857225400453899
+      },
+      {
+        "stage": "completed",
+        "buggy": {
+          "candidates": [],
+          "completed_checks": 0,
+          "status": "PASS",
+          "stop_reason": "COMPLETED",
+          "duration": 0.20641372200043406,
+          "container": "compare-v01-8f4e6059c14b4f888c11b50205d02751",
+          "logs": "Fixture check passed.\n",
+          "stdout": "Fixture check passed.\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      }
+    ]
+  },
+  "resumed": {
+    "id": "2d430145e05d438d94a747de683134d0",
+    "events": [
+      {
+        "stage": "queued",
+        "provider": "Mock",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "score-fixture",
+          "scenario": "unknown_error",
+          "budget": 120,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "created_at": "2026-11-27T21:45:33.873969+00:00"
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 1,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "55ef871d3482488a9ddd67e48674b2c4"
+      },
+      {
+        "stage": "generation_stopped",
+        "reason": "UNKNOWN_PROVIDER_ERROR",
+        "generation_seconds": 0.006644724999205209,
+        "at": "2026-11-27T21:45:33.985821+00:00"
+      },
+      {
+        "stage": "provider_paused",
+        "reason": "UNKNOWN_PROVIDER_ERROR",
+        "generation_seconds": 0.006644724999205209
+      },
+      {
+        "stage": "provider_resume"
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 2,
+        "generation_budget": 119.9933552750008,
+        "carried_generation_seconds": 0.006644724999205209
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "ca68173f7e7a4db7af7bcd1c5ee4280a"
+      },
+      {
+        "stage": "buggy",
+        "budget": 119.97576401799597,
+        "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+        "generation_seconds": 0.02423598200402921
+      },
+      {
+        "stage": "completed",
+        "buggy": {
+          "candidates": [],
+          "completed_checks": 0,
+          "status": "PASS",
+          "stop_reason": "COMPLETED",
+          "duration": 0.2098090180006693,
+          "container": "compare-v01-db72c0f820954dbca58015c543d04d07",
+          "logs": "Fixture check passed.\n",
+          "stdout": "Fixture check passed.\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      }
+    ]
+  }
+}

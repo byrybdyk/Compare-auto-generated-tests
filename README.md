@@ -7,6 +7,11 @@ Mock is available for development and automated checks. Ollama is the recommende
 
 ## Local Ollama
 
+For controlled error/quota checks select Mock and its scenario in the UI.
+Quota recovers automatically with increasing probe intervals; other provider
+errors offer an explicit retry using the remaining budget. These fixture
+results are excluded from scientific statistics. See [quota acceptance](checks/quota/report.md).
+
 Follow the [pinned portable installation and diagnostics](checks/ollama/README.md).
 Weights must be stored in `E:\Ollama\models` using `OLLAMA_MODELS`, not C:.
 Start `checks/ollama/start.ps1`, then Compose. To preserve the configured

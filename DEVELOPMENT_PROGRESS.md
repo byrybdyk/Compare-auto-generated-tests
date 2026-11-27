@@ -1,5 +1,13 @@
 # v0.1 development progress
 
+## #10 controlled quota and provider errors
+
+Durable global queue pause/backoff, same-run clean attempts and partial
+diagnostics implemented. Only confirmed quota resets G; explicit nonquota
+resume preserves accumulated generation and remaining execution budgets.
+Mock/API/Edge acceptance and 39 unit tests passed. See
+[quota report](checks/quota/report.md). Next: #11 restart recovery.
+
 ## #19 UI and provenance
 
 Native Ollama UI, server-owned immutable provenance, prompt/implementation

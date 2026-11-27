@@ -11,6 +11,12 @@ type Event = {
   budget?: number;
   code?: string;
   reason?: string;
+  attempt?: number;
+  generation_budget?: number;
+  generation_seconds?: number;
+  waiting_since?: number;
+  next_probe_at?: number;
+  wait_seconds?: number;
   buggy?: {status: string; logs: string};
   fixed?: {status: string; logs: string};
   arguments?: unknown[];
@@ -27,7 +33,7 @@ type RunSummary = {
   id: string;
   number: number;
   settings: {requirements: string[]; methods?: string[]};
-  status: "QUEUED" | "RUNNING" | "COMPLETED";
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "WAITING_FOR_QUOTA" | "PAUSED";
 };
 
 const views = {experiments: "Experiments", new: "New Experiment", monitor: "Live Monitor", reports: "Reports"} as const;
@@ -42,6 +48,7 @@ function currentView(): View {
 function App() {
   const [provider, setProvider] = useState<"Mock" | "Codex" | "Ollama">("Mock");
   const [providerStatus, setProviderStatus] = useState("");
+  const [scenario, setScenario] = useState("success");
   const [codexLoginRequired, setCodexLoginRequired] = useState(false);
   const [codexLogin, setCodexLogin] = useState<{url: string; user_code: string}>();
   const [startingCodexLogin, setStartingCodexLogin] = useState(false);
@@ -63,6 +70,8 @@ function App() {
   const [events, setEvents] = useState<Event[]>([]);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
+  const activeGenerationEvents = events.slice(events.reduce((latest, event, index) =>
+    event.stage === "generation_session" || event.stage === "attempt_started" ? index : latest, 0));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -79,6 +88,7 @@ function App() {
       if (!settings) throw new Error("Could not find those experiment settings.");
       setBudget(settings.budget ?? 120);
       setProvider(settings.provider ?? "Mock");
+      setScenario(settings.scenario ?? "success");
       setRepeats(settings.repeats);
       setMethod(settings.methods.length > 1 ? "Both" : settings.methods[0]);
       setRequirements(settings.requirements.length > 1 ? "Both" : settings.requirements[0]);
@@ -153,9 +163,9 @@ function App() {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify(defect === "score-fixture"
-          ? {defect, budget: copied?.budget, scenario: copied?.scenario}
+          ? {defect, budget: copied?.budget, scenario}
           : {defect, budget, repeats, requirements: variants, methods, provider,
-             scenario: provider === "Mock" ? copied?.scenario : undefined}),
+             scenario: provider === "Mock" ? scenario : undefined}),
       });
       if (!response.ok) throw new Error("Could not start run.");
       const data: {id: string; session_id: string} = await response.json();
@@ -196,6 +206,13 @@ function App() {
         }}>
         <option>Mock</option><option value="Ollama">Ollama (recommended)</option><option>Codex</option>
       </select>
+      {provider === "Mock" && <><label htmlFor="mock-scenario">Mock scenario</label><select id="mock-scenario" value={scenario} onChange={event => setScenario(event.target.value)}>
+        <option value="success">Success</option><option value="quota_recover">Quota recovers</option>
+        <option value="network_error">Network error</option><option value="authorization_error">Authorization required</option>
+        <option value="unknown_error">Unknown provider error</option><option value="incomplete">Incomplete response</option>
+        <option value="local_unavailable">Local service unavailable</option><option value="timeout">Timeout</option>
+        <option value="invalid">Invalid generation</option><option value="fixed_false_positive">Fixed false positive</option>
+      </select></>}
       {provider === "Ollama" && <>
         <p>qwen2.5-coder:3b / Q4_K_M / context 4096</p>
         <button type="button" onClick={async () => {
@@ -279,13 +296,19 @@ function App() {
     </section>}
 
     <section aria-live="polite">
+      {events.at(-1)?.stage === "provider_paused" && <button type="button" onClick={async () => {
+        const response = await fetch(`/api/runs/${id}/resume-generation`, {
+          method: "POST", headers: {"X-Benchmark-Intent": "resume-generation"},
+        });
+        if (!response.ok) setError("Could not resume provider with the remaining budget.");
+      }}>Retry with remaining budget</button>}
       {events[0]?.settings?.provenance?.model && <p>
         Model {events[0].settings.provenance.model} / digest {events[0].settings.provenance.digest}
         {" / "}{events[0].settings.provenance.prompt_version}
       </p>}
       {events[0]?.provider === "Ollama" && events.at(-1)?.stage !== "completed" &&
-        events.some(event => event.event?.type === "started") &&
-        !events.some(event => event.event?.type === "completed" || event.stage === "generation_stopped") &&
+        activeGenerationEvents.some(event => event.event?.type === "started") &&
+        !activeGenerationEvents.some(event => event.event?.type === "completed" || event.stage === "generation_stopped") &&
         <button type="button" onClick={async () => {
           const response = await fetch(`/api/runs/${id}/cancel-generation`, {
             method: "POST", headers: {"X-Benchmark-Intent": "cancel-generation"},
@@ -304,6 +327,11 @@ function App() {
           {event.exploration.logs && <pre>{event.exploration.logs}</pre>}
         </>}
         {event.reason && <p>{event.reason}</p>}
+        {event.attempt !== undefined && <p>Attempt {event.attempt}</p>}
+        {event.generation_budget !== undefined && <p>Generation budget {event.generation_budget.toFixed(3)} s</p>}
+        {event.generation_seconds !== undefined && <p>Generation used {event.generation_seconds.toFixed(3)} s</p>}
+        {event.waiting_since !== undefined && <p>Quota wait {Math.max(0, events.slice(index + 1).find(next => next.stage === "quota_probe")?.wait_seconds ?? Date.now() / 1000 - event.waiting_since).toFixed(1)} s.
+          Recovery time unknown. Next check {new Date((event.next_probe_at ?? 0) * 1000).toLocaleTimeString()}.</p>}
         {event.buggy && <><p>Buggy {event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
         {event.fixed && !event.replays && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
         {event.replays?.map((replay, index) => <section key={index}>
