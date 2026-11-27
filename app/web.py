@@ -24,7 +24,7 @@ from app.codex_provider import MODEL, CodexProvider, GenerationFailure
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.method_c import run_search_pair
-from app.mock import generate_mock
+from app.llm_provider import LLMProvider, MockProvider
 
 DATABASE = Path("/data/runs.sqlite")
 
@@ -67,13 +67,11 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         nonlocal check
         if settings.defect == "youtube-dl-1":
             save(run_id, {"stage": "generation_session", "session_id": uuid4().hex})
-        if settings.provider == "Codex":
-            code, used = CodexProvider().generate(
-                context, budget, settings.methods[0],
-                lambda event: save(run_id, {"stage": "generation_event", "event": event}),
-            )
-        else:
-            code, used = generate_mock(context, budget, settings.scenario, settings.methods[0])
+        provider: LLMProvider = CodexProvider() if settings.provider == "Codex" else MockProvider(settings.scenario)
+        code, used = provider.generate(
+            context, budget, settings.methods[0],
+            lambda event: save(run_id, {"stage": "generation_event", "event": event}),
+        )
         if settings.defect == "youtube-dl-1" and used < budget:
             try:
                 check = read_check(code)

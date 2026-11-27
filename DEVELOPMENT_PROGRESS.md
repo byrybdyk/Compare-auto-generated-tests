@@ -1,5 +1,13 @@
 # v0.1 development progress
 
+## #18 native provider adapter
+
+Implemented the pinned Ollama client and common Mock/Codex boundary.
+37 unit tests, TypeScript/Vite build and real synthetic A/C/cancellation
+passed. Reviews fixed socket cancellation, readiness deadlines and typed
+truncated HTTP handling. See [adapter report](checks/ollama/adapter-report.md).
+Next: #19 UI, immutable provenance and real isolated A/C acceptance.
+
 ## #17 Ollama technical pilot — 2026-11-28
 
 Official portable Ollama 0.40.18 verified by SHA-256 and Authenticode.

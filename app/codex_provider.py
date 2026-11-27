@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 from uuid import UUID
 
+from app.llm_provider import GenerationFailure
+
 MODEL = "gpt-6.2-sol"
 ERRORS = {
     "AUTH_REQUIRED", "BUDGET_EXHAUSTED", "INCOMPLETE_RESPONSE", "INVALID_RESULT",
@@ -36,12 +38,6 @@ PILOT_PROMPT = (
     "Use the supplied functional requirements as the oracle contract. "
     "Do not call tools or access external resources. Do not use Markdown fences."
 )
-
-
-class GenerationFailure(Exception):
-    def __init__(self, code: str):
-        super().__init__(code)
-        self.code = code
 
 
 class RejectRedirects(HTTPRedirectHandler):
