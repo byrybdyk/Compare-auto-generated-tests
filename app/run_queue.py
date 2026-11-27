@@ -5,10 +5,12 @@ from pathlib import Path
 from uuid import uuid4
 
 
-def plan_runs(requirements: list[str], repeats: int, budget: float) -> dict:
+def plan_runs(
+    requirements: list[str], repeats: int, budget: float, methods: list[str] | None = None,
+) -> dict:
     runs = [
-        {"requirements": variant, "repeat": repeat}
-        for variant in requirements for repeat in range(1, repeats + 1)
+        {"method": method, "requirements": variant, "repeat": repeat}
+        for method in methods or ["A"] for variant in requirements for repeat in range(1, repeats + 1)
     ]
     return {
         "runs": [{"number": number, **run} for number, run in enumerate(runs, 1)],
@@ -28,13 +30,16 @@ def initialize(path: Path) -> None:
 
 def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
     session = uuid4().hex
-    plan = plan_runs(settings["requirements"], settings["repeats"], settings["budget"])
+    plan = plan_runs(settings["requirements"], settings["repeats"], settings["budget"], settings["methods"])
     ids = []
     with closing(sqlite3.connect(path)) as db, db:
         for item in plan["runs"]:
             run_id = uuid4().hex
             ids.append(run_id)
-            configuration = {**settings, "requirements": [item["requirements"]], "repeats": 1}
+            configuration = {
+                **settings, "requirements": [item["requirements"]],
+                "methods": [item["method"]], "repeats": 1,
+            }
             db.execute(
                 "INSERT INTO jobs (session_id,run_id,number,settings) VALUES (?,?,?,?)",
                 (session, run_id, item["number"], json.dumps(configuration)),

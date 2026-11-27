@@ -10,10 +10,10 @@ BASE = os.environ.get("BENCHMARK_URL", "http://127.0.0.1:8000")
 
 
 class FixtureApiTests(unittest.TestCase):
-    def run_fixture(self, scenario, defect="score-fixture"):
+    def run_fixture(self, scenario, defect="score-fixture", method="A"):
         request = Request(
             f"{BASE}/api/runs",
-            data=json.dumps({"scenario": scenario, "defect": defect, "budget": 0.2 if scenario == "timeout" else 5}).encode(),
+            data=json.dumps({"scenario": scenario, "defect": defect, "methods": [method], "budget": 0.2 if scenario == "timeout" else 5}).encode(),
             headers={"Content-Type": "application/json"},
         )
         with urlopen(request, timeout=5) as response:
@@ -102,6 +102,22 @@ class FixtureApiTests(unittest.TestCase):
         self.assertEqual(contexts[0], contexts[1])
         self.assertEqual(contexts[2], contexts[3])
         self.assertNotEqual(contexts[0], contexts[2])
+
+    def test_method_c_replays_same_artifact_without_second_generation(self):
+        events = self.run_fixture("success", "youtube-dl-1", "C")
+        candidates = [event for event in events if event["stage"] == "counterexample"]
+        self.assertEqual(len(candidates), 1)
+        candidate = candidates[0]
+        replay = next(event for event in events if event["stage"] == "replay")
+        self.assertEqual(candidate["check"]["id"], "match-search")
+        self.assertEqual(candidate["check"]["preconditions"], [])
+        self.assertEqual(candidate["arguments"], ["enabled", {"enabled": False}])
+        self.assertEqual(candidate["arguments"], replay["arguments"])
+        self.assertEqual(candidate["artifact_sha256"], replay["artifact_sha256"])
+        self.assertEqual(sum(event["stage"] == "generation_session" for event in events), 1)
+        self.assertEqual(events[-1]["metrics"], {"D": 1, "F": "UNKNOWN"})
+        self.assertTrue(events[-1]["replay_completed"])
+        self.assertFalse(events[-1]["exploration_completed"])
 
     def test_invalid_code(self):
         events = self.run_fixture("invalid")

@@ -18,13 +18,19 @@ try {
   await page.reload();
   await page.getByText("Fixture check passed.", { exact: true }).waitFor();
   await page.getByText("Buggy PASS", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Run 1 / Full / COMPLETED" }).click();
+  await page.getByRole("button", { name: "Run 1 / A / Full / COMPLETED" }).click();
   await page.getByText("Buggy PASS", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Run BugsInPy pilot" }).click();
   await page.getByText("Fixed PASS", { exact: true }).waitFor();
   await page.getByText("Buggy FAIL", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Download Mock ZIP" }).waitFor();
-  console.log("Browser fixture and pilot runs passed.");
+  await page.getByLabel("Method", {exact: true}).selectOption("Both");
+  await page.getByText(/Planned runs: 2/).waitFor();
+  await page.getByLabel("Method", {exact: true}).selectOption("C");
+  await page.getByRole("button", { name: "Run BugsInPy pilot" }).click();
+  await page.getByText("Replay resolved", {exact: true}).waitFor();
+  await page.getByText("D 1 / F UNKNOWN", {exact: true}).waitFor();
+  console.log("Browser fixture, pilot and Method C replay passed.");
 } finally {
   await browser.close();
 }

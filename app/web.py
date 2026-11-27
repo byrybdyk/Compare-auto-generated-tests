@@ -21,6 +21,7 @@ from app import run_queue
 from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
+from app.method_c import run_search_pair
 from app.mock import generate_mock
 
 DATABASE = Path("/data/runs.sqlite")
@@ -32,17 +33,18 @@ class RunSettings(BaseModel, extra="forbid"):
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
     requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
     repeats: int = Field(default=1, ge=1)
+    methods: list[Literal["A", "C"]] = Field(default_factory=lambda: ["A"], min_length=1, max_length=2)
 
-    @field_validator("requirements")
+    @field_validator("requirements", "methods")
     @classmethod
     def unique_requirements(cls, variants):
         if len(set(variants)) != len(variants):
-            raise ValueError("Requirements variants must be distinct")
+            raise ValueError("Selected values must be distinct")
         return variants
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
-        if self.defect == "score-fixture" and (self.requirements != ["Full"] or self.repeats != 1):
+        if self.defect == "score-fixture" and (self.requirements != ["Full"] or self.repeats != 1 or self.methods != ["A"]):
             raise ValueError("The controlled fixture uses one Full run")
         return self
 
@@ -60,7 +62,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         nonlocal check
         if settings.defect == "youtube-dl-1":
             save(run_id, {"stage": "generation_session", "session_id": uuid4().hex})
-        code, used = generate_mock(context, budget, settings.scenario)
+        code, used = generate_mock(context, budget, settings.scenario, settings.methods[0])
         if settings.defect == "youtube-dl-1" and used < budget:
             try:
                 check = read_check(code)
@@ -69,13 +71,17 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             save(run_id, {"stage": "check", "check": check})
         return code, used
 
-    def execute(revision: str, code: str, digest: str, budget: float) -> Event:
+    def execute(
+        revision: str, code: str, digest: str, budget: float,
+        phase: str = "evaluate", arguments: list | None = None,
+    ) -> Event:
         request = Request(
             "http://runner:8000/jobs",
             data=json.dumps({
                 "run_id": run_id, "defect": settings.defect, "revision": revision,
                 "environment": "python-3.7" if settings.defect == "youtube-dl-1" else "python-3.12",
                 "code": code, "budget": budget, "artifact_sha256": digest,
+                "phase": phase, "arguments": arguments,
             }).encode(),
             headers={"Content-Type": "application/json"},
         )
@@ -86,7 +92,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             return {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
 
     def publish(event: Event) -> None:
-        if check is not None and event["stage"] in {"finding", "recheck"}:
+        if check is not None and event["stage"] in {"finding", "counterexample", "recheck"}:
             event = {**event, "check": check}
         save(run_id, event)
 
@@ -94,7 +100,14 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         buggy_code = Path("/pilot/buggy-context.txt").read_text(encoding="utf-8")
         requirements = (Path("/pilot") / f"{settings.requirements[0].lower()}.txt").read_text(encoding="utf-8")
         publish({"stage": "context", "buggy_code": buggy_code, "requirements": requirements})
-        run_pair(generate, execute, buggy_code, requirements, settings.budget, publish)
+        if settings.methods == ["C"]:
+            def execute_phase(phase, code, digest, budget, arguments):
+                revision = "fixed" if phase == "replay" else "buggy"
+                return execute(revision, code, digest, budget, phase, arguments)
+
+            run_search_pair(generate, execute_phase, buggy_code, requirements, settings.budget, publish)
+        else:
+            run_pair(generate, execute, buggy_code, requirements, settings.budget, publish)
     else:
         def execute_buggy(code: str, budget: float) -> Event:
             return execute("buggy", code, sha256(code.encode()).hexdigest(), budget)

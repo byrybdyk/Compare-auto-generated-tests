@@ -20,11 +20,35 @@ import sys
 import traceback
 
 arguments = json.loads(sys.argv[1])
+phase = sys.argv[2]
 namespace = {}
 try:
     exec(compile(sys.stdin.read(), "checks.py", "exec"), namespace)
-    result = namespace["oracle"](*arguments)
-except (Exception, SystemExit):
+    oracle = namespace["oracle"]
+    if phase == "search":
+        from hypothesis import Phase, find, settings
+        from hypothesis.errors import NoSuchExample
+
+        def fails(example):
+            if not isinstance(example, list):
+                raise ValueError("Strategy must produce an argument list")
+            encoded = json.dumps(example, allow_nan=False)
+            result = oracle(*example)
+            if not isinstance(result, bool):
+                raise ValueError("Oracle must produce a Boolean")
+            if not result:
+                print("COUNTEREXAMPLE " + encoded, flush=True)
+            return not result
+
+        try:
+            find(namespace["strategy"](), fails, settings=settings(
+                database=None, deadline=None, phases=(Phase.generate,)
+            ))
+        except NoSuchExample:
+            sys.exit(0)
+        sys.exit(10)
+    result = oracle(*arguments)
+except Exception:
     traceback.print_exc()
     sys.exit(11)
 if result is False:
@@ -43,6 +67,8 @@ class TestJob(BaseModel, extra="forbid"):
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     code: str = Field(min_length=1, max_length=16_384)
     budget: float = Field(gt=0, allow_inf_nan=False)
+    phase: Literal["evaluate", "search", "recheck", "replay"] = "evaluate"
+    arguments: list | None = None
 
 
 async def collect_output(stream: asyncio.StreamReader, output: bytearray) -> None:
@@ -65,7 +91,10 @@ async def execute(job: TestJob):
             check = read_check(program)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-        command = ["-c", PILOT_EVALUATOR, json.dumps(check["arguments"])]
+        arguments = check["arguments"] if job.phase in {"evaluate", "search"} else job.arguments
+        if arguments is None:
+            raise HTTPException(status_code=422, detail="Replay requires arguments")
+        command = ["-c", PILOT_EVALUATOR, json.dumps(arguments), job.phase]
     else:
         raise HTTPException(status_code=422, detail="Unsupported evaluation environment")
     name = f"compare-v01-{uuid4().hex}"
@@ -142,5 +171,15 @@ async def execute(job: TestJob):
 
     stdout = output.decode("utf-8", errors="replace")
     stderr = errors.decode("utf-8", errors="replace")
-    return {"status": outcome, "stop_reason": reason, "duration": duration,
+    candidate = None
+    if job.phase == "search":
+        for line in stdout.splitlines():
+            if line.startswith("COUNTEREXAMPLE "):
+                try:
+                    candidate = json.loads(line.removeprefix("COUNTEREXAMPLE "))
+                except ValueError:
+                    continue
+                if isinstance(candidate, list):
+                    break
+    return {"candidate": candidate, "status": outcome, "stop_reason": reason, "duration": duration,
             "container": name, "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}

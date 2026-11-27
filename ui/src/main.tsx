@@ -9,6 +9,9 @@ type Event = {
   reason?: string;
   buggy?: {status: string; logs: string};
   fixed?: {status: string; logs: string};
+  arguments?: unknown[];
+  replay_completed?: boolean;
+  exploration_completed?: boolean;
   reproduction?: string;
   fixed_reproduction?: string;
   metrics?: {D: number | string; F: number | string};
@@ -17,7 +20,7 @@ type Event = {
 type RunSummary = {
   id: string;
   number: number;
-  settings: {requirements: string[]};
+  settings: {requirements: string[]; methods?: string[]};
   status: "QUEUED" | "RUNNING" | "COMPLETED";
 };
 
@@ -26,9 +29,11 @@ function App() {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [budget, setBudget] = useState(120);
   const [repeats, setRepeats] = useState(1);
+  const [method, setMethod] = useState("A");
+  const methods = method === "Both" ? ["A", "C"] : [method];
   const [requirements, setRequirements] = useState("Full");
   const variants = requirements === "Both" ? ["Full", "Short"] : [requirements];
-  const runCount = repeats * variants.length;
+  const runCount = repeats * variants.length * methods.length;
   const valid = Number.isInteger(repeats) && repeats >= 1 && Number.isFinite(budget) && budget > 0;
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
   const [events, setEvents] = useState<Event[]>([]);
@@ -98,7 +103,7 @@ function App() {
       const response = await fetch("/api/runs", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(defect === "score-fixture" ? {defect} : {defect, budget, repeats, requirements: variants}),
+        body: JSON.stringify(defect === "score-fixture" ? {defect} : {defect, budget, repeats, requirements: variants, methods}),
       });
       if (!response.ok) throw new Error("Could not start run.");
       const data: {id: string; session_id: string} = await response.json();
@@ -117,6 +122,9 @@ function App() {
     <p>Method A / Mock Provider</p>
     <fieldset>
       <legend>BugsInPy pilot settings</legend>
+      <label htmlFor="method">Method</label> <select id="method" value={method} onChange={event => setMethod(event.target.value)}>
+        <option>A</option><option>C</option><option value="Both">A and C</option><option disabled>B (unavailable)</option>
+      </select>
       <label>Run budget T (seconds) <input type="number" min="0.1" step="any" value={budget} onChange={event => setBudget(Number(event.target.value))} /></label>
       <label>Independent runs <input type="number" min="1" value={repeats} onChange={event => setRepeats(Number(event.target.value))} /></label>
       <label htmlFor="requirements-variant">Requirements</label> <select id="requirements-variant" value={requirements} onChange={event => setRequirements(event.target.value)}>
@@ -133,7 +141,7 @@ function App() {
         : `${runs.filter(run => run.status === "COMPLETED").length} of ${runs.length} completed`}</p>
       <ol>{runs.map(run => <li key={run.id}>
         <button aria-current={run.id === id} onClick={() => selectRun(run.id, sessionId)}>
-          Run {run.number} / {run.settings.requirements[0]} / {run.status}
+          Run {run.number} / {run.settings.methods?.[0] ?? "A"} / {run.settings.requirements[0]} / {run.status}
         </button>
       </li>)}</ol>
     </section>}
@@ -143,6 +151,9 @@ function App() {
         <h2>{event.stage}</h2>
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}
         {event.code && <pre>{event.code}</pre>}
+        {event.arguments && <pre>{JSON.stringify(event.arguments, null, 2)}</pre>}
+        {event.replay_completed === true && <p>Replay resolved</p>}
+        {event.exploration_completed === false && <p>Exploration pending</p>}
         {event.reason && <p>{event.reason}</p>}
         {event.buggy && <><p>Buggy {event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
         {event.fixed && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}

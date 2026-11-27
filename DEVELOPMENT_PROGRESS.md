@@ -17,3 +17,11 @@ containers and separate ZIPs. Interrupted-job recovery belongs to #11.
 Next: #7 Method C, including Hypothesis search on Buggy, saved counterexamples
 and unchanged-artifact Replay on Fixed. Then #8 Fixed Exploration and #14
 experiment navigation and history. #14 depends on #6 and is also available.
+
+## #7 in progress
+
+The first continuation adds a Method C job to the existing run plan and
+a Hypothesis search with its example database disabled. The controller
+records arguments before replay and reuses the same code and checksum.
+F remains UNKNOWN after a successful Replay until #8 evaluates Exploration.
+Next: complete Docker validation and review boundary/reproduction behavior.

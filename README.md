@@ -81,3 +81,12 @@ number of jobs and the upper bound for measured time. A single worker
 takes jobs in saved order. Each job opens a new Mock process and uses its
 own run ID, events and evaluation containers. Run buttons in the queue
 open the selected result and ZIP.
+
+## Method C search and Replay
+
+Select C or A and C for the BugsInPy pilot. C runs Hypothesis 6.79.4 in
+the Buggy container with the example database disabled. The check ID,
+serializable arguments and artifact checksum accompany the first failure.
+The controller saves it before attempting reproduction or Fixed Replay.
+Replay uses the same artifact and input in a fresh Fixed container.
+Without Exploration, a successful Replay leaves F as UNKNOWN.
