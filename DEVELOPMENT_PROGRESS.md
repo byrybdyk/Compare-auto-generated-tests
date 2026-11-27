@@ -1,5 +1,33 @@
 # v0.1 development progress
 
+## #17 Ollama technical pilot — 2026-11-28
+
+Official portable Ollama 0.40.18 verified by SHA-256 and Authenticode.
+Both Qwen models installed on E:\Ollama\models through OLLAMA_MODELS.
+16 ordinary synthetic requests and 12 cancellation probes recorded.
+Selected qwen2.5-coder:3b Q4_K_M for #18: full GPU placement, 78–102
+output tokens/s, peak total VRAM 3887 MiB, active cancellation recovery
+under 0.068 s in strengthened probes. Worker loopback route works and
+LAN-address access is refused. See [report](checks/ollama/report.md) for
+exact digest, settings, comparisons and raw evidence. Schema/syntax
+validity does not establish usable CHECK/oracle/strategy artifacts; #18
+must enforce that contract. No scientific protocol or Runner changes.
+#9 fresh UI authorization and #16 second-machine portability remain open.
+
+## #17 Ollama technical pilot — 2026-11-28
+
+Official portable Ollama 0.40.18 verified by SHA-256 and Authenticode.
+Both Qwen models installed on E:\Ollama\models through OLLAMA_MODELS.
+16 ordinary synthetic requests and 12 cancellation probes recorded.
+Selected qwen2.5-coder:3b Q4_K_M for #18: full GPU placement, 78–102
+output tokens/s, peak total VRAM 3887 MiB, active cancellation recovery
+under 0.068 s in strengthened probes. Worker loopback route works and
+LAN-address access is refused. See [report](checks/ollama/report.md) for
+exact digest, settings, comparisons and raw evidence. Schema/syntax
+validity does not establish usable CHECK/oracle/strategy artifacts; #18
+must enforce that contract. No scientific protocol or Runner changes.
+#9 fresh UI authorization and #16 second-machine portability remain open.
+
 
 ## Текущий план v0.1
 

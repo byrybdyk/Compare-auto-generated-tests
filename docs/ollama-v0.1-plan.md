@@ -1,7 +1,9 @@
 ﻿# Ollama в v0.1
 
-Статус — согласованный план реализации. Установку, загрузку моделей и
-изменения кода выполняет следующая сессия. Входные задачи — [#17](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/17),
+Статус — согласованный план реализации. Технические измерения #17 выполнены:
+[отчёт и ограничения](../checks/ollama/report.md), выбранная для адаптера
+qwen2.5-coder:3b Q4_K_M. Пригодность артефактов A/C ещё требует #18–#19.
+Входные задачи — [#17](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/17),
 [#18](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/18) и
 [#19](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/19).
 
