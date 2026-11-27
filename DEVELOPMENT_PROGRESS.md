@@ -1,5 +1,10 @@
 # v0.1 development progress
 
+
+## Текущий план v0.1
+
+Ветка integration/v0.1. Ollama запланирована как рекомендуемый локальный провайдер после #17–#19. Mock сохраняется. Codex WSL2 и gpt-6.2-sol сохранены. В #9 остаётся свежий интерактивный вход через UI. Общие задачи #10–#16 могут двигаться после Ollama независимо от #9. Установка Ollama, загрузка моделей, код адаптера и приёмка ещё впереди. Следующая задача — #17. См. [HANDOFF](HANDOFF.md) и [план пилота](docs/ollama-v0.1-plan.md). Записи ниже описывают ход работы на момент соответствующей проверки.
+
 Integration branch: integration/v0.1. The main branch has not been merged.
 
 | Issue | Status and evidence | Commits |

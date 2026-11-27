@@ -1,5 +1,8 @@
 # Issue #2 — выбор среды для Generation Service
 
+
+> Историческое сравнение окружений. Локальный технический допуск Ubuntu WSL2 завершён в #2 и зафиксирован в [ADR 0003](adr/0003-codex-app-server.md). Роль Codex в v0.1 описана в [ADR 0005](adr/0005-ollama-local-provider.md).
+
 **Рекомендация.** Проверить отдельный Generation Service в выделенном Ubuntu
 WSL2. Если WSL2 не даёт изолировать Windows-файлы, локальные сервисы и учётные
 данные на обеих машинах, перенести проверку в отдельную Linux VM. Docker Desktop

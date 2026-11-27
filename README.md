@@ -1,5 +1,10 @@
 # v0.1
 
+
+## v0.1 provider status
+
+Mock is available now for development and automated checks. Ollama is planned as the recommended local provider after the [hardware pilot and implementation](docs/ollama-v0.1-plan.md). Codex remains available through its isolated Ubuntu WSL2 service. Fresh interactive authorization from the UI is pending in [#9](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/9). See [HANDOFF](HANDOFF.md) for the development order and [ADR 0004](docs/adr/0004-isolated-test-runner.md) for the Test Runner boundary.
+
 ## Technical checks
 
 Run the original BugsInPy regression and public interface checks with Docker
