@@ -1,0 +1,15 @@
+Evaluate calls to match_str(filter_str, dct) according to
+the following contract. The input is a string and a dictionary of scalar
+metadata values. A filter is a conjunction of clauses separated by
+ampersands. Whitespace around operators and clauses is allowed. All
+clauses must match for the function to return true.
+
+A clause can compare a field with a number or string. Numeric comparisons
+support <, <=, >, >=, = and !=. Strings support = and !=, and quotes may
+delimit values. A question mark after a comparison operator permits missing
+or null field values. Numeric literals can use supported file-size units.
+
+A bare field name tests a Boolean value directly and otherwise tests whether
+a non-null value is present. Prefixing the name with ! negates that predicate.
+Invalid filter syntax raises ValueError. Use comparable types for relational
+operators. Calls require no files, services, or other external setup.
