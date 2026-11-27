@@ -115,9 +115,18 @@ class FixtureApiTests(unittest.TestCase):
         self.assertEqual(candidate["arguments"], replay["arguments"])
         self.assertEqual(candidate["artifact_sha256"], replay["artifact_sha256"])
         self.assertEqual(sum(event["stage"] == "generation_session" for event in events), 1)
-        self.assertEqual(events[-1]["metrics"], {"D": 1, "F": "UNKNOWN"})
+        self.assertEqual(events[-1]["metrics"], {"D": 1, "F": 0})
         self.assertTrue(events[-1]["replay_completed"])
-        self.assertFalse(events[-1]["exploration_completed"])
+        self.assertTrue(events[-1]["exploration_completed"])
+
+    def test_method_c_exploration_can_find_fixed_only_failure(self):
+        events = self.run_fixture("fixed_false_positive", "youtube-dl-1", "C")
+        self.assertEqual(events[-1]["metrics"], {"D": 1, "F": 1})
+        self.assertEqual(next(event for event in events if event["stage"] == "replay")["arguments"],
+                         ["enabled", {"enabled": False}])
+        self.assertEqual(next(event for event in events if event["stage"] == "exploration_finding")["arguments"],
+                         ["enabled", {"enabled": True}])
+        self.assertEqual(events[-1]["exploration_rechecks"][0]["reproduction"], "REPRODUCED")
 
     def test_invalid_code(self):
         events = self.run_fixture("invalid")

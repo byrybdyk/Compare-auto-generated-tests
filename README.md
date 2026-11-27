@@ -90,3 +90,11 @@ serializable arguments and artifact checksum accompany the first failure.
 The controller saves it before attempting reproduction or Fixed Replay.
 Replay uses the same artifact and input in a fresh Fixed container.
 Without Exploration, a successful Replay leaves F as UNKNOWN.
+
+## Fixed Exploration
+
+Method C runs Exploration with the original Hypothesis strategy in the
+remaining Fixed budget after Replay. If Replay has no inputs, Exploration
+receives the full Fixed budget. The run page shows Replay and Exploration
+separately. F is zero only after complete Fixed evaluation with a
+substantive check; confirmed Fixed-only failures count toward F.

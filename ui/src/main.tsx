@@ -11,6 +11,7 @@ type Event = {
   fixed?: {status: string; logs: string};
   arguments?: unknown[];
   replay_completed?: boolean;
+  exploration?: {status: string; logs?: string; completed_checks?: number};
   exploration_completed?: boolean;
   reproduction?: string;
   fixed_reproduction?: string;
@@ -153,7 +154,10 @@ function App() {
         {event.code && <pre>{event.code}</pre>}
         {event.arguments && <pre>{JSON.stringify(event.arguments, null, 2)}</pre>}
         {event.replay_completed === true && <p>Replay resolved</p>}
-        {event.exploration_completed === false && <p>Exploration pending</p>}
+        {event.exploration && <><p>Exploration {event.exploration.status}</p>
+          {event.exploration.completed_checks !== undefined && <p>Completed checks {event.exploration.completed_checks}</p>}
+          {event.exploration.logs && <pre>{event.exploration.logs}</pre>}
+        </>}
         {event.reason && <p>{event.reason}</p>}
         {event.buggy && <><p>Buggy {event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
         {event.fixed && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}

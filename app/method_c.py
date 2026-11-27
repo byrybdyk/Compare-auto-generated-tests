@@ -26,6 +26,7 @@ def run_search_pair(
     requirements: str,
     budget: float,
     publish: Callable[[Event], None],
+    *, explore: bool = False,
 ) -> None:
     def search_and_replay(code: str, remaining: float) -> Event:
         digest = sha256(code.encode()).hexdigest()
@@ -79,12 +80,45 @@ def run_search_pair(
             potential |= not reliable or status not in COMPLETED
             false_positive |= status == "FAIL" and fixed_reproduction != "UNSTABLE"
 
+        replay_completed = search_valid and all(
+            item["result"]["status"] in COMPLETED and item["fixed_reproduction"] != "UNSTABLE"
+            for item in replays
+        )
+        exploration = {"status": "NOT_RUN"}
+        exploration_completed = False
+        exploration_rechecks = []
+        if explore and fixed_left > 0:
+            publish({"stage": "exploration", "budget": fixed_left, "artifact_sha256": digest})
+            exploration, fixed_left = run("explore", fixed_left)
+            observed = exploration.get("candidates")
+            failures = [args for args in observed if isinstance(args, list)] if isinstance(observed, list) else []
+            checks = exploration.get("completed_checks")
+            exploration_completed = (
+                exploration.get("status") in {"PASS", "FAIL", "TIMEOUT"}
+                and isinstance(checks, int) and checks > 0
+            )
+            for arguments in failures:
+                status = "NOT_RECHECKED"
+                if fixed_left > 0:
+                    repeat, fixed_left = run("explore_recheck", fixed_left, arguments)
+                    status = reproduction_status(repeat)
+                    publish({"stage": "recheck", "revision": "fixed", "phase": "exploration",
+                             "arguments": arguments, "result": repeat, "reproduction": status})
+                exploration_rechecks.append({"arguments": arguments, "reproduction": status})
+                false_positive |= status != "UNSTABLE" and exploration_completed
+            if failures and all(item["reproduction"] == "UNSTABLE" for item in exploration_rechecks):
+                exploration_completed = False
+        elif explore:
+            publish({"stage": "exploration_skipped", "reason": "FIXED_BUDGET_EXHAUSTED"})
+
+        false_positive_value = 1 if false_positive else 0 if replay_completed and exploration_completed else "UNKNOWN"
         detection = 1 if confirmed else ("UNKNOWN" if potential or not search_valid else 0)
         result = {
             "buggy": search, "replays": replays, "artifact_sha256": digest,
-            "replay_completed": search_valid and all(item["result"]["status"] in COMPLETED for item in replays),
-            "exploration_completed": False,
-            "metrics": {"D": detection, "F": 1 if false_positive else "UNKNOWN"},
+            "replay_completed": replay_completed,
+            "exploration_completed": exploration_completed,
+            "exploration": exploration, "exploration_rechecks": exploration_rechecks,
+            "metrics": {"D": detection, "F": false_positive_value},
         }
         if replays:
             result.update(fixed=replays[0]["result"], reproduction=replays[0]["reproduction"],

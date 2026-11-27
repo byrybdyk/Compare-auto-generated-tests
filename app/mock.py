@@ -21,7 +21,10 @@ elif method == "C":
     print("def strategy():")
     print("    return st.booleans().map(lambda value: ['enabled', {'enabled': value}])")
     print("def oracle(expression, fields):")
-    print("    return match_str(expression, fields) is fields['enabled']")
+    if scenario == "fixed_false_positive":
+        print("    return match_str(expression, fields) is False")
+    else:
+        print("    return match_str(expression, fields) is fields['enabled']")
 elif "def match_str(" in context["buggy_code"]:
     print("from youtube_dl.utils import match_str")
     print('CHECK = {"id": "match-1", "arguments": ["enabled", {"enabled": False}], "preconditions": []}')

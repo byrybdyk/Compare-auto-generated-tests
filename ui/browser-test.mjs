@@ -29,8 +29,9 @@ try {
   await page.getByLabel("Method", {exact: true}).selectOption("C");
   await page.getByRole("button", { name: "Run BugsInPy pilot" }).click();
   await page.getByText("Replay resolved", {exact: true}).waitFor();
-  await page.getByText("D 1 / F UNKNOWN", {exact: true}).waitFor();
-  console.log("Browser fixture, pilot and Method C replay passed.");
+  await page.getByText("D 1 / F 0", {exact: true}).waitFor();
+  await page.getByText("Exploration PASS", {exact: true}).waitFor();
+  console.log("Browser fixture, pilot, replay and exploration passed.");
 } finally {
   await browser.close();
 }

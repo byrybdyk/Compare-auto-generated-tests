@@ -45,7 +45,7 @@ try:
         if not isinstance(result, bool):
             raise ValueError("Oracle must produce a Boolean")
         return result
-    if phase == "search":
+    if phase in {"search", "explore"}:
         from hypothesis import Phase, find, settings
         from hypothesis.errors import NoSuchExample
 
@@ -54,6 +54,8 @@ try:
                 raise ValueError("Strategy must produce an argument list")
             encoded = json.dumps(example, allow_nan=False)
             result = check(json.loads(encoded))
+            if result is True:
+                print("CHECK_COMPLETED", flush=True)
             if result is False:
                 print("COUNTEREXAMPLE " + encoded, flush=True)
             return result is False
@@ -87,13 +89,14 @@ class TestJob(BaseModel, extra="forbid"):
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     code: str = Field(min_length=1, max_length=16_384)
     budget: float = Field(gt=0, allow_inf_nan=False)
-    phase: Literal["evaluate", "search", "recheck", "replay"] = "evaluate"
+    phase: Literal["evaluate", "search", "recheck", "replay", "explore", "explore_recheck"] = "evaluate"
     arguments: list | None = None
 
 
 async def collect_output(
     stream: asyncio.StreamReader, output: bytearray,
     candidate: Callable[[list], None] | None = None,
+    check_completed: Callable[[], None] | None = None,
 ) -> None:
     pending = b""
     while chunk := await stream.read(8192):
@@ -102,12 +105,16 @@ async def collect_output(
             lines = (pending + chunk).split(b"\n")
             pending = lines.pop()[-LOG_LIMIT:]
             for line in lines:
+                if line == b"CHECK_COMPLETED" and check_completed is not None:
+                    check_completed()
                 if line.startswith(b"COUNTEREXAMPLE "):
                     try:
                         arguments = json.loads(line.removeprefix(b"COUNTEREXAMPLE "))
                     except ValueError:
                         continue
                     if isinstance(arguments, list):
+                        if check_completed is not None:
+                            check_completed()
                         candidate(arguments)
 
 
@@ -118,7 +125,7 @@ async def submit(job: TestJob):
 
 @app.post("/jobs/search")
 async def submit_search(job: TestJob):
-    if job.phase != "search":
+    if job.phase not in {"search", "explore"}:
         raise HTTPException(status_code=422, detail="Search phase required")
 
     async def events():
@@ -148,6 +155,12 @@ async def submit_search(job: TestJob):
 
 async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = None):
     candidates: dict[str, list] = {}
+    completed_checks = 0
+    searching = job.phase in {"search", "explore"}
+
+    def count_completed() -> None:
+        nonlocal completed_checks
+        completed_checks += 1
 
     def remember(arguments: list) -> None:
         key = json.dumps(arguments, sort_keys=True)
@@ -168,7 +181,7 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
             check = read_check(program)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-        arguments = check["arguments"] if job.phase in {"evaluate", "search"} else job.arguments
+        arguments = check["arguments"] if job.phase in {"evaluate", "search", "explore"} else job.arguments
         if arguments is None:
             raise HTTPException(status_code=422, detail="Replay requires arguments")
         command = ["-c", PILOT_EVALUATOR, json.dumps(arguments), job.phase]
@@ -199,7 +212,7 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
         )
         assert process.stdin is not None and process.stdout is not None and process.stderr is not None
         drain = asyncio.gather(
-            collect_output(process.stdout, output, remember if job.phase == "search" else None),
+            collect_output(process.stdout, output, remember if searching else None, count_completed),
             collect_output(process.stderr, errors),
         )
         async with asyncio.timeout(job.budget):
@@ -249,5 +262,5 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
 
     stdout = output.decode("utf-8", errors="replace")
     stderr = errors.decode("utf-8", errors="replace")
-    return {"candidates": list(candidates.values()), "status": outcome, "stop_reason": reason, "duration": duration,
+    return {"candidates": list(candidates.values()), "completed_checks": completed_checks, "status": outcome, "stop_reason": reason, "duration": duration,
             "container": name, "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}

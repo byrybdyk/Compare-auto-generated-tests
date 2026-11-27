@@ -30,7 +30,7 @@ DATABASE = Path("/data/runs.sqlite")
 
 class RunSettings(BaseModel, extra="forbid"):
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
-    scenario: Literal["success", "invalid", "timeout"] = "success"
+    scenario: Literal["success", "invalid", "timeout", "fixed_false_positive"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
     requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
     repeats: int = Field(default=1, ge=1)
@@ -76,10 +76,10 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         revision: str, code: str, digest: str, budget: float,
         phase: str = "evaluate", arguments: list | None = None,
     ) -> Event:
-        if phase == "search":
-            findings = []
+        streaming = phase in {"search", "explore"}
+        findings = []
         request = Request(
-            "http://runner:8000/jobs/search" if phase == "search" else "http://runner:8000/jobs",
+            "http://runner:8000/jobs/search" if streaming else "http://runner:8000/jobs",
             data=json.dumps({
                 "run_id": run_id, "defect": settings.defect, "revision": revision,
                 "environment": "python-3.7" if settings.defect == "youtube-dl-1" else "python-3.12",
@@ -90,7 +90,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         )
         try:
             with urlopen(request, timeout=budget + 10) as response:
-                if phase != "search":
+                if not streaming:
                     return json.load(response)
                 for line in response:
                     update = json.loads(line)
@@ -98,16 +98,17 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                         return {**update["result"], "candidates": findings, "streamed": True}
                     arguments = update["arguments"]
                     findings.append(arguments)
-                    publish({"stage": "counterexample", "arguments": arguments,
+                    publish({"stage": "counterexample" if phase == "search" else "exploration_finding",
+                             "arguments": arguments,
                              "artifact_sha256": digest, "reason": "ORACLE_REJECTED",
                              "detected_at": datetime.now(timezone.utc).isoformat()})
         except (URLError, TimeoutError, ValueError):
             pass
         failure = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
-        return {**failure, "candidates": findings, "streamed": True} if phase == "search" else failure
+        return {**failure, "candidates": findings, "streamed": True} if streaming else failure
 
     def publish(event: Event) -> None:
-        if check is not None and event["stage"] in {"finding", "counterexample", "recheck"}:
+        if check is not None and event["stage"] in {"finding", "counterexample", "exploration_finding", "recheck"}:
             event = {**event, "check": check}
         save(run_id, event)
 
@@ -117,10 +118,10 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         publish({"stage": "context", "buggy_code": buggy_code, "requirements": requirements})
         if settings.methods == ["C"]:
             def execute_phase(phase, code, digest, budget, arguments):
-                revision = "fixed" if phase == "replay" else "buggy"
+                revision = "fixed" if phase in {"replay", "explore", "explore_recheck"} else "buggy"
                 return execute(revision, code, digest, budget, phase, arguments)
 
-            run_search_pair(generate, execute_phase, buggy_code, requirements, settings.budget, publish)
+            run_search_pair(generate, execute_phase, buggy_code, requirements, settings.budget, publish, explore=True)
         else:
             run_pair(generate, execute, buggy_code, requirements, settings.budget, publish)
     else:

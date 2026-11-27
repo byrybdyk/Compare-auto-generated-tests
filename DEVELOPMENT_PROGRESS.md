@@ -38,3 +38,11 @@ Ruff, Compose, TypeScript/Vite, and Edge E2E. The Runner boundary test
 retained the observed counterexample during timeout with large ordinary
 output in two independent containers. The final Method C API retest passed.
 Next: #8 Fixed Exploration within the budget that remains after Replay.
+
+## #8 in progress
+
+Review follow-up for #7 is committed as 415a2d6 and the issue is closed.
+#8 now consumes the leftover Fixed budget in Exploration and separates
+its findings and rechecks from Replay. Unit and Docker acceptance tests
+are running. Next: confirm F=0, UNKNOWN and D=1/F=1, fix review findings,
+then take #14.
