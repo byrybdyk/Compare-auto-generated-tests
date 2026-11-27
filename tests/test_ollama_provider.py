@@ -187,6 +187,7 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertIn('pattern', body['format']['properties']['answer'])
         self.assertEqual(len(body['messages']), 2)
         self.assertIn('synthetic', body['messages'][1]['content'])
+        self.assertEqual(events[0]['prompt'], body['messages'][0]['content'])
 
 
 if __name__ == '__main__':

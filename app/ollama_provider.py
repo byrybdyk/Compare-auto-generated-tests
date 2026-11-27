@@ -201,7 +201,8 @@ class OllamaProvider:
             pattern += '$'
             body['format'] = {**SCHEMA, 'properties': {'answer': {'type': 'string', 'pattern': pattern}}}
             publish({'type': 'started', 'model': MODEL, 'digest': DIGEST,
-                     'prompt_sha256': sha256(instruction.encode()).hexdigest()})
+                     'prompt_sha256': sha256(instruction.encode()).hexdigest(),
+                     'prompt': instruction, 'schema': body['format'], 'parameters': dict(OPTIONS)})
             terminal = None
             with self.request('/api/chat', remaining(), body) as response:
                 while True:
