@@ -22,3 +22,9 @@ OpenAI authentication. The installed CLI lists its official --device-auth
 option. The authenticated phase requires the account owner to complete the
 official login in the target Docker environment. No login was initiated by
 the offline checker and no model or quota requests were made.
+
+The offline checker starts two ephemeral threads in the same empty fixture
+directory. App Server returns distinct thread IDs, empty turn histories,
+a read-only sandbox and an approval policy of never for both. This
+verifies thread initialization. Authenticated generation and runtime tool
+restrictions still require the live admission checks.

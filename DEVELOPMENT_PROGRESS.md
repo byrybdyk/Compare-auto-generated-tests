@@ -30,3 +30,8 @@ Next concrete action: complete the official login in the target Docker
 environment, then run #2 authenticated admission checks on safe fixtures
 without deliberately exhausting a quota. Issues #9-#13, #15 and #16 are
 outside the authorized work.
+
+Codex follow-up: the pinned offline image now verifies two distinct empty
+ephemeral threads plus the reported read-only and never-approve policies.
+Docker verification passed. Runtime isolation and authenticated behavior
+remain pending until the official ChatGPT login.
