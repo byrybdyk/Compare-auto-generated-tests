@@ -28,3 +28,10 @@ directory. App Server returns distinct thread IDs, empty turn histories,
 a read-only sandbox and an approval policy of never for both. This
 verifies thread initialization. Authenticated generation and runtime tool
 restrictions still require the live admission checks.
+
+Authenticated read-only operations are available with the --authenticated
+checker argument and the dedicated Codex home mounted at /auth. The home
+mount must be writable for App Server SQLite state. Keep the container root
+read-only. The checker asserts ChatGPT account type and reports only model
+count and whether the quota snapshot was received. The Docker run returned
+eight catalogue entries and a quota snapshot. No generation was requested.

@@ -35,3 +35,9 @@ Codex follow-up: the pinned offline image now verifies two distinct empty
 ephemeral threads plus the reported read-only and never-approve policies.
 Docker verification passed. Runtime isolation and authenticated behavior
 remain pending until the official ChatGPT login.
+
+Official ChatGPT device login succeeded after installing the system CA
+bundle (5eb594d). The authenticated Docker App Server returned eight model
+entries and a rate-limit snapshot and started two empty ephemeral threads.
+Selected-model generation, schema, interruption, quota classification and
+runtime tool isolation still require verification.

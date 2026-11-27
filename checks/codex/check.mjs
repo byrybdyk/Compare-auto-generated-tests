@@ -4,9 +4,12 @@ import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { createInterface } from "node:readline";
 
+const authenticated = process.argv.includes("--authenticated");
+const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
+assert.ok(codexHome, "Authenticated check requires a dedicated CODEX_HOME");
 const server = spawn("codex", ["app-server", "--listen", "stdio://"], {
   stdio: ["pipe", "pipe", "inherit"],
-  env: { ...process.env, CODEX_HOME: mkdtempSync("/tmp/codex-") },
+  env: { ...process.env, CODEX_HOME: codexHome },
 });
 const closed = once(server, "close");
 const messages = createInterface({ input: server.stdout });
@@ -43,9 +46,22 @@ try {
   }) + "\n");
   const account = await replyTo(2);
   assert.ok(account.result, "Account status must return a result");
-  assert.equal(account.result.account, null);
-  assert.equal(account.result.requiresOpenaiAuth, true);
-  console.log("App Server stdio handshake and unauthenticated account gate passed.");
+  if (authenticated) {
+    assert.equal(account.result.account?.type, "chatgpt");
+    server.stdin.write(JSON.stringify({id: 5, method: "model/list", params: {}}) + "\n");
+    const catalog = await replyTo(5);
+    assert.ok(Array.isArray(catalog.result?.data) && catalog.result.data.length > 0,
+      "Model catalog must contain entries");
+    console.log(`ChatGPT account and model catalog verified (${catalog.result.data.length} entries).`);
+    server.stdin.write(JSON.stringify({id: 6, method: "account/rateLimits/read", params: {}}) + "\n");
+    const limits = await replyTo(6);
+    assert.ok(limits.result?.rateLimits, "Account rate-limit query must return a snapshot");
+    console.log("Account rate-limit snapshot received.");
+  } else {
+    assert.equal(account.result.account, null);
+    assert.equal(account.result.requiresOpenaiAuth, true);
+    console.log("App Server stdio handshake and unauthenticated account gate passed.");
+  }
 
   const workspace = mkdtempSync("/tmp/admission-fixture-");
   const threadIds = [];
