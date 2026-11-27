@@ -20,10 +20,12 @@ try {
   await page.getByText("Buggy PASS", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Run 1 / A / Full / COMPLETED" }).click();
   await page.getByText("Buggy PASS", { exact: true }).waitFor();
+  await page.getByRole("link", {name: "New Experiment", exact: true}).click();
   await page.getByRole("button", { name: "Run BugsInPy pilot" }).click();
   await page.getByText("Fixed PASS", { exact: true }).waitFor();
   await page.getByText("Buggy FAIL", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Download Mock ZIP" }).waitFor();
+  await page.getByRole("link", {name: "New Experiment", exact: true}).click();
   await page.getByLabel("Method", {exact: true}).selectOption("Both");
   await page.getByText(/Planned runs: 2/).waitFor();
   await page.getByLabel("Method", {exact: true}).selectOption("C");

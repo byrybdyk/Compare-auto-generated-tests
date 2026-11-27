@@ -178,6 +178,20 @@ def start(settings: RunSettings):
     return {"id": ids[0], "session_id": session_id, "run_ids": ids}
 
 
+@app.get("/api/sessions")
+def experiment_history():
+    return {"sessions": run_queue.history(DATABASE)}
+
+
+@app.get("/api/pilot")
+def pilot_inputs():
+    return {
+        "buggy": Path("/pilot/buggy-context.txt").read_text(encoding="utf-8"),
+        "full": Path("/pilot/full.txt").read_text(encoding="utf-8"),
+        "short": Path("/pilot/short.txt").read_text(encoding="utf-8"),
+    }
+
+
 @app.get("/api/sessions/{session_id}")
 def session(session_id: str):
     runs = run_queue.read_session(DATABASE, session_id)
@@ -228,6 +242,9 @@ with sqlite3.connect(DATABASE) as db:
     db.execute("""CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL
     )""")
+
+with sqlite3.connect(DATABASE) as db:
+    db.execute("CREATE INDEX IF NOT EXISTS events_run_id ON events (run_id, id)")
 
 run_queue.initialize(DATABASE)
 

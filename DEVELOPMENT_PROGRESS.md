@@ -52,3 +52,12 @@ failure, preserves a Fixed failure confirmed independently after interrupted
 Exploration, and shows every Replay outcome. Twenty-four unit tests pass.
 The full Docker/API/browser recheck is running. #14 can proceed independently
 from the closed #6 dependency.
+
+## #14 in progress
+
+#8 final Docker acceptance passed 24 unit, 7 Runner, 7 API, Compose and
+Edge E2E; the report records both D=1/F=1 and normal D=1/F=0 cases.
+#14 adds persisted experiment history, navigation, copy settings, pilot
+inputs preview, and responsive theme controls. The history browser test is
+running. Next: fix review findings, repeat browser and API checks, and
+publish the accepted #14 evidence. #2 pending official ChatGPT login.

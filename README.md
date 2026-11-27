@@ -98,3 +98,11 @@ remaining Fixed budget after Replay. If Replay has no inputs, Exploration
 receives the full Fixed budget. The run page shows Replay and Exploration
 separately. F is zero only after complete Fixed evaluation with a
 substantive check; confirmed Fixed-only failures count toward F.
+
+## Experiment navigation and history
+
+The sidebar opens Experiments, New Experiment, Live Monitor and Reports.
+Experiment history can reopen a running session or a completed report.
+Copy settings restores a session's budget, repeats, methods and requirements.
+The pilot preview shows the exact Buggy code and both requirement variants.
+The theme preference stays in the current browser.

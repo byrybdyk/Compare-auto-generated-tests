@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { ExperimentHistory, PilotPreview, fetchHistory } from "./experiments";
 import "./style.css";
 
 type Event = {
@@ -26,7 +27,18 @@ type RunSummary = {
   status: "QUEUED" | "RUNNING" | "COMPLETED";
 };
 
+const views = {experiments: "Experiments", new: "New Experiment", monitor: "Live Monitor", reports: "Reports"} as const;
+type View = keyof typeof views;
+
+function currentView(): View {
+  const key = new URLSearchParams(location.search).get("view");
+  return key && Object.hasOwn(views, key) ? key as View : "new";
+}
+
 function App() {
+  const [view, setView] = useState<View>(currentView);
+  const [theme, setTheme] = useState(() => localStorage.getItem("benchmark-theme") === "dark" ? "dark" : "light");
+  const [copyDefect, setCopyDefect] = useState<string>();
   const [sessionId, setSessionId] = useState(() => new URLSearchParams(location.search).get("session"));
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [budget, setBudget] = useState(120);
@@ -42,6 +54,29 @@ function App() {
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("benchmark-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const copy = new URLSearchParams(location.search).get("copy");
+    if (!copy) return;
+    const controller = new AbortController();
+    fetchHistory(controller.signal).then(history => {
+      if (controller.signal.aborted) return;
+      const settings = history.find(item => item.id === copy)?.settings;
+      if (!settings) throw new Error("Could not find those experiment settings.");
+      setBudget(settings.budget ?? 120);
+      setRepeats(settings.repeats);
+      setMethod(settings.methods.length > 1 ? "Both" : settings.methods[0]);
+      setRequirements(settings.requirements.length > 1 ? "Both" : settings.requirements[0]);
+      setCopyDefect(settings.defect ?? "score-fixture");
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(String(failure));
+    });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -88,10 +123,11 @@ function App() {
     };
   }, [sessionId]);
 
-  function selectRun(runId: string, session: string | null) {
-    const params = new URLSearchParams({run: runId});
+  function selectRun(runId: string, session: string | null, target = view) {
+    const params = new URLSearchParams({run: runId, view: target});
     if (session) params.set("session", session);
     history.replaceState(null, "", `?${params}`);
+    setView(target);
     if (id !== runId) {
       setEvents([]);
       setId(runId);
@@ -111,7 +147,7 @@ function App() {
       const data: {id: string; session_id: string} = await response.json();
       setRuns([]);
       setSessionId(data.session_id);
-      selectRun(data.id, data.session_id);
+      selectRun(data.id, data.session_id, "monitor");
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -119,8 +155,21 @@ function App() {
     }
   }
 
-  return <main>
-    <h1>Test Generation Benchmark</h1>
+  return <div className="layout">
+    <aside aria-label="Sidebar">
+      <p className="brand">Test Generation Benchmark</p>
+      <nav aria-label="Experiment navigation">
+        {(Object.entries(views) as [View, string][]).map(([key, title]) =>
+          <a key={key} href={`?view=${key}`} aria-current={key === view ? "page" : undefined}>{title}</a>
+        )}
+      </nav>
+      <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+        {theme === "dark" ? "Light theme" : "Dark theme"}
+      </button>
+    </aside>
+    <main>
+    <h1>{views[view]}</h1>
+    {view === "new" && <>
     <p>Method A / Mock Provider</p>
     <fieldset>
       <legend>BugsInPy pilot settings</legend>
@@ -135,8 +184,16 @@ function App() {
       {valid && <p>Planned runs: {runCount}. Measured time at most {runCount * 2 * budget} seconds (N x 2T) for planned uninterrupted runs.
         This excludes environment setup, quota waits, interrupted generation attempts and other untimed operations.</p>}
     </fieldset>
-    <button disabled={starting || !valid} onClick={() => void start("score-fixture")}>Run experiment</button>
+    <PilotPreview />
+    <div className="actions">
+    {copyDefect === undefined || copyDefect === "score-fixture" ?
+      <button disabled={starting} onClick={() => void start("score-fixture")}>Run experiment</button> : null}
     <button disabled={starting || !valid} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>
+    </div>
+    </>}
+    {(view === "experiments" || ((view === "reports" || view === "monitor") && !id)) &&
+      <ExperimentHistory view={view} />}
+    {(view === "reports" || view === "monitor") && id && <>
     {runs.length > 0 && <section aria-label="Run queue">
       <p>{runs.find(run => run.status === "RUNNING")?.number
         ? `Running ${runs.find(run => run.status === "RUNNING")?.number} of ${runs.length}`
@@ -147,7 +204,7 @@ function App() {
         </button>
       </li>)}</ol>
     </section>}
-    {error && <p role="alert">{error}</p>}
+
     <section aria-live="polite">
       {events.map((event, index) => <article key={index}>
         <h2>{event.stage}</h2>
@@ -175,7 +232,10 @@ function App() {
           <a href={`/api/runs/${id}/export`}>Download Mock ZIP</a></>}
       </article>)}
     </section>
-  </main>;
+    </>}
+    {error && <p role="alert">{error}</p>}
+    </main>
+  </div>;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

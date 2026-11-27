@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -30,6 +31,7 @@ def initialize(path: Path) -> None:
 
 def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
     session = uuid4().hex
+    created = datetime.now(timezone.utc).isoformat()
     plan = plan_runs(settings["requirements"], settings["repeats"], settings["budget"], settings["methods"])
     ids = []
     with closing(sqlite3.connect(path)) as db, db:
@@ -45,7 +47,7 @@ def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
                 (session, run_id, item["number"], json.dumps(configuration)),
             )
             db.execute("INSERT INTO events (run_id,payload) VALUES (?,?)", (
-                run_id, json.dumps({"stage": "queued", "provider": "Mock", "settings": configuration}),
+                run_id, json.dumps({"stage": "queued", "provider": "Mock", "settings": configuration, "created_at": created}),
             ))
     return session, ids
 
@@ -77,3 +79,45 @@ def read_session(path: Path, session_id: str) -> list[dict]:
             {"id": run_id, "number": number, "settings": json.loads(settings), "status": status}
             for run_id, number, settings, status in rows
         ]
+
+def history(path: Path) -> list[dict]:
+    with closing(sqlite3.connect(path)) as db:
+        rows = db.execute("""
+            SELECT j.session_id, j.run_id, j.settings, j.status,
+                (SELECT payload FROM events WHERE run_id=j.run_id ORDER BY id LIMIT 1),
+                (SELECT payload FROM events WHERE run_id=j.run_id ORDER BY id DESC LIMIT 1)
+            FROM jobs AS j ORDER BY j.position DESC
+        """).fetchall()
+        legacy = db.execute("""
+            SELECT run_id, MIN(id), MAX(id)
+            FROM events AS e WHERE NOT EXISTS (SELECT 1 FROM jobs AS j WHERE j.run_id=e.run_id)
+            GROUP BY run_id ORDER BY MIN(id) DESC
+        """).fetchall()
+        for run_id, first, last in legacy:
+            phases = dict(db.execute("SELECT id,payload FROM events WHERE id IN (?,?)", (first, last)))
+            settings = json.loads(phases[first]).get("settings", {})
+            status = "COMPLETED" if json.loads(phases[last])["stage"] == "completed" else "RUNNING"
+            rows.append((run_id, run_id, json.dumps(settings), status, phases[first], phases[last]))
+    grouped: dict[str, list] = {}
+    for session_id, run_id, settings, status, queued, last in rows:
+        grouped.setdefault(session_id, []).append((
+            run_id, json.loads(settings), status, json.loads(queued), json.loads(last)
+        ))
+
+    sessions = []
+    for session_id, group in grouped.items():
+        group.reverse()
+        first_id, settings, _, queued, _ = group[0]
+        selected = next((run_id for run_id, _, status, _, _ in group if status == "RUNNING"), first_id)
+        requirements = list(dict.fromkeys(row[1].get("requirements", ["Full"])[0] for row in group))
+        methods = list(dict.fromkeys(row[1].get("methods", ["A"])[0] for row in group))
+        completed = sum(row[2] == "COMPLETED" for row in group)
+        sessions.append({
+            "id": session_id, "run_id": selected, "provider": queued.get("provider", "Mock"),
+            "created_at": queued.get("created_at"), "completed": completed, "planned": len(group),
+            "settings": {**settings, "requirements": requirements, "methods": methods,
+                         "repeats": len(group) // (len(methods) * len(requirements))},
+            "legacy": session_id == first_id,
+            "metrics": [row[4]["metrics"] for row in group if "metrics" in row[4]],
+        })
+    return sessions

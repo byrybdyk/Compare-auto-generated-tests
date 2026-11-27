@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER || "msedge"});
+try {
+  const page = await browser.newPage({viewport: {width: 390, height: 844}});
+  await page.goto(process.env.BENCHMARK_URL || "http://127.0.0.1:8000");
+  const active = await page.evaluate(async () => {
+    const response = await fetch("/api/runs", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({scenario: "timeout", budget: 5}),
+    });
+    return (await response.json()).session_id;
+  });
+  await page.getByRole("link", {name: "Live Monitor", exact: true}).click();
+  await page.getByRole("article").filter({hasText: active}).getByRole("link", {name: "Open monitor"}).click();
+  assert.equal(new URL(page.url()).searchParams.get("session"), active);
+  await page.getByRole("link", {name: "New Experiment", exact: true}).click();
+  await page.getByRole("button", {name: "Preview pilot inputs"}).click();
+  await page.getByRole("tab", {name: "Buggy code"}).click();
+  await page.getByText(/def match_str/).waitFor();
+  await page.getByRole("tab", {name: "Short"}).click();
+  await page.getByText(/Apply a filter expression/).waitFor();
+  await page.getByRole("tab", {name: "Full"}).click();
+  await page.getByText(/numeric literals can use/i).waitFor();
+  assert.equal(await page.getByRole("option", {name: "B (unavailable)"}).isDisabled(), true);
+  await page.getByLabel("Run budget T (seconds)").fill("25");
+  await page.getByLabel("Requirements", {exact: true}).selectOption("Short");
+  await page.getByRole("button", {name: "Run BugsInPy pilot"}).click();
+  await page.getByRole("heading", {name: "Live Monitor"}).waitFor();
+  const session = new URL(page.url()).searchParams.get("session");
+  assert.ok(session);
+  await page.getByText("D 1 / F 0", {exact: true}).waitFor();
+  await page.getByRole("link", {name: "Experiments", exact: true}).click();
+  const row = page.getByRole("article").filter({hasText: session});
+  await row.getByRole("link", {name: "Open report"}).click();
+  await page.getByRole("heading", {name: "Reports"}).waitFor();
+  await page.getByRole("link", {name: "Download Mock ZIP"}).waitFor();
+  await page.getByRole("link", {name: "Experiments", exact: true}).click();
+  await row.getByRole("link", {name: "Copy settings"}).click();
+  await page.waitForFunction(() => document.querySelector("input[type=number]")?.value === "25");
+  assert.equal(await page.getByLabel("Run budget T (seconds)").inputValue(), "25");
+  assert.equal(await page.getByLabel("Requirements", {exact: true}).inputValue(), "Short");
+  await page.getByRole("button", {name: "Dark theme"}).click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  await page.reload();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  await page.getByRole("button", {name: "Light theme"}).click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  console.log("Experiment history, settings, preview, navigation and themes passed.");
+} finally {
+  await browser.close();
+}
