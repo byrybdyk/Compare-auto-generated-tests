@@ -1,3 +1,5 @@
+Apply a filter expression to a metadata dictionary and return a boolean.
+
 Evaluate calls to match_str(filter_str, dct) according to
 the following contract. The input is a string and a dictionary of scalar
 metadata values. A filter is a conjunction of clauses separated by

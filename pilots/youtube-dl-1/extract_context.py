@@ -6,14 +6,19 @@ from pathlib import Path
 def model_source(path: Path) -> str:
     source = path.read_text(encoding="utf-8")
     lines = source.splitlines(keepends=True)
-    nodes = {node.name: node for node in ast.parse(source).body
-             if isinstance(node, ast.FunctionDef)}
-    selected = [nodes[name] for name in ("parse_filesize", "_match_one", "match_str")]
+    body = ast.parse(source).body
+    chunks = {}
+    for node, following in zip(body, body[1:]):
+        if isinstance(node, ast.FunctionDef):
+            chunks[node.name] = "".join(lines[node.lineno - 1:following.lineno - 1]).rstrip() + "\n"
+
+    selected = "\n\n".join(chunks[name] for name in ("parse_filesize", "_match_one", "match_str"))
     # Omit the complete upstream comment that links to historical issue data.
-    return "\n\n".join(
-        "".join(line for line in lines[node.lineno - 1:node.end_lineno]
-                if not re.match(r"^\s*# (If the original field|a number|and process comparison|https://)", line))
-        for node in selected
+    return re.sub(
+        r"(?m)^ +# If the original field[^\n]*\n +# a number[^\n]*\n"
+        r" +# and process comparison[^\n]*\n +# https://[^\n]*\n",
+        "",
+        selected,
     )
 
 
