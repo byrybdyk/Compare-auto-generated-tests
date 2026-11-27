@@ -1,0 +1,18 @@
+services:
+  web:
+    build:
+      target: web
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - runs:/data
+    depends_on:
+      - runner
+  runner:
+    build:
+      target: runner
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+volumes:
+  runs:

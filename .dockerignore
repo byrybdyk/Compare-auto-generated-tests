@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!app/**
+!runner/**
+!ui/**
+ui/node_modules
+ui/dist

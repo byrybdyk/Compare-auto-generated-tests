@@ -1,0 +1,6 @@
+:root { font-family: system-ui, sans-serif; color: #13253a; background: #eff4f8; }
+main { width: min(45rem, calc(100% - 2rem)); margin: 3rem auto; }
+button { background: #124e66; color: white; border: 0; border-radius: .4rem; padding: .7rem 1rem; font: inherit; }
+article { background: white; margin-top: 1rem; padding: 1rem; border-radius: .4rem; }
+h2 { text-transform: capitalize; }
+pre { overflow: auto; background: #13253a; color: white; padding: 1rem; }

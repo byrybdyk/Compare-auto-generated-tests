@@ -18,3 +18,31 @@ docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m
 
 The [pilot record](pilots/youtube-dl-1/README.md) and
 [Codex check](checks/codex/README.md) contain the observed results.
+
+## Method A with Mock
+
+On Docker Desktop in Linux-container mode, prefetch the pinned runner
+image, start the application, and open http://127.0.0.1:8000.
+
+```powershell
+docker pull python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+docker compose up --build
+```
+
+**Run experiment** starts one Mock run on the controlled Buggy fixture.
+The page displays the stage, remaining budget, generated checks, output
+and recorded result. The run URL can be reopened. The SQLite volume
+stores its events. Docker daemon access belongs exclusively to the
+unpublished Test Runner service.
+
+With the stack running, run the integration and browser checks.
+
+```powershell
+Get-Content tests/integration_api.py -Raw | docker compose exec -T web python -
+Get-Content tests/integration_runner.py -Raw | docker compose exec -T runner python -
+npm.cmd ci --prefix ui
+node ui/browser-test.mjs
+```
+
+The browser check uses installed Microsoft Edge by default. Set
+`BENCHMARK_BROWSER` to another installed Playwright browser channel.

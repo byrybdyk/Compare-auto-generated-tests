@@ -1,0 +1,70 @@
+from hashlib import sha256
+import json
+import subprocess
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+URL = "http://127.0.0.1:8000/fixture/buggy"
+ISOLATION_PROBE = """
+import os
+from pathlib import Path
+assert os.getuid() == 65534
+assert not Path('/var/run/docker.sock').exists()
+assert not Path('/data').exists()
+assert not any(name.startswith(('OPENAI_', 'CODEX_')) for name in os.environ)
+assert {path.name for path in Path('/sys/class/net').iterdir()} == {'lo'}
+try:
+    Path('/unexpected-write').write_text('probe')
+except OSError:
+    pass
+else:
+    raise AssertionError('root filesystem is writable')
+assert '/tmp' in Path('/proc/mounts').read_text()
+assert 'CapEff:\t0000000000000000' in Path('/proc/self/status').read_text()
+assert 'NoNewPrivs:\t1' in Path('/proc/self/status').read_text()
+print('isolated')
+"""
+
+
+def execute(code, budget, **overrides):
+    job = {
+        "run_id": "1" * 32, "defect": "score-fixture", "revision": "buggy",
+        "environment": "python-3.12", "code": code, "budget": budget,
+        "artifact_sha256": sha256(code.encode()).hexdigest(),
+    }
+    job.update(overrides)
+    request = Request(URL, data=json.dumps(job).encode(),
+                      headers={"Content-Type": "application/json"})
+    with urlopen(request, timeout=15) as response:
+        return json.load(response)
+
+
+class RunnerTests(unittest.TestCase):
+    def test_isolation(self):
+        result = execute(code=ISOLATION_PROBE, budget=5)
+        self.assertEqual(result["status"], "PASS", result)
+        self.assertEqual(result["logs"].strip(), "isolated")
+
+    def test_rejects_docker_overrides(self):
+        with self.assertRaises(HTTPError) as failure:
+            execute(code="pass", budget=5, image="override")
+        self.assertEqual(failure.exception.code, 422)
+
+    def test_rejects_mismatched_artifact(self):
+        with self.assertRaises(HTTPError) as failure:
+            execute("pass", 5, artifact_sha256="0" * 64)
+        self.assertEqual(failure.exception.code, 422)
+
+    def test_timeout_cleans_up_and_preserves_logs(self):
+        result = execute(code="import time\nprint('started')\ntime.sleep(30)", budget=3)
+        self.assertEqual(result["status"], "TIMEOUT", result)
+        self.assertIn("started", result["logs"])
+        remaining = subprocess.check_output(
+            ["docker", "ps", "-aq", "--filter", "name=^/compare-v01-"], text=True
+        )
+        self.assertEqual(remaining.strip(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
