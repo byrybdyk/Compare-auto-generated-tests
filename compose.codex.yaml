@@ -1,0 +1,9 @@
+services:
+  web:
+    environment:
+      CODEX_GATEWAY_CONFIG: /run/secrets/benchmark_codex_gateway
+    secrets:
+      - benchmark_codex_gateway
+secrets:
+  benchmark_codex_gateway:
+    environment: BENCHMARK_CODEX_GATEWAY_CONFIG_JSON

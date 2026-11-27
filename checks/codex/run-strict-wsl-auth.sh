@@ -8,6 +8,8 @@ case "$mode" in
     status) set -- /bench/codex login status ;;
     live) set -- /bench/node /bench/check.mjs --authenticated --strict-profile --live ;;
     turn) set -- /bench/node /bench/check.mjs --authenticated --strict-profile --gateway-turn ;;
+    login-rpc) set -- /bench/node /bench/check.mjs --authenticated --strict-profile --gateway-login ;;
+    ready-rpc) set -- /bench/node /bench/check.mjs --authenticated --strict-profile --gateway-ready ;;
     *) echo "Unknown mode: $mode" >&2; exit 2 ;;
 esac
 

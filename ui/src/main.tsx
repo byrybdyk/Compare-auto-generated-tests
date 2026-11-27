@@ -5,6 +5,8 @@ import "./style.css";
 
 type Event = {
   stage: string;
+  provider?: string;
+  event?: {type: string; text?: string};
   budget?: number;
   code?: string;
   reason?: string;
@@ -37,6 +39,11 @@ function currentView(): View {
 }
 
 function App() {
+  const [provider, setProvider] = useState<"Mock" | "Codex">("Mock");
+  const [providerStatus, setProviderStatus] = useState("");
+  const [codexLoginRequired, setCodexLoginRequired] = useState(false);
+  const [codexLogin, setCodexLogin] = useState<{url: string; user_code: string}>();
+  const [startingCodexLogin, setStartingCodexLogin] = useState(false);
   const [view, setView] = useState<View>(currentView);
   const [theme, setTheme] = useState(() => localStorage.getItem("benchmark-theme") === "dark" ? "dark" : "light");
   const [copied, setCopied] = useState<Settings>();
@@ -70,6 +77,7 @@ function App() {
       const settings = history.find(item => item.id === copy)?.settings;
       if (!settings) throw new Error("Could not find those experiment settings.");
       setBudget(settings.budget ?? 120);
+      setProvider(settings.provider ?? "Mock");
       setRepeats(settings.repeats);
       setMethod(settings.methods.length > 1 ? "Both" : settings.methods[0]);
       setRequirements(settings.requirements.length > 1 ? "Both" : settings.requirements[0]);
@@ -145,7 +153,8 @@ function App() {
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify(defect === "score-fixture"
           ? {defect, budget: copied?.budget, scenario: copied?.scenario}
-          : {defect, budget, repeats, requirements: variants, methods, scenario: copied?.scenario}),
+          : {defect, budget, repeats, requirements: variants, methods, provider,
+             scenario: provider === "Mock" ? copied?.scenario : undefined}),
       });
       if (!response.ok) throw new Error("Could not start run.");
       const data: {id: string; session_id: string} = await response.json();
@@ -174,9 +183,55 @@ function App() {
     <main>
     <h1>{views[view]}</h1>
     {view === "new" && <>
-    <p>Method A / Mock Provider</p>
     <fieldset>
       <legend>BugsInPy pilot settings</legend>
+      <label htmlFor="provider">Provider</label>
+      <select id="provider" value={provider}
+        onChange={event => {
+          setProvider(event.target.value === "Codex" ? "Codex" : "Mock");
+          setProviderStatus("");
+          setCodexLoginRequired(false);
+          setCodexLogin(undefined);
+        }}>
+        <option>Mock</option><option>Codex</option>
+      </select>
+      {provider === "Codex" && <>
+        <p>GPT-6.2 Sol</p>
+        <button type="button" onClick={async () => {
+          try {
+            const response = await fetch("/api/providers/codex");
+            if (!response.ok) throw new Error();
+            const status = await response.json();
+            setCodexLoginRequired(status.reason === "AUTH_REQUIRED");
+            if (status.ready) setCodexLogin(undefined);
+            setProviderStatus(status.ready ? "Ready" : status.reason === "AUTH_REQUIRED"
+              ? "Sign in to ChatGPT in the WSL Generation Service." : status.reason === "MODEL_MISMATCH"
+              ? "GPT-6.2 Sol is unavailable for this ChatGPT account." : "WSL Generation Service unavailable.");
+          } catch {
+            setProviderStatus("WSL Generation Service unavailable.");
+          }
+        }}>Check Codex connection</button>
+        {providerStatus && <p role="status">{providerStatus}</p>}
+        {codexLoginRequired && !codexLogin && <button type="button" disabled={startingCodexLogin} onClick={async () => {
+          setStartingCodexLogin(true);
+          try {
+            const response = await fetch("/api/providers/codex/login", {
+              method: "POST", headers: {"X-Benchmark-Intent": "chatgpt-device-login"},
+            });
+            if (!response.ok) throw new Error();
+            setCodexLogin(await response.json());
+          } catch {
+            setProviderStatus("Could not start the official ChatGPT sign-in.");
+          } finally {
+            setStartingCodexLogin(false);
+          }
+        }}>Sign in to ChatGPT</button>}
+        {codexLogin && <p>
+          <a href={codexLogin.url} target="_blank" rel="noreferrer">Open ChatGPT device sign-in</a>{" "}
+          and enter <code>{codexLogin.user_code}</code>. Then check the connection again.
+          {" "}<button type="button" onClick={() => setCodexLogin(undefined)}>Clear expired code</button>
+        </p>}
+      </>}
       <label htmlFor="method">Method</label> <select id="method" value={method} onChange={event => setMethod(event.target.value)}>
         <option>A</option><option>C</option><option value="Both">A and C</option><option disabled>B (unavailable)</option>
       </select>
@@ -215,6 +270,7 @@ function App() {
         <h2>{event.stage}</h2>
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}
         {event.code && <pre>{event.code}</pre>}
+        {event.event?.type === "delta" && event.event.text && <pre>{event.event.text}</pre>}
         {event.arguments && <pre>{JSON.stringify(event.arguments, null, 2)}</pre>}
         {event.replay_completed === true && <p>Replay resolved</p>}
         {event.exploration && <><p>Exploration {event.exploration.status}</p>
@@ -234,7 +290,7 @@ function App() {
         {!event.replays && event.reproduction && <p>Buggy recheck {event.reproduction}</p>}
         {!event.replays && event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
         {event.metrics && <><p>D {event.metrics.D} / F {event.metrics.F}</p>
-          <a href={`/api/runs/${id}/export`}>Download Mock ZIP</a></>}
+          <a href={`/api/runs/${id}/export`}>Download {events[0]?.provider ?? "Mock"} ZIP</a></>}
       </article>)}
     </section>
     </>}

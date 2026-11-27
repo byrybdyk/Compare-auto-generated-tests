@@ -12,6 +12,8 @@ const isolationProbe = process.argv.includes("--isolation-probe");
 const offlineTools = process.argv.includes("--offline-tools");
 const strictProfile = process.argv.includes("--strict-profile");
 const gatewayTurn = process.argv.includes("--gateway-turn");
+const gatewayLogin = process.argv.includes("--gateway-login");
+const gatewayReady = process.argv.includes("--gateway-ready");
 const model = "gpt-6.2-sol";
 const disabledFeatures = [
   "shell_tool", "unified_exec", "multi_agent", "multi_agent_v2",
@@ -98,14 +100,32 @@ async function finishTurn(threadId, turnId, observe = () => {}) {
   }
 }
 
-const watchdog = setTimeout(() => {
+const watchdog = gatewayTurn || gatewayLogin ? undefined : setTimeout(() => {
   console.error("App Server check timed out.");
   server.kill("SIGKILL");
   process.exitCode = 1;
-}, gatewayTurn ? 80_000 : live || isolationProbe ? 60_000 : 10_000);
+}, live || isolationProbe ? 60_000 : 10_000);
 
 function publish(event) {
   console.log(JSON.stringify(event));
+}
+
+async function serveGatewayLogin() {
+  send(16, "account/login/start", {type: "chatgptDeviceCode"});
+  const response = (await replyTo(16)).result;
+  if (response?.verificationUrl !== "https://auth.openai.com/codex/device" ||
+      typeof response.userCode !== "string" || typeof response.loginId !== "string") {
+    publish({type: "error", code: "AUTH_REQUIRED"});
+    return;
+  }
+  publish({type: "device_code", url: response.verificationUrl, user_code: response.userCode});
+  while (true) {
+    const event = notifications.length ? notifications.shift() : await receive();
+    if (event.method === "account/login/completed" && event.params?.loginId === response.loginId) {
+      publish(event.params.success ? {type: "completed"} : {type: "error", code: "AUTH_REQUIRED"});
+      return;
+    }
+  }
 }
 
 async function serveGatewayTurn(threadId, snapshot) {
@@ -150,7 +170,7 @@ async function serveGatewayTurn(threadId, snapshot) {
       sentInterrupt = true;
       send(15, "turn/interrupt", {threadId, turnId});
     }
-    timer = setTimeout(interrupt, request.budget_ms);
+    timer = setTimeout(interrupt, Math.max(0, request.deadline_unix_ms - Date.now()));
     void lines.next().then(({value: line}) => {
       if (line === '{"cancel":true}') interrupt();
     });
@@ -201,18 +221,7 @@ async function serveGatewayTurn(threadId, snapshot) {
   }
 }
 
-try {
-  server.stdin.write(JSON.stringify({
-    id: 1,
-    method: "initialize",
-    params: {clientInfo: {name: "v01_admission", version: "1"}, capabilities: {experimentalApi: true}},
-  }) + "\n");
-
-  const message = await replyTo(1);
-  assert.equal(typeof message.result?.userAgent, "string");
-  await new Promise((resolve, reject) => {
-    server.stdin.write('{"method":"initialized"}\n', error => error ? reject(error) : resolve());
-  });
+async function runChecks() {
   server.stdin.write(JSON.stringify({
     id: 2, method: "account/read", params: {refreshToken: false},
   }) + "\n");
@@ -220,7 +229,7 @@ try {
   assert.ok(account.result, "Account status must return a result");
   let snapshot;
   if (authenticated) {
-    if (gatewayTurn && account.result.account?.type !== "chatgpt") {
+    if ((gatewayTurn || gatewayReady) && account.result.account?.type !== "chatgpt") {
       publish({type: "error", code: "AUTH_REQUIRED"});
       process.exitCode = 1;
     }
@@ -229,6 +238,10 @@ try {
     const catalog = await replyTo(5);
     assert.ok(Array.isArray(catalog.result?.data) && catalog.result.data.length > 0,
       "Model catalog must contain entries");
+    if (gatewayReady && !catalog.result.data.some(entry => entry.model === model)) {
+      publish({type: "error", code: "MODEL_MISMATCH"});
+      process.exitCode = 1;
+    }
     assert.ok(catalog.result.data.some(entry => entry.model === model),
       `Required model ${model} is missing from the ChatGPT catalog`);
     console.log(`ChatGPT account and pinned model ${model} verified (${catalog.result.data.length} catalog entries).`);
@@ -281,6 +294,7 @@ try {
   console.log("Independent empty ephemeral App Server threads passed.");
 
   if (gatewayTurn) await serveGatewayTurn(threadIds[0], snapshot);
+  if (gatewayReady) publish({type: "ready", model});
 
   if (offlineTools) {
     const protectedPath = mkdtempSync("/tmp/protected-fixtures-");
@@ -369,6 +383,22 @@ try {
     assert.equal(stopped.turn.status, "interrupted");
     console.log("App Server acknowledged interruption and reported an interrupted turn.");
   }
+}
+
+try {
+  server.stdin.write(JSON.stringify({
+    id: 1,
+    method: "initialize",
+    params: {clientInfo: {name: "v01_admission", version: "1"}, capabilities: {experimentalApi: true}},
+  }) + "\n");
+
+  const message = await replyTo(1);
+  assert.equal(typeof message.result?.userAgent, "string");
+  await new Promise((resolve, reject) => {
+    server.stdin.write('{"method":"initialized"}\n', error => error ? reject(error) : resolve());
+  });
+  if (gatewayLogin) await serveGatewayLogin();
+  else await runChecks();
 } finally {
   try {
     messages.close();

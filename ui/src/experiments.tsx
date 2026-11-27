@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 export type Settings = {
   defect?: string;
   scenario?: string;
+  provider?: "Mock" | "Codex";
   budget?: number;
   repeats: number;
   requirements: string[];

@@ -121,3 +121,24 @@ responsible for routing real A and C runs from the application. Docker
 continues to host the other services and the isolated Buggy/Fixed runner.
 The separate installation and smoke test on the second developer's machine
 is an unchecked release criterion in Issue #16.
+
+## Run with Codex
+
+After staging the pinned WSL binaries, run
+`./checks/codex/start-wsl-admission.ps1 -EnableCodex` in PowerShell.
+This opts the Docker Worker into the authenticated WSL gateway. The Mock
+setup still works through the base Compose file. Only the web/Worker
+service receives the gateway client secret. Codex account credentials
+stay in the private WSL state.
+
+In New Experiment select Codex and choose **Check Codex connection**.
+On a clean WSL login, choose **Sign in to ChatGPT** and complete the
+official device flow, then check the connection again. The model is
+always GPT-6.2 Sol. A fresh WSL home is expected to report AUTH_REQUIRED
+while the gateway itself is reachable. Mock uses its own provider path.
+
+To repeat the opt-in live A/C acceptance after login:
+
+```powershell
+Get-Content tests/integration_codex.py -Raw | docker compose exec -T web python -B -
+```

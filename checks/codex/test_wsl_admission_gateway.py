@@ -22,7 +22,7 @@ class GatewayRequestTests(unittest.TestCase):
     def test_rejects_invalid_budget_and_empty_context(self):
         for raw in (
             b'{"context":"a","requirements":"b","budget_ms":true}',
-            b'{"context":"a","requirements":"b","budget_ms":60001}',
+            b'{"context":"a","requirements":"b","budget_ms":2147483648}',
             b'{"context":"","requirements":"b","budget_ms":1000}',
         ):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
@@ -35,8 +35,9 @@ class GatewayRequestTests(unittest.TestCase):
             self.assertTrue(job.lock.wait_for(lambda: job.finished, timeout=3))
 
     def test_readiness_reports_auth_required_and_service_failure_separately(self):
-        self.assertEqual(readiness_result(1, "Not logged in"), (503, {"code": "AUTH_REQUIRED"}))
+        self.assertEqual(readiness_result(1, '{"type":"error","code":"AUTH_REQUIRED"}'),
+                         (503, {"code": "AUTH_REQUIRED"}))
         self.assertEqual(readiness_result(1, "unable to start"),
                          (503, {"code": "SERVICE_UNAVAILABLE"}))
-        self.assertEqual(readiness_result(0, "Logged in using ChatGPT"),
+        self.assertEqual(readiness_result(0, '{"type":"ready","model":"gpt-6.2-sol"}'),
                          (200, {"status": "ready", "model": "gpt-6.2-sol"}))

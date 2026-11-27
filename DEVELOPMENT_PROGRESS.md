@@ -160,3 +160,20 @@ Five gateway unit tests and two shared quota-classifier tests passed.
 Portability remains open in #16. Next: begin #9 production Worker provider
 integration using the admitted WSL2 contract. No scientific protocol or
 Test Runner changes.
+
+## #9 provider integration
+
+#2 closed after local strict WSL2 admission, recorded in a0b7af5. #9
+now routes A and C through the authenticated HTTPS Worker client, pins
+gpt-6.2-sol, stores generation events, and uses a web-only Compose secret.
+A real live API acceptance completed both methods. In the saved local
+runs A was Buggy FAIL / Fixed PASS (D=1, F=0); C was Buggy FAIL, Replay
+PASS, Exploration FAIL (D=1, F=1). No success metric was assumed.
+
+Browser checks passed for the simulated unauthenticated UI and Mock.
+A separate real official App Server device-code request succeeded in a
+fresh WSL auth directory without printing the code. End-to-end completion
+of a new device login through the application UI still needs a human
+to approve the code. Existing saved authorization stayed untouched.
+Review hardened cold startup and deadlines and added code expiry recovery.
+#9 remains open pending that verification. Remaining issues depend on #9.

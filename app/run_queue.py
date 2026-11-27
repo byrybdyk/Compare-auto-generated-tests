@@ -47,7 +47,8 @@ def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
                 (session, run_id, item["number"], json.dumps(configuration)),
             )
             db.execute("INSERT INTO events (run_id,payload) VALUES (?,?)", (
-                run_id, json.dumps({"stage": "queued", "provider": "Mock", "settings": configuration, "created_at": created}),
+                run_id, json.dumps({"stage": "queued", "provider": settings.get("provider", "Mock"),
+                                    "settings": configuration, "created_at": created}),
             ))
     return session, ids
 

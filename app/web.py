@@ -13,13 +13,14 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import run_queue
 from app.check_artifact import read_check
+from app.codex_provider import MODEL, CodexProvider, GenerationFailure
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.method_c import run_search_pair
@@ -29,6 +30,7 @@ DATABASE = Path("/data/runs.sqlite")
 
 
 class RunSettings(BaseModel, extra="forbid"):
+    provider: Literal["Mock", "Codex"] = "Mock"
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout", "fixed_false_positive"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
@@ -45,6 +47,8 @@ class RunSettings(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
+        if self.provider == "Codex" and (self.defect != "youtube-dl-1" or self.scenario != "success"):
+            raise ValueError("Codex requires the BugsInPy pilot and no Mock scenario")
         if self.defect == "score-fixture" and (self.requirements != ["Full"] or self.repeats != 1 or self.methods != ["A"]):
             raise ValueError("The controlled fixture uses one Full run")
         return self
@@ -63,7 +67,13 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         nonlocal check
         if settings.defect == "youtube-dl-1":
             save(run_id, {"stage": "generation_session", "session_id": uuid4().hex})
-        code, used = generate_mock(context, budget, settings.scenario, settings.methods[0])
+        if settings.provider == "Codex":
+            code, used = CodexProvider().generate(
+                context, budget, settings.methods[0],
+                lambda event: save(run_id, {"stage": "generation_event", "event": event}),
+            )
+        else:
+            code, used = generate_mock(context, budget, settings.scenario, settings.methods[0])
         if settings.defect == "youtube-dl-1" and used < budget:
             try:
                 check = read_check(code)
@@ -150,6 +160,11 @@ async def process_queue() -> None:
         run_id, configuration = job
         try:
             await asyncio.to_thread(run_fixture, run_id, RunSettings.model_validate(configuration))
+        except GenerationFailure as error:
+            await queue_operation(save, run_id, {
+                "stage": "completed", "reason": "QUOTA_EXHAUSTED" if error.code == "WAITING_FOR_QUOTA" else error.code,
+                "metrics": {"D": 0 if error.code == "BUDGET_EXHAUSTED" else "UNKNOWN", "F": "UNKNOWN"},
+            })
         except Exception:
             await queue_operation(save, run_id, {"stage": "completed", "reason": "INFRASTRUCTURE_ERROR"})
         await queue_operation(run_queue.finish, DATABASE, run_id)
@@ -168,6 +183,27 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/api/providers/codex")
+def codex_status():
+    try:
+        CodexProvider().readiness()
+    except GenerationFailure as error:
+        return {"ready": False, "model": MODEL, "reason": error.code}
+    return {"ready": True, "model": MODEL}
+
+
+@app.post("/api/providers/codex/login")
+def codex_login(x_benchmark_intent: str = Header(default="")):
+    if x_benchmark_intent != "chatgpt-device-login":
+        raise HTTPException(status_code=403, detail="LOGIN_INTENT_REQUIRED")
+    try:
+        data = CodexProvider().begin_login()
+    except GenerationFailure as error:
+        raise HTTPException(status_code=503, detail=error.code) from error
+    return Response(json.dumps(data), media_type="application/json",
+                    headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/runs", status_code=202)
@@ -218,10 +254,11 @@ def export(run_id: str):
         raise HTTPException(status_code=409, detail="Pilot report is unavailable")
     archive = io.BytesIO()
     metrics = events[-1]["metrics"]
+    provider = events[0].get("provider", "Mock")
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps({
             "format_version": 1, "application_version": "0.1", "protocol_version": "0.1",
-            "run_id": run_id, "provider": "Mock", "scientific": False,
+            "run_id": run_id, "provider": provider, "scientific": provider == "Codex",
         }))
         bundle.writestr("events.json", json.dumps(events))
         bundle.writestr("metrics.json", json.dumps(metrics))
@@ -231,7 +268,7 @@ def export(run_id: str):
         table = io.StringIO(newline="")
         writer = csv.writer(table)
         writer.writerow(["run_id", "provider", "D", "F"])
-        writer.writerow([run_id, "Mock", metrics["D"], metrics["F"]])
+        writer.writerow([run_id, provider, metrics["D"], metrics["F"]])
         bundle.writestr("runs.csv", table.getvalue())
     return Response(archive.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{run_id}.zip"'})

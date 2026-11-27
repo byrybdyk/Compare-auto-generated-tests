@@ -9,6 +9,7 @@ import socket
 import ssl
 import subprocess
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,10 +20,16 @@ MAX_EVENTS_BYTES = 262144
 
 
 def readiness_result(returncode, diagnostic):
-    if returncode == 0 and "Logged in using ChatGPT" in diagnostic:
-        return 200, {"status": "ready", "model": "gpt-6.2-sol"}
-    code = "AUTH_REQUIRED" if "Not logged in" in diagnostic else "SERVICE_UNAVAILABLE"
-    return 503, {"code": code}
+    for line in reversed(diagnostic.splitlines()):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if returncode == 0 and event == {"type": "ready", "model": "gpt-6.2-sol"}:
+            return 200, {"status": "ready", "model": "gpt-6.2-sol"}
+        if isinstance(event, dict) and event.get("code") in {"AUTH_REQUIRED", "MODEL_MISMATCH"}:
+            return 503, {"code": event["code"]}
+    return 503, {"code": "SERVICE_UNAVAILABLE"}
 
 
 def parse_request(raw):
@@ -39,7 +46,7 @@ def parse_request(raw):
         if not isinstance(data[key], str) or not data[key].strip():
             raise ValueError("Expected non-empty text")
     budget = data["budget_ms"]
-    if type(budget) is not int or not 100 <= budget <= 60000:
+    if type(budget) is not int or not 100 <= budget <= 2_147_483_647:
         raise ValueError("Budget out of range")
     return data
 
@@ -54,6 +61,7 @@ class Job:
         self.started = False
         self.cancelled = False
         self.bytes = 0
+        request = {**request, "deadline_unix_ms": int(time.time() * 1000) + request["budget_ms"]}
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                         start_new_session=True)
@@ -74,6 +82,17 @@ class Job:
                 self.events.append({"type": "error", "code": "BUDGET_EXHAUSTED"})
                 self.terminal = True
                 self.lock.notify_all()
+        if self.started:
+            try:
+                self.process.stdin.write('{"cancel":true}\n')
+                self.process.stdin.flush()
+            except (OSError, ValueError):
+                pass
+            try:
+                self.process.wait(timeout=2)
+                return
+            except subprocess.TimeoutExpired:
+                pass
         self.stop()
 
     def read(self, request):
@@ -86,7 +105,7 @@ class Job:
                 except ValueError:
                     continue
                 if not isinstance(event, dict) or event.get("type") not in {
-                    "started", "delta", "completed", "interrupted", "error",
+                    "started", "delta", "completed", "interrupted", "error", "device_code",
                 }:
                     continue
                 with self.lock:
@@ -148,11 +167,12 @@ class Job:
 
 
 class Gateway(ThreadingHTTPServer):
-    def __init__(self, address, token, command, status_command, tls):
+    def __init__(self, address, token, command, status_command, login_command, tls):
         super().__init__(address, Handler)
         self.token = token
         self.command = command
         self.status_command = status_command
+        self.login_command = login_command
         self.tls = tls
         self.lock = threading.Lock()
         self.readiness = threading.Lock()
@@ -210,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 result = subprocess.run(self.server.status_command, capture_output=True,
-                                        text=True, timeout=10, check=False)
+                                        text=True, timeout=12, check=False)
                 self.reply(*readiness_result(result.returncode, result.stdout + result.stderr))
             except (OSError, subprocess.TimeoutExpired):
                 self.reply(503, {"code": "SERVICE_UNAVAILABLE"})
@@ -234,6 +254,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize():
             return
+        if self.path == "/v1/login":
+            self.start_job({"budget_ms": 300000}, self.server.login_command)
+            return
         if self.path != "/v1/generations":
             job = self.job_at("interrupt")
             if job:
@@ -248,12 +271,15 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError):
             self.reply(400, {"code": "INVALID_REQUEST"})
             return
+        self.start_job(request, self.server.command)
+
+    def start_job(self, request, command):
         with self.server.lock:
             if self.server.job and not self.server.job.finished:
                 self.reply(409, {"code": "BUSY"})
                 return
             try:
-                job = Job(request, self.server.command)
+                job = Job(request, command)
             except OSError:
                 self.reply(503, {"code": "SERVICE_UNAVAILABLE"})
                 return
@@ -278,7 +304,8 @@ def main():
     context.load_cert_chain(args.certificate, args.key)
     with Gateway(("127.0.0.1", args.port), token,
                  ["sh", wrapper, "turn", args.staged],
-                 ["sh", wrapper, "status", args.staged], context) as gateway:
+                 ["sh", wrapper, "ready-rpc", args.staged],
+                 ["sh", wrapper, "login-rpc", args.staged], context) as gateway:
         print("WSL admission gateway listening on loopback.", flush=True)
         gateway.serve_forever()
 

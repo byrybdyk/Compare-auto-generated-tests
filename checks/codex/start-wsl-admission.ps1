@@ -1,4 +1,4 @@
-param([string] $Distribution = 'Ubuntu')
+param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $stage = Join-Path $repo '.scratch/strict-wsl'
@@ -12,9 +12,11 @@ $linuxRepo = $linuxPath.Trim()
 $runtime = "$linuxRepo/.scratch/strict-wsl"
 
 if (-not (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18444 -State Listen -ErrorAction SilentlyContinue)) {
-    wsl.exe -d $Distribution -- sh "$linuxRepo/checks/codex/run-strict-wsl-auth.sh" status $runtime
-    if ($LASTEXITCODE -ne 0) {
-        throw 'WSL ChatGPT login required. Run run-strict-wsl-auth.sh login before starting the harness.'
+    if (-not $EnableCodex) {
+        wsl.exe -d $Distribution -- sh "$linuxRepo/checks/codex/run-strict-wsl-auth.sh" status $runtime
+        if ($LASTEXITCODE -ne 0) {
+            throw 'WSL ChatGPT login required. Run run-strict-wsl-auth.sh login before starting the harness.'
+        }
     }
     $quoted = @($Distribution, "$linuxRepo/checks/codex/run-wsl-gateway.sh", $runtime) |
         ForEach-Object { "'" + $_.Replace("'", "''") + "'" }
@@ -36,10 +38,36 @@ if (-not (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18444 -State L
 
 Push-Location $repo
 try {
-    docker compose up -d --wait
+    if ($EnableCodex) {
+        $cert = (wsl.exe -d $Distribution -- sh -c 'cat ~/.local/state/compare-v01-admission-gateway/ca.pem') -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot load the gateway certificate.' }
+        $token = (wsl.exe -d $Distribution -- sh -c 'cat ~/.local/state/compare-v01-admission-gateway/token').Trim()
+        if ($LASTEXITCODE -ne 0 -or $token.Length -lt 32) { throw 'Cannot load the gateway token.' }
+        $env:BENCHMARK_CODEX_GATEWAY_CONFIG_JSON = @{certificate = $cert + "`n"; token = $token;
+            url = 'https://host.docker.internal:18444'} | ConvertTo-Json -Compress
+        try {
+            docker compose -f compose.yaml -f compose.codex.yaml up -d --build --wait
+        }
+        finally {
+            Remove-Item Env:BENCHMARK_CODEX_GATEWAY_CONFIG_JSON -ErrorAction SilentlyContinue
+        }
+    } else {
+        docker compose up -d --wait
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose services did not start.' }
-    & (Join-Path $PSScriptRoot 'probe-wsl-gateway.ps1') -Distribution $Distribution -ReadinessOnly
-    if ($LASTEXITCODE -ne 0) { throw 'Worker could not verify WSL gateway readiness.' }
+    if ($EnableCodex) {
+        $status = Invoke-RestMethod 'http://127.0.0.1:8000/api/providers/codex' -TimeoutSec 20
+        if ($status.ready) {
+            Write-Output 'Docker Worker verified GPT-6.2 Sol readiness.'
+        } elseif ($status.reason -eq 'AUTH_REQUIRED') {
+            Write-Output 'Gateway reachable. Open http://127.0.0.1:8000, select Codex and sign in.'
+        } else {
+            throw "Worker could not verify the WSL gateway ($($status.reason))."
+        }
+    } else {
+        & (Join-Path $PSScriptRoot 'probe-wsl-gateway.ps1') -Distribution $Distribution -ReadinessOnly
+        if ($LASTEXITCODE -ne 0) { throw 'Worker could not verify WSL gateway readiness.' }
+    }
 }
 finally {
     Pop-Location
