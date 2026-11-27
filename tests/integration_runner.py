@@ -70,6 +70,47 @@ class RunnerTests(unittest.TestCase):
         failure = header + 'def oracle(): print("x" * 40000); return False'
         self.assertEqual(execute(failure, 5, **target)["status"], "FAIL")
 
+    def test_search_stream_keeps_boundary_finding_in_fresh_containers(self):
+        artifact = """
+from hypothesis import strategies as st
+import time
+
+CHECK = {"id": "boundary", "arguments": [], "preconditions": ["positive input"]}
+calls = 0
+
+def strategy():
+    return st.integers(min_value=1, max_value=100).map(lambda n: [n])
+
+def precondition(n):
+    return n > 0
+
+def oracle(n):
+    global calls
+    calls += 1
+    print("ordinary log" * 5000)
+    if calls > 1:
+        time.sleep(30)
+    return False
+"""
+        containers = []
+        for _ in range(2):
+            job = {
+                "run_id": "1" * 32, "defect": "youtube-dl-1", "revision": "buggy",
+                "environment": "python-3.7", "phase": "search", "budget": 3,
+                "artifact_sha256": sha256(artifact.encode()).hexdigest(), "code": artifact,
+            }
+            request = Request(URL + "/search", data=json.dumps(job).encode(),
+                              headers={"Content-Type": "application/json"})
+            with urlopen(request, timeout=10) as response:
+                finding = json.loads(response.readline())
+                self.assertIn("arguments", finding)
+                self.assertGreater(finding["arguments"][0], 0)
+                terminal = json.loads(response.readline())["result"]
+            self.assertEqual(terminal["status"], "TIMEOUT", terminal)
+            self.assertEqual(terminal["candidates"], [finding["arguments"]])
+            containers.append(terminal["container"])
+        self.assertEqual(len(set(containers)), 2)
+
     def test_pilot_rejects_empty_check(self):
         with self.assertRaises(HTTPError) as failure:
             execute("pass", 5, defect="youtube-dl-1", environment="python-3.7")

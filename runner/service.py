@@ -1,11 +1,13 @@
 import asyncio
 import json
+from collections.abc import Callable
 from hashlib import sha256
 from time import monotonic
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.check_artifact import read_check
@@ -18,13 +20,31 @@ PILOT_EVALUATOR = """
 import json
 import sys
 import traceback
+from contextlib import redirect_stdout
 
 arguments = json.loads(sys.argv[1])
 phase = sys.argv[2]
 namespace = {}
 try:
-    exec(compile(sys.stdin.read(), "checks.py", "exec"), namespace)
+    with redirect_stdout(sys.stderr):
+        try:
+            exec(compile(sys.stdin.read(), "checks.py", "exec"), namespace)
+        except SystemExit:
+            raise ValueError("Generated module exited")
     oracle = namespace["oracle"]
+    precondition = namespace.get("precondition")
+
+    def check(example):
+        with redirect_stdout(sys.stderr):
+            if precondition is not None and not precondition(*example):
+                return None
+            try:
+                result = oracle(*example)
+            except SystemExit:
+                raise ValueError("Oracle exited before a result")
+        if not isinstance(result, bool):
+            raise ValueError("Oracle must produce a Boolean")
+        return result
     if phase == "search":
         from hypothesis import Phase, find, settings
         from hypothesis.errors import NoSuchExample
@@ -33,21 +53,21 @@ try:
             if not isinstance(example, list):
                 raise ValueError("Strategy must produce an argument list")
             encoded = json.dumps(example, allow_nan=False)
-            result = oracle(*example)
-            if not isinstance(result, bool):
-                raise ValueError("Oracle must produce a Boolean")
-            if not result:
+            result = check(json.loads(encoded))
+            if result is False:
                 print("COUNTEREXAMPLE " + encoded, flush=True)
-            return not result
+            return result is False
 
         try:
-            find(namespace["strategy"](), fails, settings=settings(
-                database=None, deadline=None, phases=(Phase.generate,)
+            with redirect_stdout(sys.stderr):
+                strategy = namespace["strategy"]()
+            find(strategy, fails, settings=settings(
+                database=None, deadline=None, phases=(Phase.generate, Phase.shrink)
             ))
         except NoSuchExample:
             sys.exit(0)
         sys.exit(10)
-    result = oracle(*arguments)
+    result = check(arguments)
 except Exception:
     traceback.print_exc()
     sys.exit(11)
@@ -71,13 +91,70 @@ class TestJob(BaseModel, extra="forbid"):
     arguments: list | None = None
 
 
-async def collect_output(stream: asyncio.StreamReader, output: bytearray) -> None:
+async def collect_output(
+    stream: asyncio.StreamReader, output: bytearray,
+    candidate: Callable[[list], None] | None = None,
+) -> None:
+    pending = b""
     while chunk := await stream.read(8192):
         output.extend(chunk[:max(0, LOG_LIMIT - len(output))])
+        if candidate is not None:
+            lines = (pending + chunk).split(b"\n")
+            pending = lines.pop()[-LOG_LIMIT:]
+            for line in lines:
+                if line.startswith(b"COUNTEREXAMPLE "):
+                    try:
+                        arguments = json.loads(line.removeprefix(b"COUNTEREXAMPLE "))
+                    except ValueError:
+                        continue
+                    if isinstance(arguments, list):
+                        candidate(arguments)
 
 
 @app.post("/jobs")
-async def execute(job: TestJob):
+async def submit(job: TestJob):
+    return await execute(job)
+
+
+@app.post("/jobs/search")
+async def submit_search(job: TestJob):
+    if job.phase != "search":
+        raise HTTPException(status_code=422, detail="Search phase required")
+
+    async def events():
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def run_search():
+            try:
+                result = await execute(job, lambda args: queue.put_nowait({"arguments": args}))
+            except Exception:
+                result = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
+            queue.put_nowait({"result": result})
+
+        task = asyncio.create_task(run_search())
+        try:
+            while True:
+                event = await queue.get()
+                yield json.dumps(event) + "\n"
+                if "result" in event:
+                    return
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
+
+
+async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = None):
+    candidates: dict[str, list] = {}
+
+    def remember(arguments: list) -> None:
+        key = json.dumps(arguments, sort_keys=True)
+        if key not in candidates:
+            candidates[key] = arguments
+            if on_candidate is not None:
+                on_candidate(arguments)
     if sha256(job.code.encode()).hexdigest() != job.artifact_sha256:
         raise HTTPException(status_code=422, detail="Artifact checksum mismatch")
     if (job.defect, job.revision, job.environment) == ("score-fixture", "buggy", "python-3.12"):
@@ -122,7 +199,8 @@ async def execute(job: TestJob):
         )
         assert process.stdin is not None and process.stdout is not None and process.stderr is not None
         drain = asyncio.gather(
-            collect_output(process.stdout, output), collect_output(process.stderr, errors),
+            collect_output(process.stdout, output, remember if job.phase == "search" else None),
+            collect_output(process.stderr, errors),
         )
         async with asyncio.timeout(job.budget):
             process.stdin.write(program.encode())
@@ -171,15 +249,5 @@ async def execute(job: TestJob):
 
     stdout = output.decode("utf-8", errors="replace")
     stderr = errors.decode("utf-8", errors="replace")
-    candidate = None
-    if job.phase == "search":
-        for line in stdout.splitlines():
-            if line.startswith("COUNTEREXAMPLE "):
-                try:
-                    candidate = json.loads(line.removeprefix("COUNTEREXAMPLE "))
-                except ValueError:
-                    continue
-                if isinstance(candidate, list):
-                    break
-    return {"candidate": candidate, "status": outcome, "stop_reason": reason, "duration": duration,
+    return {"candidates": list(candidates.values()), "status": outcome, "stop_reason": reason, "duration": duration,
             "container": name, "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}

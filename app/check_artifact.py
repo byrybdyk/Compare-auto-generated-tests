@@ -18,9 +18,14 @@ def read_check(code: str) -> dict:
         check = ast.literal_eval(assignments[0])
         if (not isinstance(check, dict) or set(check) != {"id", "arguments", "preconditions"}
                 or not isinstance(check["id"], str) or not check["id"]
-                or not isinstance(check["arguments"], list) or check["preconditions"] != []):
+                or not isinstance(check["arguments"], list)
+                or not isinstance(check["preconditions"], list)
+                or not all(isinstance(item, str) and item for item in check["preconditions"])):
             raise ValueError("Invalid check metadata")
-        if not any(isinstance(node, ast.FunctionDef) and node.name == "oracle" for node in nodes):
+        functions = {node.name for node in nodes if isinstance(node, ast.FunctionDef)}
+        if check["preconditions"] and "precondition" not in functions:
+            raise ValueError("Declared preconditions require a predicate")
+        if "oracle" not in functions:
             raise ValueError("Artifact must define an oracle")
         return json.loads(json.dumps(check, allow_nan=False))
     except (SyntaxError, TypeError) as error:

@@ -5,6 +5,18 @@ from time import monotonic
 from app.method_a import Event, Generate, run_buggy
 
 ExecutePhase = Callable[[str, str, str, float, list | None], Event]
+COMPLETED = {"PASS", "FAIL"}
+
+
+def elapsed(result: Event, started: float) -> float:
+    duration = result.get("duration")
+    return float(duration) if isinstance(duration, (int, float)) else monotonic() - started
+
+
+def reproduction_status(result: Event) -> str:
+    return {
+        "FAIL": "REPRODUCED", "PASS": "UNSTABLE", "TIMEOUT": "NOT_RECHECKED",
+    }.get(result.get("status"), "UNSTABLE")
 
 
 def run_search_pair(
@@ -17,59 +29,67 @@ def run_search_pair(
 ) -> None:
     def search_and_replay(code: str, remaining: float) -> Event:
         digest = sha256(code.encode()).hexdigest()
-        started = monotonic()
-        search = execute("search", code, digest, remaining, None)
-        candidate = search.get("candidate")
-        if not isinstance(candidate, list):
-            return {
-                "buggy": search, "replay_completed": True, "exploration_completed": False,
-                "metrics": {
-                    "D": 0 if search.get("status") in {"PASS", "TIMEOUT"} else "UNKNOWN",
-                    "F": "UNKNOWN",
-                },
-            }
 
-        publish({"stage": "counterexample", "arguments": candidate, "artifact_sha256": digest})
-        elapsed = search.get("duration")
-        repeat_budget = remaining - (float(elapsed) if isinstance(elapsed, (int, float)) else monotonic() - started)
-        reproduction = "NOT_RECHECKED"
-        if repeat_budget > 0:
-            recheck = execute("recheck", code, digest, repeat_budget, candidate)
-            reproduction = {
-                "FAIL": "REPRODUCED", "PASS": "UNSTABLE", "TIMEOUT": "NOT_RECHECKED",
-            }.get(recheck.get("status"), "UNSTABLE")
-            publish({"stage": "recheck", "result": recheck, "reproduction": reproduction})
-        publish({"stage": "replay", "budget": remaining, "artifact_sha256": digest,
-                 "arguments": candidate})
-        replay_started = monotonic()
-        replay = execute("replay", code, digest, remaining, candidate)
-        status = replay.get("status")
-        fixed_reproduction = None
-        if status == "FAIL":
-            publish({"stage": "finding", "revision": "fixed", "arguments": candidate,
-                     "artifact_sha256": digest, "result": replay})
-            elapsed = replay.get("duration")
-            repeat_budget = remaining - (
-                float(elapsed) if isinstance(elapsed, (int, float)) else monotonic() - replay_started
-            )
-            fixed_reproduction = "NOT_RECHECKED"
-            if repeat_budget > 0:
-                repeated = execute("replay", code, digest, repeat_budget, candidate)
-                fixed_reproduction = {
-                    "FAIL": "REPRODUCED", "PASS": "UNSTABLE", "TIMEOUT": "NOT_RECHECKED",
-                }.get(repeated.get("status"), "UNSTABLE")
-                publish({"stage": "recheck", "revision": "fixed", "result": repeated,
-                         "reproduction": fixed_reproduction})
-        detection = "UNKNOWN"
-        if reproduction != "UNSTABLE" and fixed_reproduction != "UNSTABLE" and status in {"PASS", "FAIL"}:
-            detection = 1 if status == "PASS" else 0
-        return {
-            "buggy": search, "fixed": replay, "reproduction": reproduction,
-            "fixed_reproduction": fixed_reproduction,
-            "replay_completed": status in {"PASS", "FAIL"}, "exploration_completed": False,
-            "artifact_sha256": digest,
-            "metrics": {"D": detection, "F": 1 if status == "FAIL" and fixed_reproduction != "UNSTABLE" else "UNKNOWN"},
+        def run(phase: str, left: float, arguments: list | None = None) -> tuple[Event, float]:
+            started = monotonic()
+            result = execute(phase, code, digest, left, arguments)
+            return result, max(0.0, left - elapsed(result, started))
+
+        search, buggy_left = run("search", remaining)
+        search_valid = search.get("status") in {"PASS", "FAIL", "TIMEOUT"}
+        observed = search.get("candidates")
+        candidates = [candidate for candidate in observed if isinstance(candidate, list)] if isinstance(observed, list) else []
+        if search.get("status") == "FAIL" and not candidates:
+            search_valid = False
+        if not search.get("streamed"):
+            for arguments in candidates:
+                publish({"stage": "counterexample", "arguments": arguments, "artifact_sha256": digest})
+
+        fixed_left = remaining
+        replays = []
+        confirmed = potential = false_positive = False
+        for arguments in candidates:
+            reproduction = "NOT_RECHECKED"
+            if buggy_left > 0:
+                repeat, buggy_left = run("recheck", buggy_left, arguments)
+                reproduction = reproduction_status(repeat)
+                publish({"stage": "recheck", "revision": "buggy", "arguments": arguments,
+                         "result": repeat, "reproduction": reproduction})
+            fixed_reproduction = None
+            if fixed_left > 0:
+                publish({"stage": "replay", "budget": fixed_left, "artifact_sha256": digest,
+                         "arguments": arguments})
+                replay, fixed_left = run("replay", fixed_left, arguments)
+                if replay.get("status") == "FAIL":
+                    publish({"stage": "finding", "revision": "fixed", "arguments": arguments,
+                             "artifact_sha256": digest, "result": replay})
+                    fixed_reproduction = "NOT_RECHECKED"
+                    if fixed_left > 0:
+                        repeat, fixed_left = run("replay", fixed_left, arguments)
+                        fixed_reproduction = reproduction_status(repeat)
+                        publish({"stage": "recheck", "revision": "fixed", "arguments": arguments,
+                                 "result": repeat, "reproduction": fixed_reproduction})
+            else:
+                replay = {"status": "NOT_RUN"}
+            replays.append({"arguments": arguments, "result": replay,
+                            "reproduction": reproduction, "fixed_reproduction": fixed_reproduction})
+            status = replay.get("status")
+            reliable = reproduction != "UNSTABLE" and fixed_reproduction != "UNSTABLE"
+            confirmed |= search_valid and reliable and status == "PASS"
+            potential |= not reliable or status not in COMPLETED
+            false_positive |= status == "FAIL" and fixed_reproduction != "UNSTABLE"
+
+        detection = 1 if confirmed else ("UNKNOWN" if potential or not search_valid else 0)
+        result = {
+            "buggy": search, "replays": replays, "artifact_sha256": digest,
+            "replay_completed": search_valid and all(item["result"]["status"] in COMPLETED for item in replays),
+            "exploration_completed": False,
+            "metrics": {"D": detection, "F": 1 if false_positive else "UNKNOWN"},
         }
+        if replays:
+            result.update(fixed=replays[0]["result"], reproduction=replays[0]["reproduction"],
+                          fixed_reproduction=replays[0]["fixed_reproduction"])
+        return result
 
     def publish_search(event: Event) -> None:
         if event["stage"] == "completed":

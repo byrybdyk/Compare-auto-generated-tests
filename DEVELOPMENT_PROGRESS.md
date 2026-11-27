@@ -25,3 +25,16 @@ a Hypothesis search with its example database disabled. The controller
 records arguments before replay and reuses the same code and checksum.
 F remains UNKNOWN after a successful Replay until #8 evaluates Exploration.
 Next: complete Docker validation and review boundary/reproduction behavior.
+
+Review of eda2a04 identified late and truncated capture, missing shrinking,
+JSON type drift and incomplete precondition handling. Follow-up changes
+stream unique observations from Runner to the controller during execution,
+enable shrinking, round-trip argument values before the Buggy oracle, and
+replay each recorded candidate within the shared Fixed budget. Docker
+verification of the follow-up is pending.
+
+#7 acceptance passed: 20 unit tests, 7 Runner checks, 6 API tests,
+Ruff, Compose, TypeScript/Vite, and Edge E2E. The Runner boundary test
+retained the observed counterexample during timeout with large ordinary
+output in two independent containers. The final Method C API retest passed.
+Next: #8 Fixed Exploration within the budget that remains after Replay.

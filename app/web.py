@@ -4,6 +4,7 @@ import io
 import json
 import sqlite3
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
@@ -75,8 +76,10 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         revision: str, code: str, digest: str, budget: float,
         phase: str = "evaluate", arguments: list | None = None,
     ) -> Event:
+        if phase == "search":
+            findings = []
         request = Request(
-            "http://runner:8000/jobs",
+            "http://runner:8000/jobs/search" if phase == "search" else "http://runner:8000/jobs",
             data=json.dumps({
                 "run_id": run_id, "defect": settings.defect, "revision": revision,
                 "environment": "python-3.7" if settings.defect == "youtube-dl-1" else "python-3.12",
@@ -87,9 +90,21 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         )
         try:
             with urlopen(request, timeout=budget + 10) as response:
-                return json.load(response)
-        except (URLError, TimeoutError):
-            return {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
+                if phase != "search":
+                    return json.load(response)
+                for line in response:
+                    update = json.loads(line)
+                    if "result" in update:
+                        return {**update["result"], "candidates": findings, "streamed": True}
+                    arguments = update["arguments"]
+                    findings.append(arguments)
+                    publish({"stage": "counterexample", "arguments": arguments,
+                             "artifact_sha256": digest, "reason": "ORACLE_REJECTED",
+                             "detected_at": datetime.now(timezone.utc).isoformat()})
+        except (URLError, TimeoutError, ValueError):
+            pass
+        failure = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
+        return {**failure, "candidates": findings, "streamed": True} if phase == "search" else failure
 
     def publish(event: Event) -> None:
         if check is not None and event["stage"] in {"finding", "counterexample", "recheck"}:
