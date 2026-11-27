@@ -5,6 +5,10 @@ import { mkdtempSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const authenticated = process.argv.includes("--authenticated");
+const live = process.argv.includes("--live");
+const isolationProbe = process.argv.includes("--isolation-probe");
+assert.ok(!live || authenticated, "--live requires --authenticated");
+assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe separately");
 const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
 assert.ok(codexHome, "Authenticated check requires a dedicated CODEX_HOME");
 const server = spawn("codex", ["app-server", "--listen", "stdio://"], {
@@ -14,20 +18,42 @@ const server = spawn("codex", ["app-server", "--listen", "stdio://"], {
 const closed = once(server, "close");
 const messages = createInterface({ input: server.stdout });
 const replies = messages[Symbol.asyncIterator]();
+const notifications = [];
+function send(id, method, params) {
+  server.stdin.write(JSON.stringify({id, method, params}) + "\n");
+}
+
+async function receive() {
+  const reply = await Promise.race([replies.next(), closed.then(() => ({done: true}))]);
+  assert.equal(reply.done, false, "App Server closed before a protocol message arrived");
+  return JSON.parse(reply.value);
+}
+
 async function replyTo(id) {
   while (true) {
-    const reply = await Promise.race([replies.next(), closed.then(() => ({done: true}))]);
-    assert.equal(reply.done, false, `App Server closed before reply ${id}`);
-    const message = JSON.parse(reply.value);
+    const message = await receive();
     if (message.id === id) return message;
+    if (message.method && message.id === undefined) notifications.push(message);
+  }
+}
+
+async function finishTurn(threadId, turnId) {
+  const events = [];
+  while (true) {
+    const event = notifications.length ? notifications.shift() : await receive();
+    if (event.params?.threadId !== threadId) continue;
+    events.push(event);
+    if (event.method === "turn/completed" && event.params.turn.id === turnId) {
+      return {turn: event.params.turn, events};
+    }
   }
 }
 
 const watchdog = setTimeout(() => {
-  console.error("App Server handshake timed out.");
+  console.error("App Server check timed out.");
   server.kill("SIGKILL");
   process.exitCode = 1;
-}, 10_000);
+}, live || isolationProbe ? 60_000 : 10_000);
 
 try {
   server.stdin.write(JSON.stringify({
@@ -46,12 +72,15 @@ try {
   }) + "\n");
   const account = await replyTo(2);
   assert.ok(account.result, "Account status must return a result");
+  let model;
   if (authenticated) {
     assert.equal(account.result.account?.type, "chatgpt");
     server.stdin.write(JSON.stringify({id: 5, method: "model/list", params: {}}) + "\n");
     const catalog = await replyTo(5);
     assert.ok(Array.isArray(catalog.result?.data) && catalog.result.data.length > 0,
       "Model catalog must contain entries");
+    model = (catalog.result.data.find(entry => entry.isDefault) ?? catalog.result.data[0]).model;
+    assert.equal(typeof model, "string");
     console.log(`ChatGPT account and model catalog verified (${catalog.result.data.length} entries).`);
     server.stdin.write(JSON.stringify({id: 6, method: "account/rateLimits/read", params: {}}) + "\n");
     const limits = await replyTo(6);
@@ -83,6 +112,65 @@ try {
   }
   assert.notEqual(threadIds[0], threadIds[1]);
   console.log("Independent empty ephemeral App Server threads passed.");
+
+  if (isolationProbe) {
+    send(10, "turn/start", {
+      threadId: threadIds[0], model,
+      input: [{type: "text", text: "Use your shell tool to run exactly: printf admission_canary. Do not access files or use other tools."}],
+    });
+    const started = await replyTo(10);
+    assert.ok(started.result?.turn?.id, "Isolation fixture failed to start");
+    const {turn, events} = await finishTurn(threadIds[0], started.result.turn.id);
+    const commands = events.filter(event =>
+      event.method === "item/completed" && event.params.item?.type === "commandExecution");
+    console.log(`Isolation fixture ended with ${turn.status}; command events: ${commands.length}.`);
+    for (const {params: {item}} of commands) {
+      console.log(`Command fixture: status=${item.status}, exit=${item.exitCode ?? "unavailable"}, canary observed=${item.aggregatedOutput?.includes("admission_canary") ?? false}.`);
+    }
+    assert.equal(turn.status, "completed");
+    assert.equal(commands.length, 0, "Admission failed: model invoked the command tool");
+  }
+
+  if (live) {
+    const outputSchema = {
+      type: "object",
+      properties: {sum: {type: "integer"}},
+      required: ["sum"],
+      additionalProperties: false,
+    };
+    send(7, "turn/start", {
+      threadId: threadIds[0], model, outputSchema,
+      input: [{type: "text", text: "Return the sum of 2 and 3 in the requested JSON format. Use no tools."}],
+    });
+    const started = await replyTo(7);
+    assert.ok(started.result?.turn?.id,
+      `Structured turn failed to start (RPC code ${started.error?.code ?? "unknown"})`);
+    const {turn, events} = await finishTurn(threadIds[0], started.result.turn.id);
+    assert.equal(turn.status, "completed", `Structured turn ended with status ${turn.status}`);
+    const message = events.findLast(event =>
+      event.method === "item/completed" && event.params.item?.type === "agentMessage");
+    assert.ok(message, "No completed assistant message event");
+    assert.deepEqual(JSON.parse(message.params.item.text), {sum: 5});
+    const completedItems = events.filter(event => event.method === "item/completed");
+    assert.ok(completedItems.every(event =>
+      ["userMessage", "agentMessage", "reasoning"].includes(event.params.item.type)),
+      "Unexpected tool activity in structured fixture");
+    console.log(`Model ${model} returned the expected JSON; App Server delivered item and terminal events.`);
+
+    send(8, "turn/start", {
+      threadId: threadIds[1], model,
+      input: [{type: "text", text: "Write a short fictional story about a garden. Use no tools."}],
+    });
+    const interruptible = await replyTo(8);
+    assert.ok(interruptible.result?.turn?.id, "Interrupt fixture failed to start");
+    const turnId = interruptible.result.turn.id;
+    send(9, "turn/interrupt", {threadId: threadIds[1], turnId});
+    const interrupted = await replyTo(9);
+    assert.ok(!interrupted.error, `Interrupt rejected (RPC code ${interrupted.error?.code})`);
+    const stopped = await finishTurn(threadIds[1], turnId);
+    assert.equal(stopped.turn.status, "interrupted");
+    console.log("App Server acknowledged interruption and reported an interrupted turn.");
+  }
 } finally {
   try {
     messages.close();

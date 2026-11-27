@@ -41,3 +41,10 @@ bundle (5eb594d). The authenticated Docker App Server returned eight model
 entries and a rate-limit snapshot and started two empty ephemeral threads.
 Selected-model generation, schema, interruption, quota classification and
 runtime tool isolation still require verification.
+
+Live #2 check: gpt-6.1-terra passed JSON schema, event and turn interruption
+fixtures. The current configuration failed admission on the command fixture:
+one command tool invocation was recorded; command exit was 1 and the
+canary did not run. The issue is open. Next: identify an official method
+to remove tool exposure, then re-run the full isolation fixture set and
+verify quota classification without inducing exhaustion.

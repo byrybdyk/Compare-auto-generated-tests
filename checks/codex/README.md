@@ -35,3 +35,18 @@ mount must be writable for App Server SQLite state. Keep the container root
 read-only. The checker asserts ChatGPT account type and reports only model
 count and whether the quota snapshot was received. The Docker run returned
 eight catalogue entries and a quota snapshot. No generation was requested.
+
+Use --authenticated --live to run the JSON schema and turn interruption
+fixtures, or --authenticated --isolation-probe to run the command fixture.
+Both use the dedicated writable auth volume with a read-only container root.
+
+On Codex 0.163.0, gpt-6.1-terra returned the expected JSON, emitted item and
+terminal events, and reported an interrupted turn after turn/interrupt.
+The command fixture failed the admission check. App Server exposed the
+command tool and emitted one command execution event. The command itself
+failed with exit 1 and did not emit the canary. Read-only and never-approve
+settings therefore leave a command tool exposed in this configuration.
+This is a negative decision for the tested configuration. Full isolation
+of other tool categories and quota-error classification remain unverified.
+No quota exhaustion was induced. Continue only with a documented generation
+configuration or official interface that removes the command tool.
