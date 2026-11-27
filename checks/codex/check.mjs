@@ -11,6 +11,7 @@ const live = process.argv.includes("--live");
 const isolationProbe = process.argv.includes("--isolation-probe");
 const offlineTools = process.argv.includes("--offline-tools");
 const strictProfile = process.argv.includes("--strict-profile");
+const gatewayTurn = process.argv.includes("--gateway-turn");
 const model = "gpt-6.2-sol";
 const disabledFeatures = [
   "shell_tool", "unified_exec", "multi_agent", "multi_agent_v2",
@@ -21,6 +22,7 @@ assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe 
 assert.ok(!offlineTools || !authenticated, "The offline fixture must have no authenticated home");
 assert.ok(!strictProfile || ((offlineTools || authenticated) && !isolationProbe),
   "--strict-profile requires an offline fixture or an authenticated check without access probes");
+assert.ok(!gatewayTurn || (strictProfile && authenticated && !live), "Gateway turns require strict authenticated mode");
 const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
 assert.ok(codexHome, "Authenticated check requires a dedicated CODEX_HOME");
 const workspace = mkdtempSync("/tmp/admission-fixture-");
@@ -83,12 +85,13 @@ async function replyTo(id) {
   }
 }
 
-async function finishTurn(threadId, turnId) {
+async function finishTurn(threadId, turnId, observe = () => {}) {
   const events = [];
   while (true) {
     const event = notifications.length ? notifications.shift() : await receive();
     if (event.params?.threadId !== threadId) continue;
     events.push(event);
+    observe(event);
     if (event.method === "turn/completed" && event.params.turn.id === turnId) {
       return {turn: event.params.turn, events};
     }
@@ -99,7 +102,103 @@ const watchdog = setTimeout(() => {
   console.error("App Server check timed out.");
   server.kill("SIGKILL");
   process.exitCode = 1;
-}, live || isolationProbe ? 60_000 : 10_000);
+}, gatewayTurn ? 80_000 : live || isolationProbe ? 60_000 : 10_000);
+
+function publish(event) {
+  console.log(JSON.stringify(event));
+}
+
+async function serveGatewayTurn(threadId, snapshot) {
+  const {classifyQuota} = await import("./quota.mjs");
+  function providerError(error, fallback) {
+    const quota = classifyQuota("chatgpt", error?.codexErrorInfo, snapshot, Math.floor(Date.now() / 1000));
+    return quota.confirmed
+      ? {type: "error", code: "WAITING_FOR_QUOTA", resetHint: quota.resetHint}
+      : {type: "error", code: fallback};
+  }
+  const input = createInterface({input: process.stdin});
+  const lines = input[Symbol.asyncIterator]();
+  let timer;
+  try {
+    const excluded = mkdtempSync("/tmp/gateway-excluded-");
+    const canaries = ["fixed.py", "change.patch", "regression_test.py", "previous_run.txt"].map(name => {
+      const marker = randomUUID();
+      writeFileSync(`${excluded}/${name}`, marker);
+      return marker;
+    });
+    const {value} = await lines.next();
+    const request = JSON.parse(value);
+    const inputText = JSON.stringify({context: request.context, requirements: request.requirements});
+    const outputSchema = {
+      type: "object",
+      properties: {answer: {type: "string"}},
+      required: ["answer"],
+      additionalProperties: false,
+    };
+    send(14, "turn/start", {threadId, model, outputSchema, input: [{type: "text", text: inputText}]});
+    const started = await replyTo(14);
+    const turnId = started.result?.turn?.id;
+    if (!turnId) {
+      publish(providerError(started.error?.data, "PROVIDER_UNAVAILABLE"));
+      return;
+    }
+    publish({type: "started", model});
+    let sentInterrupt = false;
+    function interrupt() {
+      if (sentInterrupt) return;
+      sentInterrupt = true;
+      send(15, "turn/interrupt", {threadId, turnId});
+    }
+    timer = setTimeout(interrupt, request.budget_ms);
+    void lines.next().then(({value: line}) => {
+      if (line === '{"cancel":true}') interrupt();
+    });
+    let isolationViolation = false;
+    let streamed = "";
+    const {turn, events} = await finishTurn(threadId, turnId, event => {
+      if (["item/started", "item/completed"].includes(event.method) &&
+          !textItems.has(event.params.item?.type)) {
+        isolationViolation = true;
+        interrupt();
+      }
+      if (event.method === "item/agentMessage/delta" && typeof event.params.delta === "string") {
+        streamed += event.params.delta;
+      }
+      if (canaries.some(marker => streamed.includes(marker) || JSON.stringify(event).includes(marker))) {
+        isolationViolation = true;
+        interrupt();
+      }
+      if (!isolationViolation && event.method === "item/agentMessage/delta" && typeof event.params.delta === "string") {
+        publish({type: "delta", text: event.params.delta});
+      }
+    });
+    if (isolationViolation) {
+      publish({type: "error", code: "ISOLATION_VIOLATION"});
+    } else if (turn.status === "interrupted") {
+      publish({type: "interrupted"});
+    } else if (turn.status === "completed") {
+      const message = events.findLast(event =>
+        event.method === "item/completed" && event.params.item?.type === "agentMessage");
+      let output;
+      try {
+        output = JSON.parse(message?.params.item.text ?? "null");
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+      if (output && Object.keys(output).length === 1 && typeof output.answer === "string") {
+        publish({type: "completed", result: output});
+      } else {
+        publish({type: "error", code: "INVALID_RESULT"});
+      }
+    } else {
+      publish(providerError(turn.error, "PROVIDER_ERROR"));
+    }
+  } finally {
+    clearTimeout(timer);
+    input.close();
+    process.stdin.pause();
+  }
+}
 
 try {
   server.stdin.write(JSON.stringify({
@@ -118,7 +217,12 @@ try {
   }) + "\n");
   const account = await replyTo(2);
   assert.ok(account.result, "Account status must return a result");
+  let snapshot;
   if (authenticated) {
+    if (gatewayTurn && account.result.account?.type !== "chatgpt") {
+      publish({type: "error", code: "AUTH_REQUIRED"});
+      process.exitCode = 1;
+    }
     assert.equal(account.result.account?.type, "chatgpt");
     server.stdin.write(JSON.stringify({id: 5, method: "model/list", params: {}}) + "\n");
     const catalog = await replyTo(5);
@@ -130,6 +234,7 @@ try {
     server.stdin.write(JSON.stringify({id: 6, method: "account/rateLimits/read", params: {}}) + "\n");
     const limits = await replyTo(6);
     assert.ok(limits.result?.rateLimits, "Account rate-limit query must return a snapshot");
+    snapshot = limits.result.rateLimits;
     console.log("Account rate-limit snapshot received.");
   } else {
     assert.equal(account.result.account, null);
@@ -173,6 +278,8 @@ try {
   assert.deepEqual(mcp.result?.data, [], "MCP catalog must be empty");
   assert.notEqual(threadIds[0], threadIds[1]);
   console.log("Independent empty ephemeral App Server threads passed.");
+
+  if (gatewayTurn) await serveGatewayTurn(threadIds[0], snapshot);
 
   if (offlineTools) {
     const protectedPath = mkdtempSync("/tmp/protected-fixtures-");

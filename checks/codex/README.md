@@ -113,3 +113,70 @@ named profile was active on both empty threads and the localhost capture
 contained no credentials, tool declarations or protected fixture payloads.
 This is a WSL offline result; Docker Desktop host namespace failure and
 the full authenticated Docker isolation acceptance remain open.
+
+## WSL2 admission gateway
+
+This admission harness is separate from the application integration. The
+real Provider integration will use a reviewed Worker client and final
+test-artifact schema after a positive #2 decision.
+
+On a clean Windows x64 development computer, install Docker Desktop in
+Linux-container mode and Ubuntu WSL2. Check the actual kernel, CPython,
+Bubblewrap and OpenSSL with:
+
+```powershell
+wsl.exe -d Ubuntu -- uname -r
+wsl.exe -d Ubuntu -- bwrap --version
+wsl.exe -d Ubuntu -- python3 --version
+wsl.exe -d Ubuntu -- openssl version
+```
+
+The local admission candidate uses Codex 0.172.0 and Node from the pinned
+image, Ubuntu WSL kernel 6.18.58.1 and Bubblewrap 0.11.1. The rest of the
+application continues to use its original Compose services. From the
+repository root in PowerShell:
+
+```powershell
+./checks/codex/stage-wsl-admission.ps1
+$repo = (wsl.exe -d Ubuntu -- wslpath -u $PWD.Path).Trim()
+wsl.exe -d Ubuntu -- sh "$repo/checks/codex/run-strict-linux.sh" "$repo/.scratch/strict-wsl"
+wsl.exe -d Ubuntu -- sh "$repo/checks/codex/run-strict-wsl-auth.sh" login "$repo/.scratch/strict-wsl"
+```
+
+Complete the official ChatGPT device login in that terminal. Do not paste
+the device code into chat or logs. Keep the WSL authorization directory
+private and do not copy the Docker authorization volume into WSL.
+Reuse the WSL login on later launches. Start the admission gateway in a
+terminal and the application in a second terminal:
+
+```powershell
+wsl.exe -d Ubuntu -- sh "$repo/checks/codex/run-wsl-gateway.sh" "$repo/.scratch/strict-wsl"
+```
+
+```powershell
+docker compose up -d
+./checks/codex/probe-wsl-gateway.ps1
+```
+
+The gateway listens on WSL loopback port 18444. The Worker probe uses the
+public certificate as its only trust root and transfers the bearer token
+through stdin without printing it. The certificate, private key and token
+are created under the WSL user's private state directory. They are not in
+the repository or in the model sandbox. The probe uses two short live
+turns with synthetic data. For an offline file policy test, use:
+
+```powershell
+wsl.exe -d Ubuntu -- sh "$repo/checks/codex/probe-strict-filesystem.sh" "$repo/.scratch/strict-wsl"
+```
+
+An HTTP 401 means the gateway token is absent or invalid. AUTH_REQUIRED
+means official WSL login is needed; SERVICE_UNAVAILABLE means the runtime
+or login checker could not start. Connection refused indicates the
+gateway is stopped or WSL loopback forwarding is unavailable. Check
+the listener and Docker host route before retrying. Certificate errors
+must be resolved by updating trusted admission certificate material,
+not by disabling verification. The short-lived certificate needs rotation
+after expiry, with gateway stopped. Worker admission tests must remain
+separate from application rollout.
+
+The second-developer reproduction is an unchecked criterion in Issue #16.

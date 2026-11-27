@@ -121,3 +121,30 @@ verify the actual generation interface including denial from outside the
 trusted boundary, and perform the second-developer installation check.
 Issue #2 remains open and #9 has not started. ADR and spec updates are
 deferred to positive local admission as requested.
+
+## WSL Worker gateway verification
+
+The separate admission-only HTTPS gateway bound to 127.0.0.1:18444 on
+both Ubuntu WSL and Windows. The actual Docker web/Worker container
+validated its pinned certificate and bearer control, saw 401 for missing
+authorization and 400 for an attempted model override. Through this same
+interface the pinned gpt-6.2-sol strict turn returned the admitted marker
+in schema-constrained JSON with incremental events. A second turn
+ended interrupted after the Worker used the interrupt endpoint. A
+non-listening endpoint returned a bounded client connection error.
+
+The gateway now bounds the startup and execution deadline, TLS handshake,
+socket I/O and retained events. Five gateway unit tests cover context,
+validation, hung startup and readiness errors. The two synthetic quota
+tests now exercise the classifier the gateway uses. The credential-free
+filesystem probe read admitted text and denied /auth and an outside file.
+Authenticated commands use synthetic context, check for tool events and
+scan output for staged protected canaries. A direct live read/web attempt
+with the real login directory is not part of this evidence. Interface
+startup, authorization and troubleshooting commands are in
+checks/codex/README.md. Second-developer portability was added as a
+separate unchecked criterion to #16.
+
+Issue #2 remains open until all required local isolation evidence is
+verified. #9 and follow-on integration have not started. Test Runner and
+the protocol have not changed.
