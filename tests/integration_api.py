@@ -41,6 +41,12 @@ class FixtureApiTests(unittest.TestCase):
         events = self.run_fixture("success", "youtube-dl-1")
         self.assertEqual(events[-1]["metrics"], {"D": 1, "F": 0})
         self.assertEqual(events[-1]["reproduction"], "REPRODUCED")
+        finding = next(event for event in events if event["stage"] == "finding")
+        self.assertEqual(finding["check"]["id"], "match-1")
+        self.assertEqual(finding["check"]["arguments"], ["enabled", {"enabled": False}])
+        self.assertLess(events.index(finding), next(
+            index for index, event in enumerate(events) if event["stage"] == "recheck"
+        ))
         self.assertEqual(events[-1]["buggy"]["status"], "FAIL")
         self.assertEqual(events[-1]["fixed"]["status"], "PASS")
         with urlopen(f"{BASE}/api/runs/{self.run_id}/export", timeout=5) as response:
@@ -50,7 +56,7 @@ class FixtureApiTests(unittest.TestCase):
             self.assertFalse(manifest["scientific"])
             self.assertEqual(manifest["provider"], "Mock")
             self.assertEqual(json.loads(bundle.read("metrics.json")), {"D": 1, "F": 0})
-            self.assertIn(b"assert match_str", bundle.read("checks.py"))
+            self.assertIn(b"def oracle", bundle.read("checks.py"))
             self.assertEqual(json.loads(bundle.read("events.json")), events)
 
     def test_invalid_code(self):

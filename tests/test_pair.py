@@ -1,5 +1,5 @@
-from hashlib import sha256
 import unittest
+from hashlib import sha256
 
 from app.method_a import run_pair
 
@@ -66,6 +66,22 @@ class PairTests(unittest.TestCase):
     def test_incompatible_transfer_is_unknown(self):
         events = []
         outcomes = iter(["FAIL", "FAIL", "INCOMPATIBLE"])
+        run_pair(lambda context, budget: ("assert check(3)", 2),
+                 lambda *args: {"status": next(outcomes)},
+                 "source", "contract", 8, events.append)
+        self.assertEqual(events[-1]["metrics"], {"D": "UNKNOWN", "F": "UNKNOWN"})
+
+    def test_reproduced_fixed_failure_counts_towards_f(self):
+        events = []
+        outcomes = iter(["PASS", "FAIL", "FAIL"])
+        run_pair(lambda context, budget: ("assert check(3)", 2),
+                 lambda *args: {"status": next(outcomes)},
+                 "source", "contract", 8, events.append)
+        self.assertEqual(events[-1]["metrics"], {"D": 0, "F": 1})
+
+    def test_unstable_fixed_candidate_leaves_both_metrics_unknown(self):
+        events = []
+        outcomes = iter(["FAIL", "FAIL", "FAIL", "PASS"])
         run_pair(lambda context, budget: ("assert check(3)", 2),
                  lambda *args: {"status": next(outcomes)},
                  "source", "contract", 8, events.append)

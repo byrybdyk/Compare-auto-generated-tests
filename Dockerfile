@@ -15,7 +15,7 @@ FROM docker:29.0.3-cli@sha256:200642d6d6e6dbdc0f240d34f0636db56bbb1cc28a39195570
 FROM python AS runner
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY runner/ ./runner/
-COPY app/fixture.py ./app/fixture.py
+COPY app/fixture.py app/check_artifact.py ./app/
 CMD ["uvicorn", "runner.service:app", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM python AS web

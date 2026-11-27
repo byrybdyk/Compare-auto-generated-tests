@@ -16,6 +16,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.mock import generate_mock
@@ -38,8 +39,18 @@ def save(run_id: str, event: Event) -> None:
 
 
 def run_fixture(run_id: str, settings: RunSettings) -> None:
+    check = None
+
     def generate(context: dict[str, str], budget: float) -> tuple[str, float]:
-        return generate_mock(context, budget, settings.scenario)
+        nonlocal check
+        code, used = generate_mock(context, budget, settings.scenario)
+        if settings.defect == "youtube-dl-1" and used < budget:
+            try:
+                check = read_check(code)
+            except ValueError:
+                return "assert (", used
+            save(run_id, {"stage": "check", "check": check})
+        return code, used
 
     def execute(revision: str, code: str, digest: str, budget: float) -> Event:
         request = Request(
@@ -58,6 +69,8 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             return {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
 
     def publish(event: Event) -> None:
+        if check is not None and event["stage"] in {"finding", "recheck"}:
+            event = {**event, "check": check}
         save(run_id, event)
 
     with RUN_LOCK:

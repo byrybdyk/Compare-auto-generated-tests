@@ -1,4 +1,3 @@
-import ast
 from collections.abc import Callable
 from hashlib import sha256
 from time import monotonic
@@ -27,7 +26,7 @@ def run_buggy(
         return
 
     try:
-        ast.parse(code)
+        compile(code, "checks.py", "exec")
     except SyntaxError:
         publish({"stage": "completed", "reason": "GENERATION_FAILED"})
         return
@@ -75,7 +74,8 @@ def run_pair(
         fixed_status = fixed.get("status")
         if buggy_status == "FAIL" and fixed_status == "PASS" and reproduction != "UNSTABLE":
             detection = 1
-        elif buggy_status in {"PASS", "FAIL"} and fixed_status in {"PASS", "FAIL"} and reproduction != "UNSTABLE":
+        elif (buggy_status in {"PASS", "FAIL"} and fixed_status in {"PASS", "FAIL"}
+              and reproduction != "UNSTABLE" and fixed_reproduction != "UNSTABLE"):
             detection = 0
         else:
             detection = "UNKNOWN"

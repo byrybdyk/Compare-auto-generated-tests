@@ -1,4 +1,5 @@
 import asyncio
+import json
 from hashlib import sha256
 from time import monotonic
 from typing import Literal
@@ -7,11 +8,31 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE
 
 app = FastAPI()
 PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
 LOG_LIMIT = 32_768
+PILOT_EVALUATOR = """
+import json
+import sys
+import traceback
+
+arguments = json.loads(sys.argv[1])
+namespace = {}
+try:
+    exec(compile(sys.stdin.read(), "checks.py", "exec"), namespace)
+    result = namespace["oracle"](*arguments)
+except (Exception, SystemExit):
+    traceback.print_exc()
+    sys.exit(11)
+if result is False:
+    sys.exit(10)
+if result is not True:
+    sys.exit(11)
+print("Pilot check passed.")
+"""
 
 
 class TestJob(BaseModel, extra="forbid"):
@@ -36,9 +57,15 @@ async def execute(job: TestJob):
     if (job.defect, job.revision, job.environment) == ("score-fixture", "buggy", "python-3.12"):
         image = PYTHON_IMAGE
         program = BUGGY_CODE + job.code
+        command = ["-"]
     elif job.defect == "youtube-dl-1" and job.environment == "python-3.7":
         image = f"compare-v01-evaluation:{job.revision}"
         program = job.code
+        try:
+            check = read_check(program)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        command = ["-c", PILOT_EVALUATOR, json.dumps(check["arguments"])]
     else:
         raise HTTPException(status_code=422, detail="Unsupported evaluation environment")
     name = f"compare-v01-{uuid4().hex}"
@@ -48,7 +75,7 @@ async def execute(job: TestJob):
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--cpus", "0.5", "--memory", "128m", "--memory-swap", "128m",
         "--pids-limit", "32", "--log-driver", "none", "--tmpfs",
-        "/tmp:rw,nosuid,nodev,noexec,size=8m", image, "python", "-IBu", "-",
+        "/tmp:rw,nosuid,nodev,noexec,size=8m", image, "python", "-IBu", *command,
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
     )
     if await asyncio.wait_for(create.wait(), 10) != 0:
@@ -86,7 +113,7 @@ async def execute(job: TestJob):
             outcome, reason = "INFRASTRUCTURE_ERROR", "PROCESS_TERMINATED"
         else:
             outcome, reason = ("PASS", "COMPLETED") if status == 0 else ("FAIL", "NONZERO_EXIT")
-            if job.defect == "youtube-dl-1" and status != 0 and b"AssertionError" not in errors:
+            if job.defect == "youtube-dl-1" and status not in {0, 10}:
                 outcome, reason = "INCOMPATIBLE", "EXECUTION_ERROR"
     except TimeoutError:
         outcome, reason = "TIMEOUT", "BUDGET_EXHAUSTED"

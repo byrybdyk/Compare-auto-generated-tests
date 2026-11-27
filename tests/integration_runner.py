@@ -62,6 +62,19 @@ class RunnerTests(unittest.TestCase):
             execute("pass", 5, artifact_sha256="0" * 64)
         self.assertEqual(failure.exception.code, 422)
 
+    def test_pilot_distinguishes_oracle_failure_from_runtime_error(self):
+        header = 'CHECK = {"id": "sample", "arguments": [], "preconditions": []}\n'
+        target = {"defect": "youtube-dl-1", "environment": "python-3.7"}
+        runtime_error = header + 'def oracle(): raise RuntimeError("AssertionError")'
+        self.assertEqual(execute(runtime_error, 5, **target)["status"], "INCOMPATIBLE")
+        failure = header + 'def oracle(): print("x" * 40000); return False'
+        self.assertEqual(execute(failure, 5, **target)["status"], "FAIL")
+
+    def test_pilot_rejects_empty_check(self):
+        with self.assertRaises(HTTPError) as failure:
+            execute("pass", 5, defect="youtube-dl-1", environment="python-3.7")
+        self.assertEqual(failure.exception.code, 422)
+
     def test_timeout_cleans_up_and_preserves_logs(self):
         result = execute(code="import time\nprint('started')\nwhile True: print('x' * 4096)", budget=3)
         self.assertEqual(result["status"], "TIMEOUT", result)

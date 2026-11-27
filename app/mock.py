@@ -16,8 +16,9 @@ elif scenario == "invalid":
     print("assert (")
 elif "def match_str(" in context["buggy_code"]:
     print("from youtube_dl.utils import match_str")
-    print("assert match_str('enabled', {'enabled': False}) is False")
-    print('print("Pilot check passed.")')
+    print('CHECK = {"id": "match-1", "arguments": ["enabled", {"enabled": False}], "preconditions": []}')
+    print("def oracle(expression, fields):")
+    print("    return match_str(expression, fields) is False")
 else:
     print('assert score(2) == 3')
     print('print("Fixture check passed.")')

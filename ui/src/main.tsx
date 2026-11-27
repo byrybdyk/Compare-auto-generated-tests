@@ -9,6 +9,8 @@ type Event = {
   reason?: string;
   buggy?: {status: string; logs: string};
   fixed?: {status: string; logs: string};
+  reproduction?: string;
+  fixed_reproduction?: string;
   metrics?: {D: number | string; F: number | string};
 };
 
@@ -64,7 +66,7 @@ function App() {
 
   return <main>
     <h1>Test Generation Benchmark</h1>
-    <p>Method A · Mock Provider</p>
+    <p>Method A Â· Mock Provider</p>
     <button disabled={starting} onClick={() => void start("score-fixture")}>Run experiment</button>
     <button disabled={starting} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>
     {error && <p role="alert">{error}</p>}
@@ -76,7 +78,9 @@ function App() {
         {event.reason && <p>{event.reason}</p>}
         {event.buggy && <><p>Buggy {event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
         {event.fixed && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
-        {event.metrics && <><p>D {event.metrics.D} · F {event.metrics.F}</p>
+        {event.reproduction && <p>Buggy recheck {event.reproduction}</p>}
+        {event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
+        {event.metrics && <><p>D {event.metrics.D} Â· F {event.metrics.F}</p>
           <a href={`/api/runs/${id}/export`}>Download Mock ZIP</a></>}
       </article>)}
     </section>

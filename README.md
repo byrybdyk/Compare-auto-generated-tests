@@ -65,3 +65,10 @@ Fixed containers. It shows the outcomes and D/F on the run page. The Mock ZIP
 contains the initial configuration, input context, generated check, stage
 events, outcomes, metrics, and versioned manifest. Mock outcomes are marked
 as demonstration data.
+
+Each pilot Mock artifact declares one check ID, its JSON arguments, and an
+explicit empty precondition list because the selected target needs no setup.
+The evaluator invokes the same oracle with the same arguments in both
+revisions. The controller records a failed check before scheduling its
+repeat or starting Fixed. An incompatible execution is reported separately
+from an oracle rejection.
