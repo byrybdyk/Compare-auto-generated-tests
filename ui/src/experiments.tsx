@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 export type Settings = {
   defect?: string;
+  scenario?: string;
   budget?: number;
   repeats: number;
   requirements: string[];
@@ -14,6 +15,7 @@ export type SessionSummary = {
   provider: string;
   created_at: string | null;
   completed: number;
+  status: "Queued" | "Running" | "Completed";
   planned: number;
   settings: Settings;
   legacy: boolean;
@@ -69,7 +71,7 @@ export function ExperimentHistory({view}: {view: "experiments" | "monitor" | "re
         <p className="session-id">{session.id}</p>
         <p>{session.provider} / {session.settings.methods.join(", ")} / {session.settings.requirements.join(", ")}</p>
         {session.created_at && <time dateTime={session.created_at}>{new Date(session.created_at).toLocaleString()}</time>}
-        <p>{session.completed} of {session.planned} runs completed</p>
+        <p>{session.status} / {session.completed} of {session.planned} runs completed</p>
         {session.metrics.length > 0 && <p>Run outcomes: {session.metrics.map(({D, F}) => `D ${D} / F ${F}`).join("; ")}</p>}
         <div className="actions">
           <a href={`?${params}`}>{finished ? "Open report" : "Open monitor"}</a>

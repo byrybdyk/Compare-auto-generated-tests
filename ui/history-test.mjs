@@ -28,6 +28,7 @@ try {
   await page.getByLabel("Requirements", {exact: true}).selectOption("Short");
   await page.getByRole("button", {name: "Run BugsInPy pilot"}).click();
   await page.getByRole("heading", {name: "Live Monitor"}).waitFor();
+  const runId = new URL(page.url()).searchParams.get("run");
   const session = new URL(page.url()).searchParams.get("session");
   assert.ok(session);
   await page.getByText("D 1 / F 0", {exact: true}).waitFor();
@@ -35,6 +36,9 @@ try {
   const row = page.getByRole("article").filter({hasText: session});
   await row.getByRole("link", {name: "Open report"}).click();
   await page.getByRole("heading", {name: "Reports"}).waitFor();
+  await page.getByRole("link", {name: "Download Mock ZIP"}).waitFor();
+  await page.goto(new URL(`?run=${runId}`, page.url()).href);
+  await page.getByRole("heading", {name: "Live Monitor"}).waitFor();
   await page.getByRole("link", {name: "Download Mock ZIP"}).waitFor();
   await page.getByRole("link", {name: "Experiments", exact: true}).click();
   await row.getByRole("link", {name: "Copy settings"}).click();
@@ -48,6 +52,18 @@ try {
   await page.getByRole("button", {name: "Light theme"}).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.getByRole("button", {name: "Run BugsInPy pilot"}).click();
+  await page.getByRole("heading", {name: "Live Monitor"}).waitFor();
+  const copiedId = new URL(page.url()).searchParams.get("session");
+  assert.notEqual(copiedId, session);
+  const settings = await page.evaluate(async sessionId => {
+    const response = await fetch(`/api/sessions/${sessionId}`);
+    return (await response.json()).runs[0].settings;
+  }, copiedId);
+  assert.equal(settings.budget, 25);
+  assert.equal(settings.defect, "youtube-dl-1");
+  assert.deepEqual(settings.requirements, ["Short"]);
+  await page.getByText("D 1 / F 0", {exact: true}).waitFor();
   console.log("Experiment history, settings, preview, navigation and themes passed.");
 } finally {
   await browser.close();

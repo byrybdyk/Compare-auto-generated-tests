@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ExperimentHistory, PilotPreview, fetchHistory } from "./experiments";
+import { ExperimentHistory, PilotPreview, fetchHistory, type Settings } from "./experiments";
 import "./style.css";
 
 type Event = {
@@ -31,22 +31,24 @@ const views = {experiments: "Experiments", new: "New Experiment", monitor: "Live
 type View = keyof typeof views;
 
 function currentView(): View {
-  const key = new URLSearchParams(location.search).get("view");
-  return key && Object.hasOwn(views, key) ? key as View : "new";
+  const params = new URLSearchParams(location.search);
+  const key = params.get("view");
+  return key && Object.hasOwn(views, key) ? key as View : params.has("run") ? "monitor" : "new";
 }
 
 function App() {
   const [view, setView] = useState<View>(currentView);
   const [theme, setTheme] = useState(() => localStorage.getItem("benchmark-theme") === "dark" ? "dark" : "light");
-  const [copyDefect, setCopyDefect] = useState<string>();
+  const [copied, setCopied] = useState<Settings>();
+  const copyDefect = copied?.defect;
   const [sessionId, setSessionId] = useState(() => new URLSearchParams(location.search).get("session"));
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [budget, setBudget] = useState(120);
   const [repeats, setRepeats] = useState(1);
   const [method, setMethod] = useState("A");
-  const methods = method === "Both" ? ["A", "C"] : [method];
+  const methods = method === "Both" ? copied?.methods.length === 2 ? copied.methods : ["A", "C"] : [method];
   const [requirements, setRequirements] = useState("Full");
-  const variants = requirements === "Both" ? ["Full", "Short"] : [requirements];
+  const variants = requirements === "Both" ? copied?.requirements.length === 2 ? copied.requirements : ["Full", "Short"] : [requirements];
   const runCount = repeats * variants.length * methods.length;
   const valid = Number.isInteger(repeats) && repeats >= 1 && Number.isFinite(budget) && budget > 0;
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
@@ -71,7 +73,7 @@ function App() {
       setRepeats(settings.repeats);
       setMethod(settings.methods.length > 1 ? "Both" : settings.methods[0]);
       setRequirements(settings.requirements.length > 1 ? "Both" : settings.requirements[0]);
-      setCopyDefect(settings.defect ?? "score-fixture");
+      setCopied({...settings, defect: settings.defect ?? "score-fixture"});
     }).catch(failure => {
       if (!controller.signal.aborted) setError(String(failure));
     });
@@ -141,7 +143,9 @@ function App() {
       const response = await fetch("/api/runs", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(defect === "score-fixture" ? {defect} : {defect, budget, repeats, requirements: variants, methods}),
+        body: JSON.stringify(defect === "score-fixture"
+          ? {defect, budget: copied?.budget, scenario: copied?.scenario}
+          : {defect, budget, repeats, requirements: variants, methods, scenario: copied?.scenario}),
       });
       if (!response.ok) throw new Error("Could not start run.");
       const data: {id: string; session_id: string} = await response.json();
@@ -188,7 +192,8 @@ function App() {
     <div className="actions">
     {copyDefect === undefined || copyDefect === "score-fixture" ?
       <button disabled={starting} onClick={() => void start("score-fixture")}>Run experiment</button> : null}
-    <button disabled={starting || !valid} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>
+    {copyDefect !== "score-fixture" &&
+      <button disabled={starting || !valid} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>}
     </div>
     </>}
     {(view === "experiments" || ((view === "reports" || view === "monitor") && !id)) &&

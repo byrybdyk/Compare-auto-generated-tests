@@ -85,7 +85,7 @@ def history(path: Path) -> list[dict]:
         rows = db.execute("""
             SELECT j.session_id, j.run_id, j.settings, j.status,
                 (SELECT payload FROM events WHERE run_id=j.run_id ORDER BY id LIMIT 1),
-                (SELECT payload FROM events WHERE run_id=j.run_id ORDER BY id DESC LIMIT 1)
+                (SELECT json_extract(payload, '$.metrics') FROM events WHERE run_id=j.run_id ORDER BY id DESC LIMIT 1)
             FROM jobs AS j ORDER BY j.position DESC
         """).fetchall()
         legacy = db.execute("""
@@ -96,12 +96,14 @@ def history(path: Path) -> list[dict]:
         for run_id, first, last in legacy:
             phases = dict(db.execute("SELECT id,payload FROM events WHERE id IN (?,?)", (first, last)))
             settings = json.loads(phases[first]).get("settings", {})
-            status = "COMPLETED" if json.loads(phases[last])["stage"] == "completed" else "RUNNING"
-            rows.append((run_id, run_id, json.dumps(settings), status, phases[first], phases[last]))
+            terminal = json.loads(phases[last])
+            status = "COMPLETED" if terminal["stage"] == "completed" else "RUNNING"
+            rows.append((run_id, run_id, json.dumps(settings), status, phases[first],
+                         json.dumps(terminal.get("metrics"))))
     grouped: dict[str, list] = {}
     for session_id, run_id, settings, status, queued, last in rows:
         grouped.setdefault(session_id, []).append((
-            run_id, json.loads(settings), status, json.loads(queued), json.loads(last)
+            run_id, json.loads(settings), status, json.loads(queued), json.loads(last) if last else None
         ))
 
     sessions = []
@@ -115,9 +117,11 @@ def history(path: Path) -> list[dict]:
         sessions.append({
             "id": session_id, "run_id": selected, "provider": queued.get("provider", "Mock"),
             "created_at": queued.get("created_at"), "completed": completed, "planned": len(group),
+            "status": "Completed" if completed == len(group) else
+                "Running" if any(row[2] == "RUNNING" for row in group) else "Queued",
             "settings": {**settings, "requirements": requirements, "methods": methods,
                          "repeats": len(group) // (len(methods) * len(requirements))},
             "legacy": session_id == first_id,
-            "metrics": [row[4]["metrics"] for row in group if "metrics" in row[4]],
+            "metrics": [row[4] for row in group if row[4] is not None],
         })
     return sessions
