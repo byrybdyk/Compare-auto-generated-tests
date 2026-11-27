@@ -1,5 +1,16 @@
 # v0.1 development progress
 
+## #19 UI and provenance
+
+Native Ollama UI, server-owned immutable provenance, prompt/implementation
+hashes, observed runtime model/context/GPU bytes and active generation
+cancellation implemented. Real Edge A/C Full/Short with schema2 reached
+the existing isolated Runner. A Short D=0/F=1; other final runs were
+INCOMPATIBLE/UNKNOWN, a retained generation-quality limitation. Earlier
+rejected artifacts remain separate. Actual unavailable-service UI and
+independent Mock passed; Codex readiness preserved. See
+[UI report](checks/ollama/ui-report.md). Next graph task: #10.
+
 ## #18 native provider adapter
 
 Implemented the pinned Ollama client and common Mock/Codex boundary.

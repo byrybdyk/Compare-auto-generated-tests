@@ -3,7 +3,26 @@
 
 ## v0.1 provider status
 
-Mock is available now for development and automated checks. Ollama is planned as the recommended local provider after the [hardware pilot and implementation](docs/ollama-v0.1-plan.md). Codex remains available through its isolated Ubuntu WSL2 service. Fresh interactive authorization from the UI is pending in [#9](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/9). See [HANDOFF](HANDOFF.md) for the development order and [ADR 0004](docs/adr/0004-isolated-test-runner.md) for the Test Runner boundary.
+Mock is available for development and automated checks. Ollama is the recommended local provider with pinned qwen2.5-coder:3b Q4_K_M after the [technical pilot](checks/ollama/report.md) and [UI acceptance](checks/ollama/ui-report.md). Runtime quality limitations and all actual outcomes are retained in those records. Codex remains available through its isolated Ubuntu WSL2 service. Fresh interactive authorization from the UI is pending in [#9](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/9). See [HANDOFF](HANDOFF.md) and [Test Runner boundary](docs/adr/0004-isolated-test-runner.md).
+
+## Local Ollama
+
+Follow the [pinned portable installation and diagnostics](checks/ollama/README.md).
+Weights must be stored in `E:\Ollama\models` using `OLLAMA_MODELS`, not C:.
+Start `checks/ollama/start.ps1`, then Compose. To preserve the configured
+Codex connection, use `checks/codex/start-wsl-admission.ps1 -EnableCodex`.
+In the UI select Ollama, check its connection, then run the BugsInPy pilot.
+The API must stay on Windows loopback; do not expose it to the LAN.
+
+```powershell
+node ui/ollama-browser-test.mjs
+node ui/ollama-cancel-test.mjs
+```
+
+These are real acceptance runs, saved separately from scientific analysis.
+The unavailable-service browser test requires Ollama to be stopped first;
+restore it with start.ps1 afterward. Mock works without Ollama. Second-machine
+installation remains an unchecked requirement in #16.
 
 ## Technical checks
 

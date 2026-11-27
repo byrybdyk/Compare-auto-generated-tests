@@ -1,0 +1,15 @@
+﻿
+> .local\ollama-v0.40.18\server-restarted.err.log:308:srv          stop: cancel task, id_task = 147
+  .local\ollama-v0.40.18\server-restarted.err.log:309:slot      release: id  0 | task 147 | stop processing: n_tokens 
+= 376, truncated = 0
+  .local\ollama-v0.40.18\server-restarted.err.log:310:srv  update_slots: all slots are idle
+> .local\ollama-v0.40.18\server-restarted.err.log:437:srv          stop: cancel task, id_task = 489
+  .local\ollama-v0.40.18\server-restarted.err.log:438:slot      release: id  0 | task 489 | stop processing: n_tokens 
+= 2317, truncated = 0
+  .local\ollama-v0.40.18\server-restarted.err.log:439:srv  update_slots: all slots are idle
+> .local\ollama-v0.40.18\server-restarted.err.log:456:srv          stop: cancel task, id_task = 547
+  .local\ollama-v0.40.18\server-restarted.err.log:457:slot      release: id  0 | task 547 | stop processing: n_tokens 
+= 2310, truncated = 0
+  .local\ollama-v0.40.18\server-restarted.err.log:458:srv  update_slots: all slots are idle
+
+

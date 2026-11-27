@@ -3,6 +3,8 @@ import csv
 import io
 import json
 import sqlite3
+import threading
+from time import monotonic
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -25,12 +27,28 @@ from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.method_c import run_search_pair
 from app.llm_provider import LLMProvider, MockProvider
+from app.ollama_provider import OllamaProvider, MODEL as OLLAMA_MODEL, DIGEST, VERSION, OPTIONS
+from app import ollama_provider
 
 DATABASE = Path("/data/runs.sqlite")
+ACTIVE_GENERATIONS: dict[str, threading.Event] = {}
+
+
+def ollama_provenance():
+    return {
+        'provider': 'Ollama', 'model': OLLAMA_MODEL, 'digest': DIGEST,
+        'quantization': 'Q4_K_M', 'parameters': dict(OPTIONS), 'ollama_version': VERSION,
+        'prompt_version': 'ollama-ac-3', 'schema_version': 'answer-2-required-definitions', 'protocol_version': '0.1',
+        'provider_implementation_sha256': sha256(Path(ollama_provider.__file__).read_bytes()).hexdigest(),
+        'admitted_environment': {'os': 'Windows 11 Pro 10.0.26300.9974 x64',
+            'driver': 'NVIDIA 610.88', 'gpu': 'RTX 2060 6144 MiB',
+            'mode': 'native CUDA automatic offload, 3b fully on GPU in pilot'},
+    }
 
 
 class RunSettings(BaseModel, extra="forbid"):
-    provider: Literal["Mock", "Codex"] = "Mock"
+    provider: Literal["Mock", "Codex", "Ollama"] = "Mock"
+    provenance: dict = Field(default_factory=dict)
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout", "fixed_false_positive"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
@@ -47,8 +65,8 @@ class RunSettings(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
-        if self.provider == "Codex" and (self.defect != "youtube-dl-1" or self.scenario != "success"):
-            raise ValueError("Codex requires the BugsInPy pilot and no Mock scenario")
+        if self.provider != "Mock" and (self.defect != "youtube-dl-1" or self.scenario != "success"):
+            raise ValueError("Real providers require the BugsInPy pilot and no Mock scenario")
         if self.defect == "score-fixture" and (self.requirements != ["Full"] or self.repeats != 1 or self.methods != ["A"]):
             raise ValueError("The controlled fixture uses one Full run")
         return self
@@ -67,11 +85,25 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         nonlocal check
         if settings.defect == "youtube-dl-1":
             save(run_id, {"stage": "generation_session", "session_id": uuid4().hex})
-        provider: LLMProvider = CodexProvider() if settings.provider == "Codex" else MockProvider(settings.scenario)
-        code, used = provider.generate(
-            context, budget, settings.methods[0],
-            lambda event: save(run_id, {"stage": "generation_event", "event": event}),
-        )
+        publish_generation = lambda event: save(run_id, {"stage": "generation_event", "event": event})
+        if settings.provider == 'Ollama':
+            if settings.provenance != ollama_provenance():
+                raise GenerationFailure('MODEL_MISMATCH')
+            cancel = threading.Event()
+            ACTIVE_GENERATIONS[run_id] = cancel
+            generation_started = monotonic()
+            try:
+                code, used = OllamaProvider().generate(context, budget, settings.methods[0], publish_generation, cancel)
+            except GenerationFailure as error:
+                save(run_id, {'stage': 'generation_stopped', 'reason': error.code,
+                              'generation_seconds': monotonic() - generation_started,
+                              'at': datetime.now(timezone.utc).isoformat()})
+                raise
+            finally:
+                ACTIVE_GENERATIONS.pop(run_id, None)
+        else:
+            provider: LLMProvider = CodexProvider() if settings.provider == "Codex" else MockProvider(settings.scenario)
+            code, used = provider.generate(context, budget, settings.methods[0], publish_generation)
         if settings.defect == "youtube-dl-1" and used < budget:
             try:
                 check = read_check(code)
@@ -161,7 +193,7 @@ async def process_queue() -> None:
         except GenerationFailure as error:
             await queue_operation(save, run_id, {
                 "stage": "completed", "reason": "QUOTA_EXHAUSTED" if error.code == "WAITING_FOR_QUOTA" else error.code,
-                "metrics": {"D": 0 if error.code == "BUDGET_EXHAUSTED" else "UNKNOWN", "F": "UNKNOWN"},
+                "metrics": {"D": 0 if error.code in {"BUDGET_EXHAUSTED", "INVALID_RESULT"} else "UNKNOWN", "F": "UNKNOWN"},
             })
         except Exception:
             await queue_operation(save, run_id, {"stage": "completed", "reason": "INFRASTRUCTURE_ERROR"})
@@ -192,6 +224,28 @@ def codex_status():
     return {"ready": True, "model": MODEL}
 
 
+@app.get('/api/providers/ollama')
+def ollama_status():
+    details = ollama_provenance()
+    try:
+        OllamaProvider().readiness()
+    except GenerationFailure as error:
+        return {**details, 'ready': False, 'reason': error.code}
+    return {**details, 'ready': True}
+
+
+@app.post('/api/runs/{run_id}/cancel-generation', status_code=202)
+def cancel_generation(run_id: str, x_benchmark_intent: str = Header(default='')):
+    if x_benchmark_intent != 'cancel-generation':
+        raise HTTPException(status_code=403, detail='CANCEL_INTENT_REQUIRED')
+    cancel = ACTIVE_GENERATIONS.get(run_id)
+    if cancel is None:
+        raise HTTPException(status_code=409, detail='NO_ACTIVE_OLLAMA_GENERATION')
+    cancel.set()
+    save(run_id, {'stage': 'cancellation_requested', 'at': datetime.now(timezone.utc).isoformat()})
+    return {'status': 'cancellation_requested'}
+
+
 @app.post("/api/providers/codex/login")
 def codex_login(x_benchmark_intent: str = Header(default="")):
     if x_benchmark_intent != "chatgpt-device-login":
@@ -208,7 +262,9 @@ def codex_login(x_benchmark_intent: str = Header(default="")):
 def start(settings: RunSettings):
     if app.state.queue_worker.done():
         raise HTTPException(status_code=503, detail="Queue worker unavailable")
-    session_id, ids = run_queue.enqueue(DATABASE, settings.model_dump())
+    configuration = settings.model_dump()
+    configuration['provenance'] = ollama_provenance() if settings.provider == 'Ollama' else {}
+    session_id, ids = run_queue.enqueue(DATABASE, configuration)
     return {"id": ids[0], "session_id": session_id, "run_ids": ids}
 
 
@@ -256,7 +312,8 @@ def export(run_id: str):
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps({
             "format_version": 1, "application_version": "0.1", "protocol_version": "0.1",
-            "run_id": run_id, "provider": provider, "scientific": provider == "Codex",
+            "run_id": run_id, "provider": provider, "scientific": provider != "Mock",
+            "provenance": events[0].get('settings', {}).get('provenance', {}),
         }))
         bundle.writestr("events.json", json.dumps(events))
         bundle.writestr("metrics.json", json.dumps(metrics))

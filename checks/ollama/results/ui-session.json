@@ -1,0 +1,3072 @@
+{
+  "sessionId": "e0e71de80b794e17a9071c84cd1033b3",
+  "runs": [
+    {
+      "id": "81a6d52716884a188f7702fa95aa009d",
+      "number": 1,
+      "settings": {
+        "provider": "Ollama",
+        "provenance": {
+          "provider": "Ollama",
+          "model": "qwen2.5-coder:3b",
+          "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "quantization": "Q4_K_M",
+          "parameters": {
+            "seed": 42,
+            "temperature": 0,
+            "num_ctx": 4096,
+            "num_predict": 1024
+          },
+          "ollama_version": "0.40.18",
+          "prompt_version": "ollama-ac-3",
+          "schema_version": "answer-2-required-definitions",
+          "protocol_version": "0.1",
+          "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+          "admitted_environment": {
+            "os": "Windows 11 Pro 10.0.26300.9974 x64",
+            "driver": "NVIDIA 610.88",
+            "gpu": "RTX 2060 6144 MiB",
+            "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+          }
+        },
+        "defect": "youtube-dl-1",
+        "scenario": "success",
+        "budget": 120,
+        "requirements": [
+          "Full"
+        ],
+        "repeats": 1,
+        "methods": [
+          "A"
+        ]
+      },
+      "status": "COMPLETED"
+    },
+    {
+      "id": "5bf7bf4b14124728b620be69b5dc8ee1",
+      "number": 2,
+      "settings": {
+        "provider": "Ollama",
+        "provenance": {
+          "provider": "Ollama",
+          "model": "qwen2.5-coder:3b",
+          "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "quantization": "Q4_K_M",
+          "parameters": {
+            "seed": 42,
+            "temperature": 0,
+            "num_ctx": 4096,
+            "num_predict": 1024
+          },
+          "ollama_version": "0.40.18",
+          "prompt_version": "ollama-ac-3",
+          "schema_version": "answer-2-required-definitions",
+          "protocol_version": "0.1",
+          "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+          "admitted_environment": {
+            "os": "Windows 11 Pro 10.0.26300.9974 x64",
+            "driver": "NVIDIA 610.88",
+            "gpu": "RTX 2060 6144 MiB",
+            "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+          }
+        },
+        "defect": "youtube-dl-1",
+        "scenario": "success",
+        "budget": 120,
+        "requirements": [
+          "Short"
+        ],
+        "repeats": 1,
+        "methods": [
+          "A"
+        ]
+      },
+      "status": "COMPLETED"
+    },
+    {
+      "id": "130951cc47de4146904851fd4f7e2e09",
+      "number": 3,
+      "settings": {
+        "provider": "Ollama",
+        "provenance": {
+          "provider": "Ollama",
+          "model": "qwen2.5-coder:3b",
+          "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "quantization": "Q4_K_M",
+          "parameters": {
+            "seed": 42,
+            "temperature": 0,
+            "num_ctx": 4096,
+            "num_predict": 1024
+          },
+          "ollama_version": "0.40.18",
+          "prompt_version": "ollama-ac-3",
+          "schema_version": "answer-2-required-definitions",
+          "protocol_version": "0.1",
+          "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+          "admitted_environment": {
+            "os": "Windows 11 Pro 10.0.26300.9974 x64",
+            "driver": "NVIDIA 610.88",
+            "gpu": "RTX 2060 6144 MiB",
+            "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+          }
+        },
+        "defect": "youtube-dl-1",
+        "scenario": "success",
+        "budget": 120,
+        "requirements": [
+          "Full"
+        ],
+        "repeats": 1,
+        "methods": [
+          "C"
+        ]
+      },
+      "status": "COMPLETED"
+    },
+    {
+      "id": "b2be7906f5854980a23598726a357435",
+      "number": 4,
+      "settings": {
+        "provider": "Ollama",
+        "provenance": {
+          "provider": "Ollama",
+          "model": "qwen2.5-coder:3b",
+          "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "quantization": "Q4_K_M",
+          "parameters": {
+            "seed": 42,
+            "temperature": 0,
+            "num_ctx": 4096,
+            "num_predict": 1024
+          },
+          "ollama_version": "0.40.18",
+          "prompt_version": "ollama-ac-3",
+          "schema_version": "answer-2-required-definitions",
+          "protocol_version": "0.1",
+          "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+          "admitted_environment": {
+            "os": "Windows 11 Pro 10.0.26300.9974 x64",
+            "driver": "NVIDIA 610.88",
+            "gpu": "RTX 2060 6144 MiB",
+            "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+          }
+        },
+        "defect": "youtube-dl-1",
+        "scenario": "success",
+        "budget": 120,
+        "requirements": [
+          "Short"
+        ],
+        "repeats": 1,
+        "methods": [
+          "C"
+        ]
+      },
+      "status": "COMPLETED"
+    }
+  ],
+  "records": [
+    {
+      "id": "81a6d52716884a188f7702fa95aa009d",
+      "events": [
+        {
+          "stage": "queued",
+          "provider": "Ollama",
+          "settings": {
+            "provider": "Ollama",
+            "provenance": {
+              "provider": "Ollama",
+              "model": "qwen2.5-coder:3b",
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "quantization": "Q4_K_M",
+              "parameters": {
+                "seed": 42,
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 1024
+              },
+              "ollama_version": "0.40.18",
+              "prompt_version": "ollama-ac-3",
+              "schema_version": "answer-2-required-definitions",
+              "protocol_version": "0.1",
+              "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+              "admitted_environment": {
+                "os": "Windows 11 Pro 10.0.26300.9974 x64",
+                "driver": "NVIDIA 610.88",
+                "gpu": "RTX 2060 6144 MiB",
+                "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+              }
+            },
+            "defect": "youtube-dl-1",
+            "scenario": "success",
+            "budget": 120,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "created_at": "2026-11-27T21:32:04.621152+00:00"
+        },
+        {
+          "stage": "context",
+          "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+          "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+        },
+        {
+          "stage": "generation",
+          "budget": 120
+        },
+        {
+          "stage": "generation_session",
+          "session_id": "0c110d74a94b41ef952690ec0374d0ec"
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "started",
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "prompt_sha256": "968b87c73a922d371a65bbd9f2d50358c174aef6d797a652af02f402e2520474"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "{\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "answer"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\":"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "from"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " youtube"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_dl"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".utils"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " import"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "CHECK"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " ="
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " {'"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "id"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "',"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "arguments"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " ['"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "<"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "key"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ">"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " <"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "op"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ">"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " <"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "value"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ">',"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " {'"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "key"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "value"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "'}"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "],"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "pre"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "conditions"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " []"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ndef"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " oracle"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "):\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " return"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ")\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\"\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "completed",
+            "result": {
+              "answer": "from youtube_dl.utils import match_str\nCHECK = {'id': 'match_str', 'arguments': ['<key> <op> <value>', {'key': 'value'}], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct)\n"
+            },
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "runtime": {
+              "name": "qwen2.5-coder:3b",
+              "model": "qwen2.5-coder:3b",
+              "size": 2163568803,
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "qwen2",
+                "families": [
+                  "qwen2"
+                ],
+                "parameter_size": "3.1B",
+                "quantization_level": "Q4_K_M"
+              },
+              "expires_at": "2026-11-28T00:37:06.6091523+03:00",
+              "size_vram": 2163568803,
+              "context_length": 4096,
+              "runner": "llamacpp"
+            },
+            "generation_seconds": 1.8714180340029998
+          }
+        },
+        {
+          "stage": "check",
+          "check": {
+            "id": "match_str",
+            "arguments": [
+              "<key> <op> <value>",
+              {
+                "key": "value"
+              }
+            ],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "buggy",
+          "budget": 118.12527511399821,
+          "code": "from youtube_dl.utils import match_str\nCHECK = {'id': 'match_str', 'arguments': ['<key> <op> <value>', {'key': 'value'}], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct)\n",
+          "generation_seconds": 1.8747248860017862
+        },
+        {
+          "stage": "fixed",
+          "budget": 118.12527511399821,
+          "artifact_sha256": "60dc47b70a78b6ff8d0f8554567e656c757aff277bd02a57eb0c202b6ed3e085"
+        },
+        {
+          "stage": "completed",
+          "buggy": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "INCOMPATIBLE",
+            "stop_reason": "EXECUTION_ERROR",
+            "duration": 1.5816881599967019,
+            "container": "compare-v01-b948a5e880d947af90c21c63c5d3f9e7",
+            "logs": "Traceback (most recent call last):\n  File \"<string>\", line 55, in <module>\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2556, in _match_one\n    'Operator %s does not support string values!' % m.group('op'))\nValueError: Operator > does not support string values!\n",
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 55, in <module>\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2556, in _match_one\n    'Operator %s does not support string values!' % m.group('op'))\nValueError: Operator > does not support string values!\n",
+            "exit_code": 11
+          },
+          "fixed": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "INCOMPATIBLE",
+            "stop_reason": "EXECUTION_ERROR",
+            "duration": 1.565384200999688,
+            "container": "compare-v01-64eb01fe91044beda045e5c290e20c92",
+            "logs": "Traceback (most recent call last):\n  File \"<string>\", line 55, in <module>\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2556, in _match_one\n    'Operator %s does not support string values!' % m.group('op'))\nValueError: Operator > does not support string values!\n",
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 55, in <module>\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2556, in _match_one\n    'Operator %s does not support string values!' % m.group('op'))\nValueError: Operator > does not support string values!\n",
+            "exit_code": 11
+          },
+          "reproduction": null,
+          "fixed_reproduction": null,
+          "artifact_sha256": "60dc47b70a78b6ff8d0f8554567e656c757aff277bd02a57eb0c202b6ed3e085",
+          "metrics": {
+            "D": "UNKNOWN",
+            "F": "UNKNOWN"
+          }
+        }
+      ]
+    },
+    {
+      "id": "5bf7bf4b14124728b620be69b5dc8ee1",
+      "events": [
+        {
+          "stage": "queued",
+          "provider": "Ollama",
+          "settings": {
+            "provider": "Ollama",
+            "provenance": {
+              "provider": "Ollama",
+              "model": "qwen2.5-coder:3b",
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "quantization": "Q4_K_M",
+              "parameters": {
+                "seed": 42,
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 1024
+              },
+              "ollama_version": "0.40.18",
+              "prompt_version": "ollama-ac-3",
+              "schema_version": "answer-2-required-definitions",
+              "protocol_version": "0.1",
+              "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+              "admitted_environment": {
+                "os": "Windows 11 Pro 10.0.26300.9974 x64",
+                "driver": "NVIDIA 610.88",
+                "gpu": "RTX 2060 6144 MiB",
+                "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+              }
+            },
+            "defect": "youtube-dl-1",
+            "scenario": "success",
+            "budget": 120,
+            "requirements": [
+              "Short"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "created_at": "2026-11-27T21:32:04.621152+00:00"
+        },
+        {
+          "stage": "context",
+          "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+          "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n"
+        },
+        {
+          "stage": "generation",
+          "budget": 120
+        },
+        {
+          "stage": "generation_session",
+          "session_id": "7e7f99f482bb46708546dc5bfe65ea78"
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "started",
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "prompt_sha256": "968b87c73a922d371a65bbd9f2d50358c174aef6d797a652af02f402e2520474"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "{\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "answer"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\":"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "from"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " youtube"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_dl"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".utils"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " import"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "CHECK"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " ="
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " {'"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "id"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "',"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "arguments"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " ['"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "',"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " {'"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "key"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "1"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "value"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "1"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "',"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "key"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "2"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "value"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "2"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "'}"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "],"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "pre"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "conditions"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " []"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ndef"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " oracle"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "):\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " return"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ")"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " =="
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " True"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\"\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "completed",
+            "result": {
+              "answer": "from youtube_dl.utils import match_str\nCHECK = {'id': 'match_str', 'arguments': ['filter_str', {'key1': 'value1', 'key2': 'value2'}], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct) == True"
+            },
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "runtime": {
+              "name": "qwen2.5-coder:3b",
+              "model": "qwen2.5-coder:3b",
+              "size": 2163568803,
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "qwen2",
+                "families": [
+                  "qwen2"
+                ],
+                "parameter_size": "3.1B",
+                "quantization_level": "Q4_K_M"
+              },
+              "expires_at": "2026-11-28T00:37:11.1721028+03:00",
+              "size_vram": 2163568803,
+              "context_length": 4096,
+              "runner": "llamacpp"
+            },
+            "generation_seconds": 1.0698914140011766
+          }
+        },
+        {
+          "stage": "check",
+          "check": {
+            "id": "match_str",
+            "arguments": [
+              "filter_str",
+              {
+                "key1": "value1",
+                "key2": "value2"
+              }
+            ],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "buggy",
+          "budget": 118.92517864600086,
+          "code": "from youtube_dl.utils import match_str\nCHECK = {'id': 'match_str', 'arguments': ['filter_str', {'key1': 'value1', 'key2': 'value2'}], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct) == True",
+          "generation_seconds": 1.0748213539991411
+        },
+        {
+          "stage": "finding",
+          "revision": "buggy",
+          "result": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "FAIL",
+            "stop_reason": "NONZERO_EXIT",
+            "duration": 1.4483655619987985,
+            "container": "compare-v01-a43ac90b3f644859b88ada0c6f52c163",
+            "logs": "",
+            "stdout": "",
+            "stderr": "",
+            "exit_code": 10
+          },
+          "artifact_sha256": "65d268d2498ef7d08465779d8b2139b0fe7b52be2f96555a739016d6c02061c1",
+          "check": {
+            "id": "match_str",
+            "arguments": [
+              "filter_str",
+              {
+                "key1": "value1",
+                "key2": "value2"
+              }
+            ],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "recheck",
+          "revision": "buggy",
+          "result": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "FAIL",
+            "stop_reason": "NONZERO_EXIT",
+            "duration": 1.5087248739946517,
+            "container": "compare-v01-388e45f74af64099a234a545e5cba19b",
+            "logs": "",
+            "stdout": "",
+            "stderr": "",
+            "exit_code": 10
+          },
+          "reproduction": "REPRODUCED",
+          "budget": 117.47681308400206,
+          "check": {
+            "id": "match_str",
+            "arguments": [
+              "filter_str",
+              {
+                "key1": "value1",
+                "key2": "value2"
+              }
+            ],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "fixed",
+          "budget": 118.92517864600086,
+          "artifact_sha256": "65d268d2498ef7d08465779d8b2139b0fe7b52be2f96555a739016d6c02061c1"
+        },
+        {
+          "stage": "finding",
+          "revision": "fixed",
+          "result": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "FAIL",
+            "stop_reason": "NONZERO_EXIT",
+            "duration": 1.4638779840024654,
+            "container": "compare-v01-f6e17b0e443d4b94a85913bd0961c167",
+            "logs": "",
+            "stdout": "",
+            "stderr": "",
+            "exit_code": 10
+          },
+          "artifact_sha256": "65d268d2498ef7d08465779d8b2139b0fe7b52be2f96555a739016d6c02061c1",
+          "check": {
+            "id": "match_str",
+            "arguments": [
+              "filter_str",
+              {
+                "key1": "value1",
+                "key2": "value2"
+              }
+            ],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "recheck",
+          "revision": "fixed",
+          "result": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "FAIL",
+            "stop_reason": "NONZERO_EXIT",
+            "duration": 1.4804097330052173,
+            "container": "compare-v01-c0a3608361444595970889550164e102",
+            "logs": "",
+            "stdout": "",
+            "stderr": "",
+            "exit_code": 10
+          },
+          "reproduction": "REPRODUCED",
+          "budget": 117.4613006619984,
+          "check": {
+            "id": "match_str",
+            "arguments": [
+              "filter_str",
+              {
+                "key1": "value1",
+                "key2": "value2"
+              }
+            ],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "completed",
+          "buggy": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "FAIL",
+            "stop_reason": "NONZERO_EXIT",
+            "duration": 1.4483655619987985,
+            "container": "compare-v01-a43ac90b3f644859b88ada0c6f52c163",
+            "logs": "",
+            "stdout": "",
+            "stderr": "",
+            "exit_code": 10
+          },
+          "fixed": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "FAIL",
+            "stop_reason": "NONZERO_EXIT",
+            "duration": 1.4638779840024654,
+            "container": "compare-v01-f6e17b0e443d4b94a85913bd0961c167",
+            "logs": "",
+            "stdout": "",
+            "stderr": "",
+            "exit_code": 10
+          },
+          "reproduction": "REPRODUCED",
+          "fixed_reproduction": "REPRODUCED",
+          "artifact_sha256": "65d268d2498ef7d08465779d8b2139b0fe7b52be2f96555a739016d6c02061c1",
+          "metrics": {
+            "D": 0,
+            "F": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "130951cc47de4146904851fd4f7e2e09",
+      "events": [
+        {
+          "stage": "queued",
+          "provider": "Ollama",
+          "settings": {
+            "provider": "Ollama",
+            "provenance": {
+              "provider": "Ollama",
+              "model": "qwen2.5-coder:3b",
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "quantization": "Q4_K_M",
+              "parameters": {
+                "seed": 42,
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 1024
+              },
+              "ollama_version": "0.40.18",
+              "prompt_version": "ollama-ac-3",
+              "schema_version": "answer-2-required-definitions",
+              "protocol_version": "0.1",
+              "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+              "admitted_environment": {
+                "os": "Windows 11 Pro 10.0.26300.9974 x64",
+                "driver": "NVIDIA 610.88",
+                "gpu": "RTX 2060 6144 MiB",
+                "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+              }
+            },
+            "defect": "youtube-dl-1",
+            "scenario": "success",
+            "budget": 120,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "C"
+            ]
+          },
+          "created_at": "2026-11-27T21:32:04.621152+00:00"
+        },
+        {
+          "stage": "context",
+          "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+          "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+        },
+        {
+          "stage": "generation",
+          "budget": 120
+        },
+        {
+          "stage": "generation_session",
+          "session_id": "969b4b9858984a9bbef062d31cf2c457"
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "started",
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "prompt_sha256": "09ca5c92ebe7b865df49f0b318ae1ab2a400ca4041ac4b5e80d3b17eacd37ed0"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "{\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "answer"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\":"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "from"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " youtube"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_dl"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".utils"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " import"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "CHECK"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " ="
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " {'"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "id"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "generated"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "',"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "arguments"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " [],"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "pre"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "conditions"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " []"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ndef"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " oracle"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "):\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " return"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ")\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ndef"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " strategy"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "():"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " from"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " hypothesis"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " import"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " strategies"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " as"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " return"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".t"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "uples"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".text"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(),"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".d"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ictionaries"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "())."
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "map"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(list"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ")\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\"\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "completed",
+            "result": {
+              "answer": "from youtube_dl.utils import match_str\nCHECK = {'id': 'generated', 'arguments': [], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct)\ndef strategy():\n    from hypothesis import strategies as st\n    return st.tuples(st.text(), st.dictionaries()).map(list)\n"
+            },
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "runtime": {
+              "name": "qwen2.5-coder:3b",
+              "model": "qwen2.5-coder:3b",
+              "size": 2163568803,
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "qwen2",
+                "families": [
+                  "qwen2"
+                ],
+                "parameter_size": "3.1B",
+                "quantization_level": "Q4_K_M"
+              },
+              "expires_at": "2026-11-28T00:37:19.7175754+03:00",
+              "size_vram": 2163568803,
+              "context_length": 4096,
+              "runner": "llamacpp"
+            },
+            "generation_seconds": 2.0555689909961075
+          }
+        },
+        {
+          "stage": "check",
+          "check": {
+            "id": "generated",
+            "arguments": [],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "buggy",
+          "budget": 117.9400626889983,
+          "code": "from youtube_dl.utils import match_str\nCHECK = {'id': 'generated', 'arguments': [], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct)\ndef strategy():\n    from hypothesis import strategies as st\n    return st.tuples(st.text(), st.dictionaries()).map(list)\n",
+          "generation_seconds": 2.059937311001704
+        },
+        {
+          "stage": "exploration",
+          "budget": 117.9400626889983,
+          "artifact_sha256": "be24fff7de735a3f6d0f2a6a6e5dbaa0a83e14fe469b1dba112bdef981a48f81"
+        },
+        {
+          "stage": "completed",
+          "buggy": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "INCOMPATIBLE",
+            "stop_reason": "EXECUTION_ERROR",
+            "duration": 1.8897701379974023,
+            "container": "compare-v01-df3e23c7674e4c2488e47dde8662f950",
+            "logs": "Traceback (most recent call last):\n  File \"<string>\", line 48, in <module>\n  File \"checks.py\", line 7, in strategy\nTypeError: dictionaries() missing 2 required positional arguments: 'keys' and 'values'\n",
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 48, in <module>\n  File \"checks.py\", line 7, in strategy\nTypeError: dictionaries() missing 2 required positional arguments: 'keys' and 'values'\n",
+            "exit_code": 11,
+            "streamed": true
+          },
+          "replays": [],
+          "artifact_sha256": "be24fff7de735a3f6d0f2a6a6e5dbaa0a83e14fe469b1dba112bdef981a48f81",
+          "replay_completed": false,
+          "exploration_completed": false,
+          "exploration": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "INCOMPATIBLE",
+            "stop_reason": "EXECUTION_ERROR",
+            "duration": 1.9105189260008046,
+            "container": "compare-v01-a703c8c562f24c43a2f57aba3bc2fe5f",
+            "logs": "Traceback (most recent call last):\n  File \"<string>\", line 48, in <module>\n  File \"checks.py\", line 7, in strategy\nTypeError: dictionaries() missing 2 required positional arguments: 'keys' and 'values'\n",
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 48, in <module>\n  File \"checks.py\", line 7, in strategy\nTypeError: dictionaries() missing 2 required positional arguments: 'keys' and 'values'\n",
+            "exit_code": 11,
+            "streamed": true
+          },
+          "exploration_rechecks": [],
+          "metrics": {
+            "D": "UNKNOWN",
+            "F": "UNKNOWN"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b2be7906f5854980a23598726a357435",
+      "events": [
+        {
+          "stage": "queued",
+          "provider": "Ollama",
+          "settings": {
+            "provider": "Ollama",
+            "provenance": {
+              "provider": "Ollama",
+              "model": "qwen2.5-coder:3b",
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "quantization": "Q4_K_M",
+              "parameters": {
+                "seed": 42,
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 1024
+              },
+              "ollama_version": "0.40.18",
+              "prompt_version": "ollama-ac-3",
+              "schema_version": "answer-2-required-definitions",
+              "protocol_version": "0.1",
+              "provider_implementation_sha256": "81429012eea6b6030bb973359372469d663a3de1134c7d5da854479b1e796ddf",
+              "admitted_environment": {
+                "os": "Windows 11 Pro 10.0.26300.9974 x64",
+                "driver": "NVIDIA 610.88",
+                "gpu": "RTX 2060 6144 MiB",
+                "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+              }
+            },
+            "defect": "youtube-dl-1",
+            "scenario": "success",
+            "budget": 120,
+            "requirements": [
+              "Short"
+            ],
+            "repeats": 1,
+            "methods": [
+              "C"
+            ]
+          },
+          "created_at": "2026-11-27T21:32:04.621152+00:00"
+        },
+        {
+          "stage": "context",
+          "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+          "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n"
+        },
+        {
+          "stage": "generation",
+          "budget": 120
+        },
+        {
+          "stage": "generation_session",
+          "session_id": "f01a3efc6306490592df94ada55c0a4f"
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "started",
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "prompt_sha256": "09ca5c92ebe7b865df49f0b318ae1ab2a400ca4041ac4b5e80d3b17eacd37ed0"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "{\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "answer"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\":"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " \""
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "from"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " youtube"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_dl"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".utils"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " import"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "CHECK"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " ="
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " {'"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "id"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "generated"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "',"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "arguments"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " [],"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " '"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "pre"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "conditions"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "':"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " []"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ndef"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " oracle"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "):\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " return"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " match"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(filter"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "_str"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ","
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " dct"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ")\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ndef"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " strategy"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "():"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " from"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " hypothesis"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " import"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " strategies"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " as"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "   "
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " return"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".t"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "uples"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".text"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(),"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".d"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "ictionaries"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".text"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(),"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": " st"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ".text"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "()))."
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "map"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "(list"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": ")\\"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "\"\n"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "}"
+          }
+        },
+        {
+          "stage": "generation_event",
+          "event": {
+            "type": "completed",
+            "result": {
+              "answer": "from youtube_dl.utils import match_str\nCHECK = {'id': 'generated', 'arguments': [], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct)\ndef strategy():\n    from hypothesis import strategies as st\n    return st.tuples(st.text(), st.dictionaries(st.text(), st.text())).map(list)\n"
+            },
+            "model": "qwen2.5-coder:3b",
+            "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+            "runtime": {
+              "name": "qwen2.5-coder:3b",
+              "model": "qwen2.5-coder:3b",
+              "size": 2163568803,
+              "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+              "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "qwen2",
+                "families": [
+                  "qwen2"
+                ],
+                "parameter_size": "3.1B",
+                "quantization_level": "Q4_K_M"
+              },
+              "expires_at": "2026-11-28T00:37:25.0481377+03:00",
+              "size_vram": 2163568803,
+              "context_length": 4096,
+              "runner": "llamacpp"
+            },
+            "generation_seconds": 1.2187162159971194
+          }
+        },
+        {
+          "stage": "check",
+          "check": {
+            "id": "generated",
+            "arguments": [],
+            "preconditions": []
+          }
+        },
+        {
+          "stage": "buggy",
+          "budget": 118.77680694599985,
+          "code": "from youtube_dl.utils import match_str\nCHECK = {'id': 'generated', 'arguments': [], 'preconditions': []}\ndef oracle(filter_str, dct):\n    return match_str(filter_str, dct)\ndef strategy():\n    from hypothesis import strategies as st\n    return st.tuples(st.text(), st.dictionaries(st.text(), st.text())).map(list)\n",
+          "generation_seconds": 1.2231930540001485
+        },
+        {
+          "stage": "exploration",
+          "budget": 118.77680694599985,
+          "artifact_sha256": "f20fcef762159acca6aabcd97534b3b0ac256f272382c04023f78698715d1ea9"
+        },
+        {
+          "stage": "completed",
+          "buggy": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "INCOMPATIBLE",
+            "stop_reason": "EXECUTION_ERROR",
+            "duration": 2.2481489769998007,
+            "container": "compare-v01-f96a77ab67f6433d8c1e13c77aee5931",
+            "logs": "Traceback (most recent call last):\n  File \"<string>\", line 50, in <module>\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1523, in find\n    test()\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1507, in test\n    @given(specifier)\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1389, in wrapped_test\n    raise the_error_hypothesis_found\n  File \"<string>\", line 39, in fails\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2590, in _match_one\n    raise ValueError('Invalid filter part %r' % filter_part)\nValueError: Invalid filter part ''\n",
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 50, in <module>\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1523, in find\n    test()\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1507, in test\n    @given(specifier)\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1389, in wrapped_test\n    raise the_error_hypothesis_found\n  File \"<string>\", line 39, in fails\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2590, in _match_one\n    raise ValueError('Invalid filter part %r' % filter_part)\nValueError: Invalid filter part ''\n",
+            "exit_code": 11,
+            "streamed": true
+          },
+          "replays": [],
+          "artifact_sha256": "f20fcef762159acca6aabcd97534b3b0ac256f272382c04023f78698715d1ea9",
+          "replay_completed": false,
+          "exploration_completed": false,
+          "exploration": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "INCOMPATIBLE",
+            "stop_reason": "EXECUTION_ERROR",
+            "duration": 2.21929282900237,
+            "container": "compare-v01-2f77885fb3ad4de6902a8bd60b23835b",
+            "logs": "Traceback (most recent call last):\n  File \"<string>\", line 50, in <module>\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1523, in find\n    test()\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1507, in test\n    @given(specifier)\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1389, in wrapped_test\n    raise the_error_hypothesis_found\n  File \"<string>\", line 39, in fails\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2590, in _match_one\n    raise ValueError('Invalid filter part %r' % filter_part)\nValueError: Invalid filter part ''\n",
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 50, in <module>\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1523, in find\n    test()\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1507, in test\n    @given(specifier)\n  File \"/usr/local/lib/python3.7/site-packages/hypothesis/core.py\", line 1389, in wrapped_test\n    raise the_error_hypothesis_found\n  File \"<string>\", line 39, in fails\n  File \"<string>\", line 25, in check\n  File \"checks.py\", line 4, in oracle\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in match_str\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2597, in <genexpr>\n    _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n  File \"/usr/local/lib/python3.7/site-packages/youtube_dl/utils.py\", line 2590, in _match_one\n    raise ValueError('Invalid filter part %r' % filter_part)\nValueError: Invalid filter part ''\n",
+            "exit_code": 11,
+            "streamed": true
+          },
+          "exploration_rechecks": [],
+          "metrics": {
+            "D": "UNKNOWN",
+            "F": "UNKNOWN"
+          }
+        }
+      ]
+    }
+  ]
+}

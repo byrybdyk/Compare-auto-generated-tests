@@ -6,6 +6,7 @@ import "./style.css";
 type Event = {
   stage: string;
   provider?: string;
+  settings?: {provenance?: {model: string; digest: string; prompt_version: string}};
   event?: {type: string; text?: string};
   budget?: number;
   code?: string;
@@ -39,7 +40,7 @@ function currentView(): View {
 }
 
 function App() {
-  const [provider, setProvider] = useState<"Mock" | "Codex">("Mock");
+  const [provider, setProvider] = useState<"Mock" | "Codex" | "Ollama">("Mock");
   const [providerStatus, setProviderStatus] = useState("");
   const [codexLoginRequired, setCodexLoginRequired] = useState(false);
   const [codexLogin, setCodexLogin] = useState<{url: string; user_code: string}>();
@@ -188,13 +189,25 @@ function App() {
       <label htmlFor="provider">Provider</label>
       <select id="provider" value={provider}
         onChange={event => {
-          setProvider(event.target.value === "Codex" ? "Codex" : "Mock");
+          setProvider(event.target.value === "Codex" ? "Codex" : event.target.value === "Ollama" ? "Ollama" : "Mock");
           setProviderStatus("");
           setCodexLoginRequired(false);
           setCodexLogin(undefined);
         }}>
-        <option>Mock</option><option>Codex</option>
+        <option>Mock</option><option value="Ollama">Ollama (recommended)</option><option>Codex</option>
       </select>
+      {provider === "Ollama" && <>
+        <p>qwen2.5-coder:3b / Q4_K_M / context 4096</p>
+        <button type="button" onClick={async () => {
+          try {
+            const response = await fetch("/api/providers/ollama");
+            if (!response.ok) throw new Error();
+            const status = await response.json();
+            setProviderStatus(status.ready ? `Ready: ${status.model} / ${status.digest}` : `Ollama unavailable: ${status.reason}`);
+          } catch { setProviderStatus("Ollama unavailable"); }
+        }}>Check Ollama connection</button>
+        {providerStatus && <p role="status">{providerStatus}</p>}
+      </>}
       {provider === "Codex" && <>
         <p>GPT-6.2 Sol</p>
         <button type="button" onClick={async () => {
@@ -245,7 +258,7 @@ function App() {
     </fieldset>
     <PilotPreview />
     <div className="actions">
-    {copyDefect === undefined || copyDefect === "score-fixture" ?
+    {provider === "Mock" && (copyDefect === undefined || copyDefect === "score-fixture") ?
       <button disabled={starting} onClick={() => void start("score-fixture")}>Run experiment</button> : null}
     {copyDefect !== "score-fixture" &&
       <button disabled={starting || !valid} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>}
@@ -266,6 +279,19 @@ function App() {
     </section>}
 
     <section aria-live="polite">
+      {events[0]?.settings?.provenance?.model && <p>
+        Model {events[0].settings.provenance.model} / digest {events[0].settings.provenance.digest}
+        {" / "}{events[0].settings.provenance.prompt_version}
+      </p>}
+      {events[0]?.provider === "Ollama" && events.at(-1)?.stage !== "completed" &&
+        events.some(event => event.event?.type === "started") &&
+        !events.some(event => event.event?.type === "completed" || event.stage === "generation_stopped") &&
+        <button type="button" onClick={async () => {
+          const response = await fetch(`/api/runs/${id}/cancel-generation`, {
+            method: "POST", headers: {"X-Benchmark-Intent": "cancel-generation"},
+          });
+          if (!response.ok) setError("No active Ollama generation to cancel.");
+        }}>Cancel generation</button>}
       {events.map((event, index) => <article key={index}>
         <h2>{event.stage}</h2>
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}

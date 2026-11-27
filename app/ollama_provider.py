@@ -1,8 +1,10 @@
 """Pinned native Ollama client for the admitted local Docker Desktop route."""
 import ast
 import json
+import re
 import socket
 import threading
+from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
 from time import monotonic
 from urllib.error import HTTPError, URLError
@@ -43,7 +45,7 @@ class OllamaProvider:
         self.opener = build_opener(ProxyHandler({}), LocalHTTP(self), RejectRedirects())
 
     def request(self, route, budget, data=None):
-        if route not in {'/api/version', '/api/tags', '/api/chat'}:
+        if route not in {'/api/version', '/api/tags', '/api/chat', '/api/ps'}:
             raise GenerationFailure('PROVIDER_ERROR')
         request = Request(ORIGIN + route, data=None if data is None else json.dumps(data).encode(),
                           headers={'Content-Type': 'application/json'})
@@ -157,10 +159,49 @@ class OllamaProvider:
                 'Replace CHECK arguments [] with one concrete JSON-compatible argument list '
                 'for oracle. Include CHECK and def oracle. '
             )
+            if method == 'A':
+                instruction = (
+                    'Generate Python tests for match_str from youtube_dl.utils using the supplied '
+                    'requirements. Return JSON with answer containing complete Python source. '
+                    'No Markdown or tools. Define a literal CHECK dict with id, arguments, '
+                    'preconditions and define oracle returning bool. Use one concrete input. '
+                    'Follow this complete syntax example for an unrelated function, adapting it '
+                    'to match_str:\n'
+                    'from example_module import score\n'
+                    "CHECK = {'id': 'score', 'arguments': [2], 'preconditions': []}\n"
+                    'def oracle(value):\n    return score(value) == value + 1\n'
+                    'Your answer must import match_str, set CHECK arguments to actual concrete '
+                    'values matching its signature, and define oracle. Do not implement match_str. '
+                    'Only output the import, CHECK, and oracle function. No unittest, pytest, classes, '
+                    'mocks, patching, extra tests or main block. Keep Python source below 30 lines.'
+                )
+            instruction += (
+                '\nPublic signature: match_str(filter_str, dct). filter_str is a string and dct '
+                'is a dictionary. oracle must accept these TWO arguments. Use simple single-quoted '
+                'Python strings and dict literals. CHECK arguments is a list of actual values, '
+                'never a string containing source code. '
+            )
+            if method == 'C':
+                instruction += (
+                    'strategy must produce exactly TWO arguments with these types. '
+                    'Use st.tuples(a_string_strategy, a_dictionary_strategy).map(list), '
+                    'not a variable-length list. Include the match_str import.'
+                )
+            instruction += (
+                ' Keep Python source below 30 lines. No unittest, pytest, mocks, patching, '
+                'classes or extra tests. Use exactly: from youtube_dl.utils import match_str. '
+                'Return only the import, CHECK, oracle and (for C) strategy definitions.'
+            )
             body = {'model': MODEL, 'stream': True, 'format': SCHEMA, 'options': OPTIONS,
                     'messages': [{'role': 'system', 'content': instruction},
                                  {'role': 'user', 'content': json.dumps(context)}]}
-            publish({'type': 'started', 'model': MODEL, 'digest': DIGEST})
+            pattern = r'^from youtube_dl\.utils import match_str\nCHECK = [\s\S]+\ndef oracle\([\s\S]+'
+            if method == 'C':
+                pattern += r'\ndef strategy\(\):[\s\S]+'
+            pattern += '$'
+            body['format'] = {**SCHEMA, 'properties': {'answer': {'type': 'string', 'pattern': pattern}}}
+            publish({'type': 'started', 'model': MODEL, 'digest': DIGEST,
+                     'prompt_sha256': sha256(instruction.encode()).hexdigest()})
             terminal = None
             with self.request('/api/chat', remaining(), body) as response:
                 while True:
@@ -196,13 +237,24 @@ class OllamaProvider:
             if not isinstance(result, dict) or set(result) != {'answer'} or not isinstance(result['answer'], str):
                 raise GenerationFailure('INVALID_RESULT')
             code = result['answer']
+            if not re.fullmatch(pattern, code):
+                raise GenerationFailure('INVALID_RESULT')
             check = read_check(code)
             if method == 'C' and check['arguments']:
                 raise GenerationFailure('INVALID_RESULT')
             if method == 'C' and 'strategy' not in {n.name for n in ast.parse(code).body if isinstance(n, ast.FunctionDef)}:
                 raise GenerationFailure('INVALID_RESULT')
             remaining()
-            publish({'type': 'completed', 'result': result, 'model': MODEL, 'digest': DIGEST})
+            with self.request('/api/ps', remaining()) as response:
+                loaded = json.loads(response.read(65537))
+            models = [item for item in loaded.get('models', []) if item.get('name') == MODEL]
+            if len(models) != 1 or models[0].get('digest') != DIGEST:
+                raise GenerationFailure('MODEL_MISMATCH')
+            if models[0].get('context_length') != OPTIONS['num_ctx'] or not models[0].get('size_vram'):
+                raise GenerationFailure('RUNTIME_MISMATCH')
+            remaining()
+            publish({'type': 'completed', 'result': result, 'model': MODEL, 'digest': DIGEST,
+                     'runtime': models[0], 'generation_seconds': monotonic() - start})
             return code, monotonic() - start
         except GenerationFailure:
             remaining()

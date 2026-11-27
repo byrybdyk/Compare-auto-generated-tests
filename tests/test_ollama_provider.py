@@ -11,7 +11,7 @@ from unittest.mock import patch
 from app.ollama_provider import DIGEST, MODEL, OllamaProvider
 from app.codex_provider import GenerationFailure
 
-CODE = "CHECK = {'id': 'sample', 'arguments': [2], 'preconditions': []}\ndef oracle(value):\n    return value + 1 > value\n"
+CODE = "from youtube_dl.utils import match_str\nCHECK = {'id': 'sample', 'arguments': [2], 'preconditions': []}\ndef oracle(value):\n    return value + 1 > value\n"
 
 
 class Response(io.BytesIO):
@@ -30,6 +30,8 @@ class Transport:
             return Response(b'{"version":"0.40.18"}')
         if route == 'tags':
             return Response(json.dumps({'models': [{'name': MODEL, 'digest': DIGEST}]}).encode())
+        if route == 'ps':
+            return Response(json.dumps({'models': [{'name': MODEL, 'digest': DIGEST, 'context_length': 4096, 'size_vram': 2163568803}]}).encode())
         text = json.dumps({'answer': CODE})
         events = [{'model': MODEL, 'message': {'content': text[:13]}, 'done': False},
                   {'model': MODEL, 'message': {'content': text[13:]}, 'done': False},
@@ -179,9 +181,10 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertEqual(code, CODE)
         self.assertGreaterEqual(used, 0)
         self.assertEqual([e['type'] for e in events], ['started', 'delta', 'delta', 'completed'])
-        body = transport.calls[-1][1]
+        body = next(body for url, body, _ in transport.calls if url.endswith('/chat'))
         self.assertEqual(body['model'], MODEL)
         self.assertNotIn('tools', body)
+        self.assertIn('pattern', body['format']['properties']['answer'])
         self.assertEqual(len(body['messages']), 2)
         self.assertIn('synthetic', body['messages'][1]['content'])
 

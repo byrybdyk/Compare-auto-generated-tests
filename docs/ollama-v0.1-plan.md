@@ -7,6 +7,10 @@ qwen2.5-coder:3b Q4_K_M. Пригодность артефактов A/C ещё 
 [#18](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/18) и
 [#19](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/19).
 
+Фактическая приёмка адаптера и UI завершена:
+[адаптер](../checks/ollama/adapter-report.md), [UI и ограничения качества](../checks/ollama/ui-report.md).
+Научная успешность и переносимость из этого не следуют. Далее #10 по графу.
+
 ## #17. Технический пилот и выбор модели
 
 1. Снять инвентаризацию Windows. Пользователь подтвердил NVIDIA GeForce
