@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 const authenticated = process.argv.includes("--authenticated");
 const live = process.argv.includes("--live");
 const isolationProbe = process.argv.includes("--isolation-probe");
+const model = "gpt-6.2-sol";
 assert.ok(!live || authenticated, "--live requires --authenticated");
 assert.ok(!isolationProbe || (authenticated && !live), "Run the isolation probe separately");
 const codexHome = authenticated ? process.env.CODEX_HOME : mkdtempSync("/tmp/codex-");
@@ -72,16 +73,15 @@ try {
   }) + "\n");
   const account = await replyTo(2);
   assert.ok(account.result, "Account status must return a result");
-  let model;
   if (authenticated) {
     assert.equal(account.result.account?.type, "chatgpt");
     server.stdin.write(JSON.stringify({id: 5, method: "model/list", params: {}}) + "\n");
     const catalog = await replyTo(5);
     assert.ok(Array.isArray(catalog.result?.data) && catalog.result.data.length > 0,
       "Model catalog must contain entries");
-    model = (catalog.result.data.find(entry => entry.isDefault) ?? catalog.result.data[0]).model;
-    assert.equal(typeof model, "string");
-    console.log(`ChatGPT account and model catalog verified (${catalog.result.data.length} entries).`);
+    assert.ok(catalog.result.data.some(entry => entry.model === model),
+      `Required model ${model} is missing from the ChatGPT catalog`);
+    console.log(`ChatGPT account and pinned model ${model} verified (${catalog.result.data.length} catalog entries).`);
     server.stdin.write(JSON.stringify({id: 6, method: "account/rateLimits/read", params: {}}) + "\n");
     const limits = await replyTo(6);
     assert.ok(limits.result?.rateLimits, "Account rate-limit query must return a snapshot");
@@ -97,11 +97,12 @@ try {
   for (const id of [3, 4]) {
     server.stdin.write(JSON.stringify({
       id, method: "thread/start",
-      params: { cwd: workspace, ephemeral: true, sandbox: "read-only", approvalPolicy: "never" },
+      params: { model, cwd: workspace, ephemeral: true, sandbox: "read-only", approvalPolicy: "never" },
     }) + "\n");
     const response = await replyTo(id);
     assert.ok(response.result, "App Server must create a fresh offline thread");
     const { thread, approvalPolicy, sandbox } = response.result;
+    assert.equal(response.result.model, model);
     assert.equal(approvalPolicy, "never");
     assert.equal(sandbox.type, "readOnly");
     assert.equal(thread.ephemeral, true);

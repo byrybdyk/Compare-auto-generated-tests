@@ -50,3 +50,9 @@ This is a negative decision for the tested configuration. Full isolation
 of other tool categories and quota-error classification remain unverified.
 No quota exhaustion was induced. Continue only with a documented generation
 configuration or official interface that removes the command tool.
+
+The project pins the Codex model to gpt-6.2-sol for all admission threads
+and live fixtures. An authenticated run stops before generation if that
+exact ID is missing from the account catalog. No fallback is used.
+The 0.163.0 authenticated catalogue did not advertise gpt-6.2-sol in the
+checked account. Older gpt-6.1-terra observations remain historical.

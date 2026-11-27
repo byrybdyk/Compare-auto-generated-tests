@@ -48,3 +48,9 @@ one command tool invocation was recorded; command exit was 1 and the
 canary did not run. The issue is open. Next: identify an official method
 to remove tool exposure, then re-run the full isolation fixture set and
 verify quota classification without inducing exhaustion.
+
+The required project model is now gpt-6.2-sol with no fallback. Offline
+thread settings passed. The authenticated catalogue for App Server 0.163.0
+did not contain gpt-6.2-sol. No generation ran in that check. Confirm
+availability with a supported Codex client and this account before
+repeating the live admission fixtures.
