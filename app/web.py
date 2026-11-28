@@ -335,10 +335,20 @@ async def stop_run_resources(run_id):
         if monotonic() >= deadline:
             raise RuntimeError('Generation cleanup is unconfirmed')
         await asyncio.sleep(0.02)
-    if (events[0].get('provider') == 'Ollama' and any(event.get('event', {}).get('type') == 'started' for event in attempt)
-            and not any(event.get('event', {}).get('type') == 'completed' for event in attempt)):
-        requested = next((event['at'] for event in events if event['stage'] == 'cancellation_requested'), attempt[0].get('at') if attempt else None)
-        probe = await asyncio.to_thread(OllamaProvider().confirm_idle, cancelled_after=requested)
+    # Refresh after the producer finishes: cancellation can race publication of
+    # its started/completed event. Never decide cleanup from the earlier snapshot.
+    current_events = read(run_id)['events']
+    current_session = max((index for index, event in enumerate(current_events) if event['stage'] == 'generation_session'), default=0)
+    current_attempt = current_events[current_session:]
+    if (events[0].get('provider') == 'Ollama' and any(event.get('event', {}).get('type') == 'started' for event in current_attempt)
+            and not any(event.get('event', {}).get('type') == 'completed' for event in current_attempt)):
+        # A replacement namespace after Provider returned cannot contain its
+        # request, even if restart destroyed the original abort log.
+        requested = next((event['at'] for event in current_events if event['stage'] == 'cancellation_requested'), current_attempt[0].get('at') if current_attempt else None)
+        original = next((event['event'].get('service_instance') for event in current_attempt if event.get('event', {}).get('type') == 'started'), None)
+        stopped = next((event.get('at') for event in reversed(current_attempt) if event['stage'] == 'generation_stopped'), None)
+        probe = await asyncio.to_thread(OllamaProvider().confirm_idle, cancelled_after=requested,
+                                       previous_instance=original, request_stopped_at=stopped)
         save(run_id, {'stage': 'provider_cleanup_probe', **probe})
     return monotonic() - started
 

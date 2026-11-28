@@ -41,6 +41,26 @@ class Transport:
 
 
 class OllamaProviderTests(unittest.TestCase):
+    def test_container_restarted_after_client_stopped_is_cleanup_proof_without_reload(self):
+        provider = OllamaProvider()
+        transport = Transport()
+        original = transport.open
+        transport.open = lambda request, timeout: Response(b'{"models":[]}') if request.full_url.endswith('/ps') else original(request, timeout)
+        provider.opener = transport
+        def evidence(instance, started):
+            return json.dumps({'schema': 1, 'platform': 'docker', 'observation_valid': True,
+                'version': '0.40.18', 'server_alive': True, 'runner_pids': [], 'idle_seconds': 1,
+                'observed_at': datetime.now(timezone.utc).isoformat(), 'load_aborted_at': '',
+                'instance': instance, 'started_at': started})
+        with patch('app.ollama_provider.Path.read_text', side_effect=lambda **_: evidence('new', '2026-11-28T00:00:02+00:00')):
+            result = provider.confirm_idle(previous_instance='old', request_stopped_at='2026-11-28T00:00:01+00:00')
+        self.assertEqual(result['verification'], 'container_restarted_after_request_stopped')
+        for instance, started in [('old', '2026-11-28T00:00:02+00:00'), ('new', '2026-11-28T00:00:00+00:00')]:
+            with patch('app.ollama_provider.Path.read_text', side_effect=lambda **_: evidence(instance, started)):
+                with self.assertRaises(GenerationFailure):
+                    provider.confirm_idle(previous_instance='old', request_stopped_at='2026-11-28T00:00:01+00:00')
+        self.assertFalse(any(url.endswith('/chat') for url, _, _ in transport.calls))
+
     def test_readiness_uses_only_internal_compose_address(self):
         provider = OllamaProvider()
         provider.opener = transport = Transport()

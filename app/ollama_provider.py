@@ -122,7 +122,7 @@ class OllamaProvider:
                     failure.append('CANCELLED' if cancel is not None and cancel.is_set() else 'BUDGET_EXHAUSTED')
                 self.interrupt()
 
-    def confirm_idle(self, budget=5, cancelled_after=None):
+    def confirm_idle(self, budget=5, cancelled_after=None, previous_instance=None, request_stopped_at=None):
         """Verify cleanup without starting a cold loader; excluded from attempts/G."""
         budget = min(5, budget)
         started = monotonic()
@@ -162,6 +162,16 @@ class OllamaProvider:
                         or evidence.get('server_alive') is not True or evidence.get('runner_pids') != []
                         or not 0 <= age <= 2 or observed_at < started_at or evidence.get('idle_seconds', 0) < 0.75):
                     raise GenerationFailure('CANCELLATION_UNCONFIRMED')
+                if expired or monotonic() >= deadline:
+                    raise GenerationFailure('CANCELLATION_UNCONFIRMED')
+                restarted = (previous_instance and evidence.get('instance')
+                             and evidence['instance'] != previous_instance and request_stopped_at
+                             and evidence.get('started_at')
+                             and datetime.fromisoformat(evidence['started_at']) >= datetime.fromisoformat(request_stopped_at))
+                if restarted:
+                    return {'purpose': 'technical_cleanup_only', 'model': MODEL, 'digest': DIGEST,
+                            'seconds': monotonic() - started, 'slot_released': True,
+                            'verification': 'container_restarted_after_request_stopped', 'container_evidence': evidence}
                 if (cancelled_after is None or not evidence.get('load_aborted_at')
                         or datetime.fromisoformat(evidence['load_aborted_at']) < datetime.fromisoformat(cancelled_after)
                         or expired or monotonic() >= deadline):
@@ -266,7 +276,14 @@ class OllamaProvider:
                 pattern += r'\ndef strategy\(\):[\s\S]+'
             pattern += '$'
             body['format'] = {**SCHEMA, 'properties': {'answer': {'type': 'string', 'pattern': pattern}}}
-            publish({'type': 'started', 'model': MODEL, 'digest': DIGEST,
+            service_instance = None
+            try:
+                observation = json.loads(Path('/ollama-state/status.json').read_text())
+                if isinstance(observation, dict) and isinstance(observation.get('instance'), str):
+                    service_instance = observation['instance']
+            except (OSError, ValueError):
+                pass  # Missing evidence never authorizes the restarted-instance cleanup path.
+            publish({'type': 'started', 'model': MODEL, 'digest': DIGEST, 'service_instance': service_instance,
                      'prompt_sha256': sha256(instruction.encode()).hexdigest(),
                      'prompt': instruction, 'schema': body['format'], 'parameters': dict(OPTIONS)})
             terminal = None
