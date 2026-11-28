@@ -7,6 +7,13 @@ Mock is available for development and automated checks. Ollama is the recommende
 
 ## Local Ollama
 
+On restart, saved quota waits continue. In-flight execution is not rerun
+with a new timer; it is marked as an infrastructure interruption after
+owned-resource cleanup, retaining known outcomes. See [recovery acceptance](checks/recovery/report.md).
+When upgrading the protected Codex gateway use
+`checks/codex/start-wsl-admission.ps1 -EnableCodex -RestartGateway`; existing
+authorization and keys are retained.
+
 For controlled error/quota checks select Mock and its scenario in the UI.
 Quota recovers automatically with increasing probe intervals; other provider
 errors offer an explicit retry using the remaining budget. These fixture

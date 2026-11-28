@@ -1,10 +1,70 @@
 import sys
 import unittest
+import threading
+import json
+import subprocess
+import os
+import signal
+from uuid import uuid4
+from http.server import ThreadingHTTPServer
+from urllib.request import Request, urlopen
+from types import SimpleNamespace
 
-from wsl_admission_gateway import Job, parse_request, readiness_result
+from wsl_admission_gateway import Handler, Job, parse_request, readiness_result
 
 
 class GatewayRequestTests(unittest.TestCase):
+    def test_lost_job_id_reconciles_only_the_owned_process_group(self):
+        command = [sys.executable, '-c', 'import time; time.sleep(30)']
+        owned = subprocess.Popen(command, start_new_session=True)
+        unrelated = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(31)'], start_new_session=True)
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server.token = b'synthetic-local-token'
+        server.lock = threading.Lock()
+        server.job = None
+        server.command = command
+        server.login_command = ['not-a-process']
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        identifier = uuid4().hex
+        base = f'http://127.0.0.1:{server.server_port}/v1/generations/{identifier}'
+        headers = {'Authorization': 'Bearer synthetic-local-token'}
+        try:
+            with urlopen(Request(base + '/state', headers=headers), timeout=2) as response:
+                self.assertFalse(json.load(response)['finished'])
+            with urlopen(Request(base + '/interrupt', data=b'{}', headers=headers), timeout=2) as response:
+                self.assertTrue(json.load(response)['accepted'])
+            owned.wait(timeout=2)
+            with urlopen(Request(base + '/state', headers=headers), timeout=2) as response:
+                self.assertTrue(json.load(response)['finished'])
+            self.assertIsNone(unrelated.poll())
+        finally:
+            for process in (owned, unrelated):
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=2)
+            server.shutdown()
+            server.server_close()
+
+    def test_authenticated_job_state_distinguishes_terminal_from_finished(self):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server.token = b'synthetic-local-token'
+        server.lock = threading.Lock()
+        server.job = SimpleNamespace(id='a' * 32, lock=threading.Condition(), started=True, terminal=True, finished=False)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            request = Request(f'http://127.0.0.1:{server.server_port}/v1/generations/{server.job.id}/state',
+                              headers={'Authorization': 'Bearer synthetic-local-token'})
+            with urlopen(request, timeout=2) as response:
+                state = json.load(response)
+            self.assertTrue(state['terminal'])
+            self.assertFalse(state['finished'])
+            server.job.finished = True
+            with urlopen(request, timeout=2) as response:
+                self.assertTrue(json.load(response)['finished'])
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_preserves_only_admitted_text_and_duration(self):
         raw = b'{"context":"synthetic input","requirements":"describe it","budget_ms":1000}'
         self.assertEqual(parse_request(raw), {

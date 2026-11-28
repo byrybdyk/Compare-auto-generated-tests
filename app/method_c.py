@@ -82,6 +82,10 @@ def run_search_pair(
             potential |= not reliable or status not in COMPLETED
             false_positive |= status == "FAIL" and fixed_reproduction != "UNSTABLE"
 
+        publish({'stage': 'outcome_checkpoint', 'outcomes': {
+            'D': 1 if confirmed else ('UNKNOWN' if potential or not search_valid else 0),
+            'F': 1 if false_positive else 'UNKNOWN',
+        }})
         replay_completed = search_valid and all(
             item["result"]["status"] in COMPLETED and item["fixed_reproduction"] != "UNSTABLE"
             for item in replays
@@ -115,6 +119,7 @@ def run_search_pair(
 
         false_positive_value = 1 if false_positive else 0 if replay_completed and exploration_completed else "UNKNOWN"
         detection = 1 if confirmed else ("UNKNOWN" if potential or not search_valid else 0)
+        publish({'stage': 'outcome_checkpoint', 'outcomes': {'D': detection, 'F': false_positive_value}})
         result = {
             "buggy": search, "replays": replays, "artifact_sha256": digest,
             "replay_completed": replay_completed,

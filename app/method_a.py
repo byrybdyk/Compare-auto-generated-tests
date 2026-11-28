@@ -8,6 +8,18 @@ Execute = Callable[[str, float], Event]
 ExecuteRevision = Callable[[str, str, str, float], Event]
 
 
+def pair_metrics(buggy_status, fixed_status, reproduction, fixed_reproduction):
+    if buggy_status == 'FAIL' and fixed_status == 'PASS' and reproduction != 'UNSTABLE':
+        detection = 1
+    elif (buggy_status in {'PASS', 'FAIL'} and fixed_status in {'PASS', 'FAIL'}
+          and reproduction != 'UNSTABLE' and fixed_reproduction != 'UNSTABLE'):
+        detection = 0
+    else:
+        detection = 'UNKNOWN'
+    false_positive = 0 if fixed_status == 'PASS' else 1 if fixed_status == 'FAIL' and fixed_reproduction != 'UNSTABLE' else 'UNKNOWN'
+    return {'D': detection, 'F': false_positive}
+
+
 def run_buggy(
     generate: Generate,
     execute: Execute,
@@ -72,22 +84,12 @@ def run_pair(
         fixed, fixed_reproduction = evaluate("fixed", code, digest, remaining)
         buggy_status = buggy.get("status")
         fixed_status = fixed.get("status")
-        if buggy_status == "FAIL" and fixed_status == "PASS" and reproduction != "UNSTABLE":
-            detection = 1
-        elif (buggy_status in {"PASS", "FAIL"} and fixed_status in {"PASS", "FAIL"}
-              and reproduction != "UNSTABLE" and fixed_reproduction != "UNSTABLE"):
-            detection = 0
-        else:
-            detection = "UNKNOWN"
-        false_positive = "UNKNOWN"
-        if fixed_status == "PASS":
-            false_positive = 0
-        elif fixed_status == "FAIL" and fixed_reproduction != "UNSTABLE":
-            false_positive = 1
+        metrics = pair_metrics(buggy_status, fixed_status, reproduction, fixed_reproduction)
+        publish({'stage': 'outcome_checkpoint', 'outcomes': metrics})
         return {
             "buggy": buggy, "fixed": fixed, "reproduction": reproduction,
             "fixed_reproduction": fixed_reproduction, "artifact_sha256": digest,
-            "metrics": {"D": detection, "F": false_positive},
+            "metrics": metrics,
         }
 
     def publish_pair(event: Event) -> None:

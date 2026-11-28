@@ -51,7 +51,7 @@ class RunSettings(BaseModel, extra="forbid"):
     provenance: dict = Field(default_factory=dict)
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout", "fixed_false_positive", "quota_recover",
-                      "network_error", "authorization_error", "unknown_error", "incomplete", "local_unavailable"] = "success"
+                      "network_error", "authorization_error", "unknown_error", "incomplete", "local_unavailable", "slow_execution"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
     requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
     repeats: int = Field(default=1, ge=1)
@@ -68,6 +68,8 @@ class RunSettings(BaseModel, extra="forbid"):
     def fixture_has_one_configuration(self):
         if self.provider != "Mock" and (self.defect != "youtube-dl-1" or self.scenario != "success"):
             raise ValueError("Real providers require the BugsInPy pilot and no Mock scenario")
+        if self.scenario == 'slow_execution' and self.defect != 'score-fixture':
+            raise ValueError('Slow execution is a controlled fixture only')
         if self.defect == "score-fixture" and (self.requirements != ["Full"] or self.repeats != 1 or self.methods != ["A"]):
             raise ValueError("The controlled fixture uses one Full run")
         return self
@@ -81,6 +83,7 @@ def save(run_id: str, event: Event) -> None:
 
 def run_fixture(run_id: str, settings: RunSettings) -> None:
     check = None
+    evaluations: dict[str, int] = {}
 
     def invoke(context: dict[str, str], budget: float) -> tuple[str, float]:
         nonlocal check
@@ -129,6 +132,9 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         revision: str, code: str, digest: str, budget: float,
         phase: str = "evaluate", arguments: list | None = None,
     ) -> Event:
+        if phase == 'evaluate':
+            evaluations[revision] = evaluations.get(revision, 0) + 1
+        recorded_phase = 'recheck' if phase == 'evaluate' and evaluations[revision] > 1 else phase
         streaming = phase in {"search", "explore"}
         findings = []
         request = Request(
@@ -141,14 +147,20 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             }).encode(),
             headers={"Content-Type": "application/json"},
         )
+        def retain_phase(result):
+            save(run_id, {'stage': 'phase_result', 'revision': revision, 'phase': recorded_phase,
+                          'method': settings.methods[0], 'budget': budget,
+                          'artifact_sha256': digest, 'arguments': arguments if arguments is not None else
+                          check.get('arguments') if check else None, 'result': result})
+            return result
         try:
             with urlopen(request, timeout=budget + 10) as response:
                 if not streaming:
-                    return json.load(response)
+                    return retain_phase(json.load(response))
                 for line in response:
                     update = json.loads(line)
                     if "result" in update:
-                        return {**update["result"], "candidates": findings, "streamed": True}
+                        return retain_phase({**update["result"], "candidates": findings, "streamed": True})
                     arguments = update["arguments"]
                     findings.append(arguments)
                     publish({"stage": "counterexample" if phase == "search" else "exploration_finding",
@@ -158,7 +170,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         except (URLError, TimeoutError, ValueError):
             pass
         failure = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
-        return {**failure, "candidates": findings, "streamed": True} if streaming else failure
+        return retain_phase({**failure, "candidates": findings, "streamed": True} if streaming else failure)
 
     def publish(event: Event) -> None:
         if check is not None and event["stage"] in {"finding", "counterexample", "exploration_finding", "recheck"}:
@@ -224,6 +236,26 @@ async def process_queue() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    for run_id in run_queue.running_ids(DATABASE):
+        events = read(run_id)['events']
+        if events and events[-1]['stage'] == 'completed':
+            continue
+        recovery_started = monotonic()
+        save(run_id, {'stage': 'recovery_started', 'at': datetime.now(timezone.utc).isoformat()})
+        if events and events[0].get('provider') == 'Codex' and not any(
+                event.get('event', {}).get('type') == 'completed' for event in events):
+            created = [event['event']['id'] for event in events
+                       if event.get('event', {}).get('type') == 'generation_created']
+            if created:
+                await asyncio.to_thread(CodexProvider().interrupt_generation, created[-1])
+            elif any(event['stage'] == 'generation_session' for event in events) and not any('code' in event for event in events):
+                try:
+                    await asyncio.to_thread(CodexProvider().interrupt_generation, run_id)
+                except GenerationFailure as error:
+                    raise RuntimeError('Cannot reconcile Codex creation; wait for its deadline or restart the protected gateway before recovery') from error
+        await asyncio.to_thread(interrupt_runner, run_id)
+        save(run_id, {'stage': 'recovery_cleanup', 'recovery_seconds': monotonic() - recovery_started})
+    run_queue.recover_interrupted(DATABASE)
     worker = asyncio.create_task(process_queue())
     _app.state.queue_worker = worker
     try:
@@ -235,6 +267,15 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+def interrupt_runner(run_id):
+    request = Request('http://runner:8000/jobs/interrupt', data=json.dumps({'run_id': run_id}).encode(),
+                      headers={'Content-Type': 'application/json'})
+    with urlopen(request, timeout=25) as response:
+        result = json.load(response)
+    if result != {'status': 'interrupted', 'run_id': run_id}:
+        raise RuntimeError('Runner did not confirm interruption')
 
 
 @app.get("/api/providers/codex")

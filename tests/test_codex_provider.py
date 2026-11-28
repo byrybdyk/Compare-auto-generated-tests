@@ -1,10 +1,30 @@
 import unittest
+import io
+import json
+from uuid import uuid4
 from unittest.mock import patch
 
 from app.codex_provider import CodexProvider, GenerationFailure, consume_events
 
 
 class CodexProviderTests(unittest.TestCase):
+    def test_interrupt_waits_for_process_finish_not_only_acceptance_or_terminal_event(self):
+        provider = object.__new__(CodexProvider)
+        identifier = uuid4().hex
+        states = iter([
+            {'id': identifier, 'started': True, 'terminal': False, 'finished': False},
+            {'id': identifier, 'started': True, 'terminal': True, 'finished': False},
+            {'id': identifier, 'started': True, 'terminal': True, 'finished': True},
+        ])
+        calls = []
+        def request(route, _budget, data=None):
+            calls.append(route)
+            return io.BytesIO(json.dumps(next(states) if route.endswith('/state') else {'accepted': True}).encode())
+        provider.request = request
+        provider.interrupt_generation(identifier)
+        self.assertEqual(sum(route.endswith('/state') for route in calls), 3)
+        self.assertEqual(sum(route.endswith('/interrupt') for route in calls), 1)
+
     def test_keeps_streamed_events_and_returns_the_artifact(self):
         published = []
         result = consume_events([

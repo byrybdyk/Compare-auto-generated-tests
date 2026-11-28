@@ -1,5 +1,14 @@
 # v0.1 development progress
 
+## #11 crash recovery
+
+WAITING/PAUSED state survives restart; interrupted RUNNING work gets no
+fresh T and is closed with preserved outcomes after scoped resource cleanup.
+Durable phase/outcome checkpoints and Codex process-finish reconciliation
+implemented. Actual crash/restart and integration checks passed; 44 app
+unit tests and 7 gateway contracts passed. See
+[recovery report](checks/recovery/report.md). Next: #12, #13, then #15/#16.
+
 ## #10 controlled quota and provider errors
 
 Durable global queue pause/backoff, same-run clean attempts and partial

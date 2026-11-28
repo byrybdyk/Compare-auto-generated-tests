@@ -11,12 +11,40 @@ import subprocess
 import threading
 import time
 import uuid
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 FIELDS = {"context", "requirements", "budget_ms"}
 MAX_BODY = 32768
 MAX_EVENTS_BYTES = 262144
+
+
+def owned_job_groups(commands):
+    """Find only this profile's isolated process-group leaders, never readiness commands."""
+    groups = {}
+    for entry in Path('/proc').glob('[0-9]*/cmdline'):
+        try:
+            arguments = entry.read_bytes().decode().rstrip('\0').split('\0')
+            pid = int(entry.parent.name)
+            if arguments not in commands or entry.stat().st_uid != os.getuid() or os.getpgid(pid) != pid:
+                continue
+            groups[pid] = (entry.parent / 'stat').read_text().rsplit(')', 1)[1].split()[19]
+        except (OSError, UnicodeError, IndexError):
+            continue
+    return groups
+
+
+def pending_gateway_forks():
+    """A gateway crash may occur between fork and exec of its isolated wrapper."""
+    current = Path('/proc/self/cmdline').read_bytes()
+    for entry in Path('/proc').glob('[0-9]*/cmdline'):
+        try:
+            if int(entry.parent.name) != os.getpid() and entry.stat().st_uid == os.getuid() and entry.read_bytes() == current:
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def readiness_result(returncode, diagnostic):
@@ -177,6 +205,7 @@ class Gateway(ThreadingHTTPServer):
         self.lock = threading.Lock()
         self.readiness = threading.Lock()
         self.job = None
+        self.reconciling_groups = {}
 
     def process_request_thread(self, request, client_address):
         try:
@@ -221,6 +250,39 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"code": "NOT_FOUND"})
         return None
 
+    def reconcile_unknown(self, suffix, stop=False):
+        match = re.fullmatch(r'/v1/generations/([a-f0-9]{32})/' + suffix, self.path)
+        if not match:
+            return False
+        with self.server.lock:
+            current = self.server.job
+            if current and (current.id == match[1] or not current.finished):
+                return False
+            commands = [self.server.command, self.server.login_command]
+            groups = owned_job_groups(commands)
+            pending = getattr(self.server, 'reconciling_groups', {})
+            self.server.reconciling_groups = pending
+            for pid in list(pending):
+                try:
+                    os.killpg(pid, 0)
+                except ProcessLookupError:
+                    del pending[pid]
+            if stop:
+                verified = owned_job_groups(commands)
+                for pid, started in groups.items():
+                    if verified.get(pid) == started:
+                        try:
+                            os.killpg(pid, signal.SIGKILL)
+                            pending[pid] = started
+                        except ProcessLookupError:
+                            pass
+                self.reply(202, {'accepted': True})
+            else:
+                active = bool(groups or pending or pending_gateway_forks())
+                self.reply(200, {'id': match[1], 'started': active,
+                                 'terminal': not active, 'finished': not active, 'reconciled': True})
+        return True
+
     def do_GET(self):
         if not self.authorize():
             return
@@ -236,6 +298,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(503, {"code": "SERVICE_UNAVAILABLE"})
             finally:
                 self.server.readiness.release()
+            return
+        if self.path.endswith('/state'):
+            if self.reconcile_unknown('state'):
+                return
+            job = self.job_at('state')
+            if job:
+                with job.lock:
+                    self.reply(200, {'id': job.id, 'started': job.started,
+                                     'terminal': job.terminal, 'finished': job.finished})
             return
         job = self.job_at("events")
         if not job:
@@ -258,6 +329,8 @@ class Handler(BaseHTTPRequestHandler):
             self.start_job({"budget_ms": 300000}, self.server.login_command)
             return
         if self.path != "/v1/generations":
+            if self.reconcile_unknown('interrupt', stop=True):
+                return
             job = self.job_at("interrupt")
             if job:
                 accepted = job.cancel()

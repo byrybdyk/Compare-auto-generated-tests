@@ -16,6 +16,8 @@ from app.fixture import BUGGY_CODE
 app = FastAPI()
 PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
 LOG_LIMIT = 32_768
+INTERRUPTED: set[str] = set()
+ACTIVE_RUNS: dict[str, int] = {}
 PILOT_EVALUATOR = """
 import json
 import sys
@@ -94,6 +96,58 @@ class TestJob(BaseModel, extra="forbid"):
     arguments: list | None = None
 
 
+class RunControl(BaseModel, extra='forbid'):
+    run_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+
+
+async def docker_control(*arguments, deadline=None):
+    command = await asyncio.create_subprocess_exec(
+        'docker', *arguments,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+    )
+    timeout = 5 if deadline is None else max(0.001, min(5, deadline - monotonic()))
+    try:
+        output, _ = await asyncio.wait_for(command.communicate(), timeout)
+    except (TimeoutError, asyncio.CancelledError) as error:
+        if command.returncode is None:
+            try:
+                command.kill()
+            except ProcessLookupError:
+                pass
+        await asyncio.wait_for(command.communicate(), 2)
+        if isinstance(error, TimeoutError):
+            raise HTTPException(status_code=503, detail='Docker control deadline exceeded') from error
+        raise
+    return command.returncode, output
+
+
+async def managed_containers(run_id, deadline=None):
+    status, output = await docker_control('ps', '-aq', '--filter', 'label=benchmark.managed=v0.1',
+                                          '--filter', 'label=benchmark.run_id=' + run_id, deadline=deadline)
+    if status:
+        raise HTTPException(status_code=503, detail='Runner cleanup query failed')
+    return output.decode().split()
+
+
+@app.post('/jobs/interrupt')
+async def interrupt_run(control: RunControl):
+    run_id = control.run_id
+    INTERRUPTED.add(run_id)
+    deadline = monotonic() + 20
+    while monotonic() < deadline:
+        containers = await managed_containers(run_id, deadline)
+        if not ACTIVE_RUNS.get(run_id):
+            if containers:
+                status, _ = await docker_control('rm', '-f', *containers, deadline=deadline)
+                if status:
+                    raise HTTPException(status_code=503, detail='Runner cleanup failed')
+            return {'status': 'interrupted', 'run_id': run_id}
+        if containers:
+            await docker_control('kill', *containers, deadline=deadline)
+        await asyncio.sleep(0.05)
+    raise HTTPException(status_code=503, detail='Runner interruption deadline exceeded')
+
+
 async def collect_output(
     stream: asyncio.StreamReader, output: bytearray,
     candidate: Callable[[list], None] | None = None,
@@ -155,6 +209,18 @@ async def submit_search(job: TestJob):
 
 
 async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = None):
+    if job.run_id in INTERRUPTED:
+        return {'status': 'CANCELLED', 'logs': '', 'duration': 0, 'candidates': [], 'completed_checks': 0}
+    ACTIVE_RUNS[job.run_id] = ACTIVE_RUNS.get(job.run_id, 0) + 1
+    try:
+        return await execute_active(job, on_candidate)
+    finally:
+        ACTIVE_RUNS[job.run_id] -= 1
+        if not ACTIVE_RUNS[job.run_id]:
+            del ACTIVE_RUNS[job.run_id]
+
+
+async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | None = None):
     candidates: dict[str, list] = {}
     completed_checks = 0
     searching = job.phase in {"search", "explore"}
@@ -191,6 +257,7 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
     name = f"compare-v01-{uuid4().hex}"
     create = await asyncio.create_subprocess_exec(
         "docker", "create", "-i", "--name", name, "--pull", "never",
+        '--label', 'benchmark.managed=v0.1', '--label', 'benchmark.run_id=' + job.run_id,
         "--network", "none", "--read-only", "--user", "65534:65534",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--cpus", "0.5", "--memory", "128m", "--memory-swap", "128m",
@@ -198,8 +265,18 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
         "/tmp:rw,nosuid,nodev,noexec,size=8m", image, "python", "-IBu", *command,
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
     )
-    if await asyncio.wait_for(create.wait(), 10) != 0:
-        raise HTTPException(status_code=503, detail="Container creation failed")
+    try:
+        if await asyncio.wait_for(asyncio.shield(create.wait()), 10) != 0:
+            raise HTTPException(status_code=503, detail="Container creation failed")
+    except BaseException:
+        if create.returncode is None:
+            try:
+                await asyncio.wait_for(create.wait(), 5)
+            except TimeoutError:
+                create.kill()
+                await asyncio.wait_for(create.wait(), 2)
+        await docker_control('rm', '-f', name)
+        raise
     started = monotonic()
     deadline = asyncio.get_running_loop().time() + job.budget
     output = bytearray()
@@ -208,6 +285,8 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
     drain = None
     execution_finished = False
     try:
+        if job.run_id in INTERRUPTED:
+            return {'status': 'CANCELLED', 'logs': '', 'duration': 0, 'candidates': [], 'completed_checks': 0}
         process = await asyncio.create_subprocess_exec(
             "docker", "start", "-ai", name,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -275,5 +354,7 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
 
     stdout = output.decode("utf-8", errors="replace")
     stderr = errors.decode("utf-8", errors="replace")
+    if job.run_id in INTERRUPTED and (status is None or status >= 128):
+        outcome, reason = 'CANCELLED', 'CANCELLED'
     return {"candidates": list(candidates.values()), "completed_checks": completed_checks, "status": outcome, "stop_reason": reason, "duration": duration,
             "container": name, "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}

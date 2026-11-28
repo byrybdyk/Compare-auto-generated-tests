@@ -1,4 +1,4 @@
-param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex)
+param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex, [switch] $RestartGateway)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $stage = Join-Path $repo '.scratch/strict-wsl'
@@ -10,6 +10,10 @@ $linuxPath = wsl.exe -d $Distribution -- wslpath -u ($repo.Replace('\', '/'))
 if ($LASTEXITCODE -ne 0 -or -not $linuxPath) { throw 'Cannot resolve the repository path in WSL' }
 $linuxRepo = $linuxPath.Trim()
 $runtime = "$linuxRepo/.scratch/strict-wsl"
+if ($RestartGateway) {
+    wsl.exe -d $Distribution -- python3 "$linuxRepo/checks/codex/restart_gateway.py"
+    if ($LASTEXITCODE -ne 0) { throw 'Protected gateway reload failed.' }
+}
 
 if (-not (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18444 -State Listen -ErrorAction SilentlyContinue)) {
     if (-not $EnableCodex) {

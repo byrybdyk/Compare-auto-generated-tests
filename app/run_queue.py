@@ -123,6 +123,77 @@ def resume(path, run_id):
         return bool(changed)
 
 
+def running_ids(path):
+    with closing(sqlite3.connect(path)) as db:
+        return [row[0] for row in db.execute("SELECT run_id FROM jobs WHERE status='RUNNING'")]
+
+
+def preserved_metrics(events):
+    from app.method_a import pair_metrics
+    metrics = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
+    buggy_fail, unstable, fixed_fail = set(), set(), set()
+    pair = {'buggy': [], 'fixed': []}
+    checkpoints = []
+    for event in events:
+        checkpoints.append(event.get('outcomes', event.get('metrics', {})))
+        if event.get('stage') != 'phase_result':
+            continue
+        result = event.get('result', {})
+        if event.get('method') == 'A' or ('method' not in event and event.get('phase') == 'evaluate'):
+            pair[event['revision']].append(event)
+        arguments = event.get('arguments')
+        examples = result.get('candidates', []) if event.get('phase') in {'search', 'explore'} else [arguments]
+        for example in examples:
+            key = (event.get('artifact_sha256'), json.dumps(example, sort_keys=True))
+            if event.get('revision') == 'buggy':
+                if (result.get('status') == 'FAIL' or
+                        event.get('phase') == 'search' and result.get('status') in {'PASS', 'TIMEOUT'}):
+                    buggy_fail.add(key)
+                elif event.get('phase') == 'recheck' and result.get('status') not in {'FAIL', 'TIMEOUT'}:
+                    unstable.add(key)
+            else:
+                if (result.get('status') == 'PASS' and event.get('phase') in {'evaluate', 'replay', 'recheck'}
+                        and key in buggy_fail and key not in unstable):
+                    metrics['D'] = 1
+                if (result.get('status') == 'FAIL' or event.get('phase') == 'explore'
+                        and result.get('status') == 'TIMEOUT' and result.get('completed_checks', 0) > 0):
+                    if key in fixed_fail or result.get('duration', -1) >= event.get('budget', float('inf')):
+                        metrics['F'] = 1
+                    fixed_fail.add(key)
+    if pair['buggy'] and pair['fixed']:
+        def reproduction(records):
+            if records[0]['result'].get('status') != 'FAIL':
+                return None
+            if len(records) > 1:
+                return {'FAIL': 'REPRODUCED', 'TIMEOUT': 'NOT_RECHECKED'}.get(records[1]['result'].get('status'), 'UNSTABLE')
+            if records[0]['result'].get('duration', -1) >= records[0].get('budget', float('inf')):
+                return 'NOT_RECHECKED'
+            return 'UNSTABLE'
+        metrics = pair_metrics(pair['buggy'][0]['result'].get('status'), pair['fixed'][0]['result'].get('status'),
+                               reproduction(pair['buggy']), reproduction(pair['fixed']))
+    for checkpoint in checkpoints:
+        for name in metrics:
+            if checkpoint.get(name) in {0, 1}:
+                metrics[name] = checkpoint[name]
+    return metrics
+
+
+def recover_interrupted(path):
+    interrupted = []
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        for (run_id,) in db.execute("SELECT run_id FROM jobs WHERE status='RUNNING'").fetchall():
+            events = [json.loads(row[0]) for row in db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id', (run_id,))]
+            if not events or events[-1]['stage'] != 'completed':
+                interrupted.append(run_id)
+                db.execute('INSERT INTO events(run_id,payload) VALUES (?,?)', (run_id, json.dumps({
+                    'stage': 'completed', 'reason': 'INFRASTRUCTURE_INTERRUPTED',
+                    'metrics': preserved_metrics(events), 'recovered_at': datetime.now(timezone.utc).isoformat(),
+                })))
+            db.execute("UPDATE jobs SET status='COMPLETED' WHERE run_id=?", (run_id,))
+    return interrupted
+
+
 def finish(path: Path, run_id: str) -> None:
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("UPDATE jobs SET status='COMPLETED' WHERE run_id=?", (run_id,))

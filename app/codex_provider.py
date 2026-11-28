@@ -6,7 +6,7 @@ import ssl
 from collections.abc import Callable, Iterable
 from math import ceil
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
@@ -133,6 +133,27 @@ class CodexProvider:
                 raise GenerationFailure("AUTH_REQUIRED") from exc
         raise GenerationFailure("AUTH_REQUIRED")
 
+    def interrupt_generation(self, identifier):
+        if UUID(identifier).hex != identifier:
+            raise GenerationFailure('INCOMPLETE_RESPONSE')
+        deadline = monotonic() + 10
+        while monotonic() < deadline:
+            with self.request(f'/v1/generations/{identifier}/state', min(2, deadline - monotonic())) as response:
+                state = json.load(response)
+            if (not isinstance(state, dict) or state.get('id') != identifier
+                    or not all(isinstance(state.get(key), bool) for key in ('started', 'terminal', 'finished'))):
+                raise GenerationFailure('INCOMPLETE_RESPONSE')
+            if state['finished']:
+                return
+            if state['started'] and not state['terminal']:
+                try:
+                    with self.request(f'/v1/generations/{identifier}/interrupt', min(2, deadline - monotonic()), {}):
+                        pass
+                except GenerationFailure:
+                    pass
+            sleep(0.05)
+        raise GenerationFailure('PROVIDER_UNAVAILABLE')
+
     def generate(self, context, budget, method, publish):
         start = monotonic()
         deadline = start + budget
@@ -151,6 +172,7 @@ class CodexProvider:
                 "budget_ms": max(100, ceil(remaining() * 1000)),
             }) as response:
                 identifier = generation_id(response)
+            publish({'type': 'generation_created', 'id': identifier})
             with self.request(f"/v1/generations/{identifier}/events", remaining()) as stream:
                 def in_budget(event):
                     remaining()

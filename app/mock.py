@@ -14,6 +14,10 @@ if scenario == "timeout":
     time.sleep(3600)
 elif scenario == "invalid":
     print("assert (")
+elif scenario == "slow_execution":
+    print("import time")
+    print("print('slow started', flush=True)")
+    print("time.sleep(30)")
 elif method == "C":
     print("from hypothesis import strategies as st")
     print("from youtube_dl.utils import match_str")
