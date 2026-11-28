@@ -1,0 +1,136 @@
+{
+    "before":  "7ef787bd4e66165c053f16b3fa9d1dbcaa4add6975a77c70e0142478c56c048d",
+    "stopped_exit_code":  143,
+    "ports":  {
+                  "11434/tcp":  null
+              },
+    "local_manifest_after":  "ce40a49b0aa2b3b607d26a603e0f2db06a256cecbc9cca7adf893ae11a80275a",
+    "restart_ready":  {
+                          "provider":  "Ollama",
+                          "model":  "qwen2.5-coder:3b",
+                          "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                          "quantization":  "Q4_K_M",
+                          "parameters":  {
+                                             "seed":  42,
+                                             "temperature":  0,
+                                             "num_ctx":  4096,
+                                             "num_predict":  1024
+                                         },
+                          "ollama_version":  "0.40.18",
+                          "prompt_version":  "ollama-ac-3",
+                          "schema_version":  "answer-2-required-definitions",
+                          "protocol_version":  "0.1",
+                          "provider_implementation_sha256":  "315121a352ade8c65af4bee049467eb612328918c0a24c68f7462ef39c0ecdc4",
+                          "admitted_environment":  {
+                                                       "os":  "Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 GNU/Linux",
+                                                       "gpu":  "NVIDIA GeForce RTX 2060",
+                                                       "driver":  "610.88",
+                                                       "mode":  "CUDA via Docker GPU-PV; actual per-run offload retained in runtime"
+                                                   },
+                          "deployment":  {
+                                             "runtime":  "Docker Compose Linux/amd64",
+                                             "image":  "ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b",
+                                             "route":  "http://ollama:11434",
+                                             "models":  "E:/Ollama/models",
+                                             "cuda_cache":  "E:/Ollama/cuda-cache; one-time synthetic setup recorded separately",
+                                             "cleanup_observer_sha256":  "0971cceeacaa71912a9edbb15c5f668b2321106ffabf33474585866269aaa4fb"
+                                         },
+                          "ready":  true
+                      },
+    "mounts":  [
+                   {
+                       "Type":  "bind",
+                       "Source":  "E:/Ollama/cuda-cache",
+                       "Destination":  "/cuda-cache",
+                       "Mode":  "",
+                       "RW":  true,
+                       "Propagation":  "rprivate"
+                   },
+                   {
+                       "Type":  "bind",
+                       "Source":  "E:/Ollama/models",
+                       "Destination":  "/models",
+                       "Mode":  "",
+                       "RW":  true,
+                       "Propagation":  "rprivate"
+                   },
+                   {
+                       "Type":  "volume",
+                       "Name":  "compare-auto-generated-tests_ollama-state",
+                       "Source":  "/var/lib/docker/volumes/compare-auto-generated-tests_ollama-state/_data",
+                       "Destination":  "/state",
+                       "Driver":  "local",
+                       "Mode":  "rw",
+                       "RW":  true,
+                       "Propagation":  ""
+                   },
+                   {
+                       "Type":  "bind",
+                       "Source":  "E:\\GIT\\Compare-auto-generated-tests\\checks\\ollama-container\\serve.sh",
+                       "Destination":  "/support/serve.sh",
+                       "Mode":  "ro",
+                       "RW":  false,
+                       "Propagation":  "rprivate"
+                   }
+               ],
+    "upstream_manifest_sha256":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "device_requests":  [
+                            {
+                                "Driver":  "nvidia",
+                                "Count":  1,
+                                "DeviceIDs":  null,
+                                "Capabilities":  [
+                                                     [
+                                                         "gpu"
+                                                     ]
+                                                 ],
+                                "Options":  null
+                            }
+                        ],
+    "gpu":  "NVIDIA GeForce RTX 2060, 6144 MiB, 610.88",
+    "after":  "fcd27cbacd79c8b17eec3a1c8b870ed4cffa3ffd0c046f468bb08cc55ee3a8f6",
+    "recreate_ready":  {
+                           "provider":  "Ollama",
+                           "model":  "qwen2.5-coder:3b",
+                           "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                           "quantization":  "Q4_K_M",
+                           "parameters":  {
+                                              "seed":  42,
+                                              "temperature":  0,
+                                              "num_ctx":  4096,
+                                              "num_predict":  1024
+                                          },
+                           "ollama_version":  "0.40.18",
+                           "prompt_version":  "ollama-ac-3",
+                           "schema_version":  "answer-2-required-definitions",
+                           "protocol_version":  "0.1",
+                           "provider_implementation_sha256":  "315121a352ade8c65af4bee049467eb612328918c0a24c68f7462ef39c0ecdc4",
+                           "admitted_environment":  {
+                                                        "os":  "Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 GNU/Linux",
+                                                        "gpu":  "NVIDIA GeForce RTX 2060",
+                                                        "driver":  "610.88",
+                                                        "mode":  "CUDA via Docker GPU-PV; actual per-run offload retained in runtime"
+                                                    },
+                           "deployment":  {
+                                              "runtime":  "Docker Compose Linux/amd64",
+                                              "image":  "ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b",
+                                              "route":  "http://ollama:11434",
+                                              "models":  "E:/Ollama/models",
+                                              "cuda_cache":  "E:/Ollama/cuda-cache; one-time synthetic setup recorded separately",
+                                              "cleanup_observer_sha256":  "0971cceeacaa71912a9edbb15c5f668b2321106ffabf33474585866269aaa4fb"
+                                          },
+                           "ready":  true
+                       },
+    "capabilities_dropped":  [
+                                 "ALL"
+                             ],
+    "port_bindings":  {
+
+                      },
+    "stop_seconds":  0.38599089999999997,
+    "read_only":  true,
+    "local_manifest_before":  "ce40a49b0aa2b3b607d26a603e0f2db06a256cecbc9cca7adf893ae11a80275a",
+    "privileged":  false,
+    "user":  "65534:65534",
+    "image":  "ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b"
+}

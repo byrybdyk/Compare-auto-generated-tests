@@ -15,21 +15,23 @@ never transfer `.local`, Docker volumes, Codex credentials, gateway tokens,
 certificates/private keys, or a copy of the first computer's run database.
 Build the images locally. Source transfer itself does not prove reproducibility.
 
-Follow [the pinned official portable installation](../checks/ollama/README.md):
-Ollama 0.40.18, official archive SHA-256
-`ca97292ac1e9acc77fcf473bb2741fa6acd12e3798f261b419680068b7cc4c16`.
-Use `OLLAMA_MODELS=E:\Ollama\models` on an adequately sized disk. If the second
+Follow [the pinned official Compose setup](../checks/ollama-container/README.md):
+Ollama0.40.18 Linux/amd64 image digest
+`4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b`.
+No Windows Ollama installation is required. Use E:/Ollama/models and
+E:/Ollama/cuda-cache on an adequately sized disk. If the second
 computer has no E: drive, record and review a local path adjustment rather than
 silently writing weights to C:. Never expose the API to the LAN.
 
 Pull `qwen2.5-coder:3b`, verify digest
 `f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225`,
 Q4_K_M, and the pinned context/options. A changed digest is a failed admission,
-not permission to substitute another model. Run `checks/ollama/start.ps1` from
-the repository root; keep its Windows observer alive. In another terminal:
+not permission to substitute another model. First synthetic CUDA preparation
+is infrastructure setup, recorded separately; experimental T remains120.
+From repository root:
 
 ```powershell
-docker compose up -d --build
+./checks/ollama-container/start.ps1 -InitializeCudaCache
 ./pilots/youtube-dl-1/check.ps1
 ./checks/acceptance/local.ps1
 node ui/acceptance-ollama.mjs
@@ -37,7 +39,7 @@ node ui/acceptance-ollama.mjs
 
 Node/browser checks require `npm ci --prefix ui` and Edge (or a supported
 Playwright browser selected with `BENCHMARK_BROWSER`). Check the UI on loopback
-port 8000, native API on loopback 11434, Worker connectivity, exact model/runtime
+port8000, no host listener on11434, Worker internal connectivity, exact model/runtime
 and no LAN exposure. Verify E: storage and that C: has no model weight files.
 The local suite's real gateway-credential absence check is conditional on a
 configured Codex connection; record when Codex is not configured.
@@ -61,6 +63,7 @@ substitute. A simulated sign-in browser test does not complete #9.
 
 - Second-computer inventory and source commit/archive SHA-256.
 - Official Ollama version, model digest/quantization/options and actual offload.
+- Official image digest, CUDA-cache state and separate initialization duration.
 - Compose/pair/suite results; default/repeated UI sessions and exported ZIPs.
 - Cold/warm stop evidence, restart behavior, persistent data and isolation.
 - Explicit separate Codex status and any deviations or failures.

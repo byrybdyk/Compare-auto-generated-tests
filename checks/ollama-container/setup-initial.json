@@ -1,0 +1,8 @@
+{
+  "purpose": "one_time_synthetic_cuda_setup",
+  "seconds": 129.2770029240055,
+  "model": "qwen2.5-coder:3b",
+  "done": true,
+  "total_duration": 129243306144,
+  "note": "Infrastructure preparation, not an experimental run. Initial empty-cache T=120 failure remains in initial/results.jsonl. Persistent CUDA cache was populated on E:."
+}

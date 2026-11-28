@@ -1,0 +1,11 @@
+{
+  "purpose": "one_time_synthetic_cuda_setup",
+  "seconds": 27.69465372900595,
+  "model": "qwen2.5-coder:3b",
+  "done": true,
+  "total_duration": 27668958376,
+  "absolute_setup_limit_seconds": 240,
+  "native_windows_ollama_running": false,
+  "launcher": "checks/ollama-container/start.ps1 -EnableCodex -InitializeCudaCache",
+  "note": "Verified launcher and prepared persistent cache; no experimental session was created. Initial empty-cache setup remains separately recorded."
+}

@@ -1,0 +1,539 @@
+Couldn't find '/tmp/.ollama/id_ed25519'. Generating new private key.
+Your new public key is: 
+
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHNdoQMpyKbiP3GfimtDylcYUhuWlld0Fohcj5Ktfu+V
+
+time=2026-11-28T10:11:45.273Z level=INFO source=routes.go:2484 msg="server config" env="map[CUDA_VISIBLE_DEVICES: GGML_VK_VISIBLE_DEVICES: GPU_DEVICE_ORDINAL: HIP_VISIBLE_DEVICES: HSA_OVERRIDE_GFX_VERSION: HTTPS_PROXY: HTTP_PROXY: LLAMA_ARG_FIT: LLAMA_ARG_FIT_TARGET: NO_PROXY: OLLAMA_CONTEXT_LENGTH:0 OLLAMA_CREATE_REMOTE:false OLLAMA_DEBUG:INFO OLLAMA_DEBUG_LOG_REQUESTS:false OLLAMA_EDITOR: OLLAMA_FLASH_ATTENTION:false OLLAMA_GO_TEMPLATE:true OLLAMA_GPU_OVERHEAD:0 OLLAMA_HOST:http://0.0.0.0:11434 OLLAMA_IGPU_ENABLE: OLLAMA_KEEP_ALIVE:5m0s OLLAMA_KV_CACHE_TYPE: OLLAMA_LLM_LIBRARY: OLLAMA_LOAD_TIMEOUT:5m0s OLLAMA_MAX_LOADED_MODELS:1 OLLAMA_MAX_QUEUE:512 OLLAMA_MAX_TRANSFER_STREAMS:4 OLLAMA_MODELS:/models OLLAMA_NOHISTORY:false OLLAMA_NOPRUNE:true OLLAMA_NO_CLOUD:true OLLAMA_NUM_PARALLEL:1 OLLAMA_ORIGINS:[http://localhost https://localhost http://localhost:* https://localhost:* http://127.0.0.1 https://127.0.0.1 http://127.0.0.1:* https://127.0.0.1:* http://0.0.0.0 https://0.0.0.0 http://0.0.0.0:* https://0.0.0.0:* app://* file://* tauri://* vscode-webview://* vscode-file://*] OLLAMA_REMOTES:[ollama.com] OLLAMA_SCHED_SPREAD:false OLLAMA_VULKAN:true ROCR_VISIBLE_DEVICES: http_proxy: https_proxy: no_proxy:]"
+time=2026-11-28T10:11:45.273Z level=INFO source=routes.go:2486 msg="Ollama cloud disabled: true"
+time=2026-11-28T10:11:45.287Z level=INFO source=routes.go:2546 msg="Listening on [::]:11434 (version 0.40.18)"
+time=2026-11-28T10:11:45.287Z level=INFO source=model_recommendations.go:177 msg="model recommendations cache sleep scheduled" wait=4h41m57.072138767s consecutive_failures=0
+time=2026-11-28T10:11:45.289Z level=INFO source=runner.go:60 msg="discovering available GPUs..."
+time=2026-11-28T10:11:48.753Z level=INFO source=types.go:32 msg="inference compute" id=0 filter_id=0 library=CUDA compute=7.5 name=CUDA0 description="NVIDIA GeForce RTX 2060" libdirs=ollama,cuda_v13 driver=13.3 pci_id=0000:07:00.0 type=discrete total="6.0 GiB" available="5.0 GiB"
+time=2026-11-28T10:11:48.753Z level=INFO source=routes.go:2596 msg="vram-based default context" total_vram="6.0 GiB" default_num_ctx=4096
+[GIN] 2026/11/28 - 10:11:48 | 200 | 59.252µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:11:48 | 200 | 24.831µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:11:48 | 200 |  180.3ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:11:48 | 200 | 195.67ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:11:50 | 200 | 31.562µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:11:50 | 200 | 434.25ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:11:55 | 200 | 37.092µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:11:55 | 200 | 114.66ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:01 | 200 | 38.562µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:01 | 200 | 121.64ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:06 | 200 | 30.632µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:06 | 200 | 123.12ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:11 | 200 | 21.761µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:11 | 200 | 125.17ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:17 | 200 |   19.4µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:17 | 200 | 119.37ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:22 | 200 | 32.662µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:22 | 200 | 113.22ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:27 | 200 | 29.791µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:27 | 200 | 114.29ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:28 | 200 | 37.731µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:12:28 | 200 | 160.78ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:12:33 | 200 | 21.921µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:33 | 200 | 113.33ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:38 | 200 | 45.872µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:38 | 200 | 118.41ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:43 | 200 |  21.01µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:43 | 200 | 123.18ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:49 | 200 |  28.97µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:49 | 200 | 115.37ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:54 | 200 | 30.001µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:54 | 200 | 111.55ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:12:59 | 200 |  17.76µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:12:59 | 200 | 114.58ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:04 | 200 | 21.591µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:05 | 200 | 114.26ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:10 | 200 | 18.921µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:10 | 200 | 115.75ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:15 | 200 | 20.241µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:15 | 200 | 116.94ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:20 | 200 | 25.361µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:21 | 200 | 113.92ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:26 | 200 | 19.761µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:26 | 200 | 114.07ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:27 | 200 | 28.961µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:13:28 | 200 | 178.04ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:13:28 | 200 | 61.533µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:13:28 | 200 | 172.11ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:13:28 | 200 | 67.192µs |      172.20.0.3 | GET      "/api/ps"
+time=2026-11-28T10:13:29.272Z level=INFO source=sched.go:1248 msg="disabling mmap for llama-server load due to host memory pressure" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba model_size="1.8 GiB" loaded_mmap_size="0 B" headroom="7.5 GiB" system_free="7.8 GiB" system_total="8.0 GiB" predicted_vram="1.9 GiB" available_vram="5.0 GiB"
+time=2026-11-28T10:13:29.272Z level=INFO source=server.go:108 msg="using llama-server for model" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba
+time=2026-11-28T10:13:29.273Z level=INFO source=llama_server.go:494 msg="starting llama-server" cmd="/usr/lib/ollama/llama-server --model /models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba --port 44313 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --load-mode none --flash-attn auto -b 512 -ub 512 --context-shift --keep 4"
+time=2026-11-28T10:13:29.274Z level=INFO source=sched.go:656 msg="system memory" total="8.0 GiB" free="7.8 GiB" free_swap="4.0 GiB"
+time=2026-11-28T10:13:29.274Z level=INFO source=sched.go:663 msg="gpu memory" id=0 library=CUDA available="4.5 GiB" free="5.0 GiB" minimum="457.0 MiB" overhead="0 B"
+time=2026-11-28T10:13:29.274Z level=INFO source=llama_server.go:1147 msg="loading model via llama-server" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba
+time=2026-11-28T10:13:29.274Z level=INFO source=llama_server.go:1400 msg="waiting for llama-server to start responding"
+time=2026-11-28T10:13:29.274Z level=WARN source=llama_server.go:1406 msg="client connection closed before llama-server finished loading, aborting load"
+time=2026-11-28T10:13:29.274Z level=INFO source=sched.go:684 msg="Load failed" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba error="timed out waiting for llama-server to start: context canceled"
+[GIN] 2026/11/28 - 10:13:29 | 499 |    1.18s |      172.20.0.3 | POST     "/api/chat"
+[GIN] 2026/11/28 - 10:13:31 | 200 | 20.541µs |       127.0.0.1 | HEAD     "/"
+time=2026-11-28T10:13:31.575Z level=INFO source=sched.go:1248 msg="disabling mmap for llama-server load due to host memory pressure" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba model_size="1.8 GiB" loaded_mmap_size="0 B" headroom="7.5 GiB" system_free="7.7 GiB" system_total="8.0 GiB" predicted_vram="1.9 GiB" available_vram="5.0 GiB"
+time=2026-11-28T10:13:31.575Z level=INFO source=server.go:108 msg="using llama-server for model" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba
+time=2026-11-28T10:13:31.575Z level=INFO source=llama_server.go:494 msg="starting llama-server" cmd="/usr/lib/ollama/llama-server --model /models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba --port 37257 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --load-mode none --flash-attn auto -b 512 -ub 512 --context-shift --keep 4"
+time=2026-11-28T10:13:31.576Z level=INFO source=sched.go:656 msg="system memory" total="8.0 GiB" free="7.7 GiB" free_swap="4.0 GiB"
+time=2026-11-28T10:13:31.576Z level=INFO source=sched.go:663 msg="gpu memory" id=0 library=CUDA available="4.5 GiB" free="5.0 GiB" minimum="457.0 MiB" overhead="0 B"
+time=2026-11-28T10:13:31.576Z level=INFO source=llama_server.go:1147 msg="loading model via llama-server" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba
+time=2026-11-28T10:13:31.576Z level=INFO source=llama_server.go:1400 msg="waiting for llama-server to start responding"
+time=2026-11-28T10:13:31.576Z level=INFO source=llama_server.go:1455 msg="waiting for llama-server to become available" status="llm server not responding"
+srv  llama_server: initializing ...
+load_backend: loaded CPU backend from /usr/lib/ollama/libggml-cpu-haswell.so
+[GIN] 2026/11/28 - 10:13:31 | 200 | 120.68ms |       127.0.0.1 | POST     "/api/show"
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 6143 MiB):
+  Device 0: NVIDIA GeForce RTX 2060, compute capability 7.5, VMM: yes, VRAM: 6143 MiB
+load_backend: loaded CUDA backend from /usr/lib/ollama/cuda_v13/libggml-cuda.so
+cmn  common_param: common_params_print_info: build 1 (f5e6915c2) with GNU 13.3.1 for Linux x86_64
+cmn  common_param: common_params_print_info: verbosity = 4 (adjust with the `-lv N` CLI arg)
+cmn  common_param: device_info:
+cmn  common_param:   - CPU     : AMD Ryzen 7 5700X 8-Core Processor (15953 MiB, 15953 MiB free)
+cmn  common_param:   - CUDA0   : NVIDIA GeForce RTX 2060 (6143 MiB, 5104 MiB free)
+cmn  common_param: system_info: n_threads = 8 (n_threads_batch = 8) / 16 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | REPACK = 1 | CUDA : ARCHS = 750,800,860,870,890,900,1000,1030,1100,1200,1210 | USE_GRAPHS = 1 | FA_QUANTS = q4_0-q4_0,q8_0-q8_0,f16-f16,bf16-bf16,f8_e4m3-f8_e4m3 | 
+srv  init_listene: The UI is disabled
+srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable
+srv          init: using 15 threads for HTTP server
+srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+srv    load_model: loading model '/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba'
+srv    load_model: local path '/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba'
+cmn  common_fit_a: fitting params to device memory ...
+cmn  common_fit_a: (for bugs during this step try to reproduce them with -fit off, or provide --verbose logs if the bug only occurs with -fit on)
+common_params_fit_impl: getting device memory data for initial parameters:
+time=2026-11-28T10:13:32.079Z level=INFO source=llama_server.go:1455 msg="waiting for llama-server to become available" status="llm server loading model"
+common_memory_breakdown_print: | memory breakdown [MiB] | total   free    self   model   context   compute    unaccounted |
+common_memory_breakdown_print: |   - CUDA0 (RTX 2060)   |  6143 = 5104 + (2063 =  1834 +     144 +      84) +       -1023 |
+common_memory_breakdown_print: |   - Host               |                  263 =   243 +       0 +      20                |
+common_params_fit_impl: projected to use 2063 MiB of device memory vs. 5104 MiB of free device memory
+common_params_fit_impl: will leave 3040 >= 1024 MiB of free device memory, no changes needed
+common_fit_params: successfully fit params to free device memory
+common_fit_params: fitting params to free memory took 0.43 seconds
+llama_model_loader: loaded meta data with 35 key-value pairs and 434 tensors from /models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba (version GGUF V3 (latest))
+llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+llama_model_loader: - kv   0:                       general.architecture str              = qwen2
+llama_model_loader: - kv   1:                               general.type str              = model
+llama_model_loader: - kv   2:                               general.name str              = Qwen2.5 Coder 3B Instruct
+llama_model_loader: - kv   3:                           general.finetune str              = Instruct
+llama_model_loader: - kv   4:                           general.basename str              = Qwen2.5-Coder
+llama_model_loader: - kv   5:                         general.size_label str              = 3B
+llama_model_loader: - kv   6:                            general.license str              = other
+llama_model_loader: - kv   7:                       general.license.name str              = qwen-research
+llama_model_loader: - kv   8:                       general.license.link str              = https://huggingface.co/Qwen/Qwen2.5-C...
+llama_model_loader: - kv   9:                   general.base_model.count u32              = 1
+llama_model_loader: - kv  10:                  general.base_model.0.name str              = Qwen2.5 Coder 3B
+llama_model_loader: - kv  11:          general.base_model.0.organization str              = Qwen
+llama_model_loader: - kv  12:              general.base_model.0.repo_url str              = https://huggingface.co/Qwen/Qwen2.5-C...
+llama_model_loader: - kv  13:                               general.tags arr[str,6]       = ["code", "codeqwen", "chat", "qwen", ...
+llama_model_loader: - kv  14:                          general.languages arr[str,1]       = ["en"]
+llama_model_loader: - kv  15:                          qwen2.block_count u32              = 36
+llama_model_loader: - kv  16:                       qwen2.context_length u32              = 32768
+llama_model_loader: - kv  17:                     qwen2.embedding_length u32              = 2048
+llama_model_loader: - kv  18:                  qwen2.feed_forward_length u32              = 11008
+llama_model_loader: - kv  19:                 qwen2.attention.head_count u32              = 16
+llama_model_loader: - kv  20:              qwen2.attention.head_count_kv u32              = 2
+llama_model_loader: - kv  21:                       qwen2.rope.freq_base f32              = 1000000.000000
+llama_model_loader: - kv  22:     qwen2.attention.layer_norm_rms_epsilon f32              = 0.000001
+llama_model_loader: - kv  23:                          general.file_type u32              = 15
+llama_model_loader: - kv  24:                       tokenizer.ggml.model str              = gpt2
+llama_model_loader: - kv  25:                         tokenizer.ggml.pre str              = qwen2
+llama_model_loader: - kv  26:                      tokenizer.ggml.tokens arr[str,151936]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+llama_model_loader: - kv  27:                  tokenizer.ggml.token_type arr[i32,151936]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+llama_model_loader: - kv  28:                      tokenizer.ggml.merges arr[str,151387]  = ["Ġ Ġ", "ĠĠ ĠĠ", "i n", "Ġ t",...
+llama_model_loader: - kv  29:                tokenizer.ggml.eos_token_id u32              = 151645
+llama_model_loader: - kv  30:            tokenizer.ggml.padding_token_id u32              = 151643
+llama_model_loader: - kv  31:                tokenizer.ggml.bos_token_id u32              = 151643
+llama_model_loader: - kv  32:               tokenizer.ggml.add_bos_token bool             = false
+llama_model_loader: - kv  33:                    tokenizer.chat_template str              = {%- if tools %}\n    {{- '<|im_start|>...
+llama_model_loader: - kv  34:               general.quantization_version u32              = 2
+llama_model_loader: - type  f32:  181 tensors
+llama_model_loader: - type q4_K:  216 tensors
+llama_model_loader: - type q6_K:   37 tensors
+print_info: file format = GGUF V3 (latest)
+print_info: file type   = Q4_K - Medium
+print_info: file size   = 1.79 GiB (4.99 BPW) 
+llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 2060) (0000:07:00.0) - 5104 MiB free
+load: 0 unused tokens
+load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+load: printing all EOG tokens:
+load:   - 128247 ('</s>')
+load:   - 151643 ('<|endoftext|>')
+load:   - 151645 ('<|im_end|>')
+load:   - 151662 ('<|fim_pad|>')
+load:   - 151663 ('<|repo_name|>')
+load:   - 151664 ('<|file_sep|>')
+load: special tokens cache size = 23
+load: token to piece cache size = 0.9310 MB
+print_info: arch                  = qwen2
+print_info: vocab_only            = 0
+print_info: no_alloc              = 0
+print_info: n_ctx_train           = 32768
+print_info: n_embd_inp            = 2048
+print_info: n_embd                = 2048
+print_info: n_embd_out            = 2048
+print_info: n_layer               = 36
+print_info: n_layer_all           = 36
+print_info: n_head                = 16
+print_info: n_head_kv             = 2
+print_info: n_rot                 = 128
+print_info: n_swa                 = 0
+print_info: is_swa_any            = 0
+print_info: non_causal_type       = 0
+print_info: n_embd_head_k         = 128
+print_info: n_embd_head_v         = 128
+print_info: n_gqa                 = 8
+print_info: n_embd_k_gqa          = 256
+print_info: n_embd_v_gqa          = 256
+print_info: f_norm_eps            = 0.0e+00
+print_info: f_norm_rms_eps        = 1.0e-06
+print_info: f_clamp_kqv           = 0.0e+00
+print_info: f_max_alibi_bias      = 0.0e+00
+print_info: f_logit_scale         = 0.0e+00
+print_info: f_attn_scale          = 0.0e+00
+print_info: f_attn_value_scale    = 0.0000
+print_info: n_ff                  = 11008
+print_info: n_expert              = 0
+print_info: n_expert_used         = 0
+print_info: n_expert_groups       = 0
+print_info: n_group_used          = 0
+print_info: causal attn           = 1
+print_info: pooling type          = -1
+print_info: rope type             = 2
+print_info: rope scaling          = linear
+print_info: freq_base_train       = 1000000.0
+print_info: freq_scale_train      = 1
+print_info: n_ctx_orig_yarn       = 32768
+print_info: rope_yarn_log_mul     = 0.0000
+print_info: rope_finetuned        = unknown
+print_info: model type            = 3B
+print_info: model params          = 3.09 B
+print_info: general.name          = Qwen2.5 Coder 3B Instruct
+print_info: vocab type            = BPE
+print_info: n_vocab               = 151936
+print_info: n_merges              = 151387
+print_info: BOS token             = 151643 '<|endoftext|>'
+print_info: EOS token             = 151645 '<|im_end|>'
+print_info: EOT token             = 151645 '<|im_end|>'
+print_info: PAD token             = 151643 '<|endoftext|>'
+print_info: LF token              = 198 'Ċ'
+print_info: FIM PRE token         = 151659 '<|fim_prefix|>'
+print_info: FIM SUF token         = 151661 '<|fim_suffix|>'
+print_info: FIM MID token         = 151660 '<|fim_middle|>'
+print_info: FIM PAD token         = 151662 '<|fim_pad|>'
+print_info: FIM REP token         = 151663 '<|repo_name|>'
+print_info: FIM SEP token         = 151664 '<|file_sep|>'
+print_info: EOG token             = 128247 '</s>'
+print_info: EOG token             = 151643 '<|endoftext|>'
+print_info: EOG token             = 151645 '<|im_end|>'
+print_info: EOG token             = 151662 '<|fim_pad|>'
+print_info: EOG token             = 151663 '<|repo_name|>'
+print_info: EOG token             = 151664 '<|file_sep|>'
+print_info: max token length      = 256
+load_tensors: loading model tensors, this can take a while... (load_mode = none)
+load_tensors: offloading output layer to GPU
+load_tensors: offloading 35 repeating layers to GPU
+load_tensors: offloaded 37/37 layers to GPU
+load_tensors:        CUDA0 model buffer size =  1834.83 MiB
+load_tensors:    CUDA_Host model buffer size =   243.43 MiB
+[GIN] 2026/11/28 - 10:13:36 | 200 | 20.461µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:37 | 200 | 130.24ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:42 | 200 | 28.181µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:42 | 200 | 132.75ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:47 | 200 | 20.101µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:47 | 200 | 128.15ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:52 | 200 | 22.261µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:13:52 | 200 | 121.33ms |       127.0.0.1 | POST     "/api/show"
+cmn  common_init_: added </s> logit bias = -inf
+cmn  common_init_: added <|endoftext|> logit bias = -inf
+cmn  common_init_: added <|im_end|> logit bias = -inf
+cmn  common_init_: added <|fim_pad|> logit bias = -inf
+cmn  common_init_: added <|repo_name|> logit bias = -inf
+cmn  common_init_: added <|file_sep|> logit bias = -inf
+llama_context: constructing llama_context
+llama_context: n_seq_max             = 1
+llama_context: n_ctx                 = 4096
+llama_context: n_ctx_seq             = 4096
+llama_context: n_batch               = 512
+llama_context: n_ubatch              = 512
+llama_context: causal_attn           = 1
+llama_context: flash_attn            = auto
+llama_context: kv_unified            = false
+llama_context: freq_base             = 1000000.0
+llama_context: freq_scale            = 1
+llama_context: n_rs_seq              = 0
+llama_context: n_outputs_max         = 1
+llama_context: n_outputs_max_per_seq = 1
+llama_context: n_ctx_seq (4096) < n_ctx_train (32768) -- the full capacity of the model will not be utilized
+llama_context:  CUDA_Host  output buffer size =     0.58 MiB
+llama_kv_cache:      CUDA0 KV buffer size =   144.00 MiB
+llama_kv_cache: size =  144.00 MiB (  4096 cells,  36 layers,  1/1 seqs), K (f16):   72.00 MiB, V (f16):   72.00 MiB
+llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 128
+llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 128
+sched_reserve: reserving ...
+resolve_fused_ops: Flash Attention enabled
+resolve_fused_ops: resolving fused DeepSeek V4 HC support:
+resolve_fused_ops: fused DeepSeek V4 HC pre enabled
+resolve_fused_ops: fused DeepSeek V4 HC comb enabled
+resolve_fused_ops: fused DeepSeek V4 HC post enabled
+sched_reserve:      CUDA0 compute buffer size =    84.51 MiB
+sched_reserve:  CUDA_Host compute buffer size =    20.02 MiB
+sched_reserve: graph: nodes = 1233, splits = 2, input objects = 4, input tensors = 9
+sched_reserve: reserve took 23.64 ms, sched copies = 1
+cmn          init: llama threadpool init, n_threads = 8
+cmn  common_init_: warming up the model with an empty run - please wait ... (--no-warmup to disable)
+srv    load_model: initializing, n_slots = 1, n_ctx_slot = 4096, kv_unified = 'false'
+spec common_specu: no implementations specified for speculative decoding
+slot   load_model: id  0 | task -1 | new slot, n_ctx = 4096
+srv    load_model: prompt cache is enabled, size limit: 8192 MiB
+srv    load_model: use `--cache-ram 0` to disable the prompt cache
+srv    load_model: for more info see https://github.com/ggml-org/llama.cpp/pull/16391
+srv    load_model: context checkpoints enabled, max = 32, min spacing = 8192
+srv          init: idle slots will be saved to prompt cache upon starting a new task
+srv          init: init: chat template, example_format: '<|im_start|>system
+You are a helpful assistant<|im_end|>
+<|im_start|>user
+Hello<|im_end|>
+<|im_start|>assistant
+Hi there<|im_end|>
+<|im_start|>user
+How are you?<|im_end|>
+<|im_start|>assistant
+'
+srv          init: init: chat template, thinking = 0
+srv          init: preserve_reasoning kwarg: not supported by template
+srv  server_run_i: model loaded
+srv  server_on_li: listening on http://127.0.0.1:37257
+srv  update_slots: all slots are idle
+time=2026-11-28T10:13:56.947Z level=INFO source=llama_server.go:1467 msg="llama-server started in 25.37 seconds"
+time=2026-11-28T10:13:56.947Z level=INFO source=images.go:431 msg="template selection" model=registry.ollama.ai/library/qwen2.5-coder:3b selected=go_template renderer="" parser="" go_template="[completion tools insert]" chat_template="[tools completion]" harmony=null renderer_parser=null
+time=2026-11-28T10:13:56.947Z level=INFO source=sched.go:779 msg="loaded runners" count=1
+time=2026-11-28T10:13:56.947Z level=INFO source=llama_server.go:1400 msg="waiting for llama-server to start responding"
+time=2026-11-28T10:13:56.948Z level=INFO source=llama_server.go:1467 msg="llama-server started in 25.37 seconds"
+srv  server_strea: conv_id= (empty=1)
+slot       select: id  0 | task -1 |  - skipping, slot is empty
+slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+srv  update_promp: updating prompt cache
+srv          load:  - looking for better prompt, base f_keep = -1.000, f_sim = 0.000
+srv        update:  - cache state: 0 prompts, 0.000 MiB (limits: 8192.000 MiB, 4096 tokens, 8589934592 est)
+srv  update_promp: prompt cache update took 0.01 ms
+slot launch_slot_: id  0 | task -1 | sampler chain: logits -> ?penalties -> ?dry -> ?top-n-sigma -> top-k -> ?typical -> top-p -> ?min-p -> ?xtc -> temp-ext -> greedy 
+slot launch_slot_: id  0 | task -1 | sampler params: 
+	repeat_last_n = 64, repeat_penalty = 1.000, frequency_penalty = 0.000, presence_penalty = 0.000
+	dry_multiplier = 0.000, dry_base = 1.750, dry_allowed_length = 2, dry_penalty_last_n = 64
+	top_k = 40, top_p = 0.900, min_p = 0.000, xtc_probability = 0.000, xtc_threshold = 0.100, typical_p = 1.000, top_n_sigma = -1.000, temp = 0.000
+	mirostat = 0, mirostat_lr = 0.100, mirostat_ent = 5.000, adaptive_target = -1.000, adaptive_decay = 0.900
+slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+slot   operator(): id  0 | task 0 | new prompt, n_ctx_slot = 4096, n_keep = 4, task.n_tokens = 1722
+slot   operator(): id  0 | task 0 | cached n_tokens = 0, memory_seq_rm [0, end)
+slot   operator(): id  0 | task 0 | cached n_tokens = 512, memory_seq_rm [512, end)
+slot   operator(): id  0 | task 0 | cached n_tokens = 1024, memory_seq_rm [1024, end)
+slot   operator(): id  0 | task 0 | cached n_tokens = 1536, memory_seq_rm [1536, end)
+slot init_sampler: id  0 | task 0 | init sampler, took 0.17 ms, tokens: text = 1722, total = 1722
+[GIN] 2026/11/28 - 10:13:58 | 200 | 19.171µs |       127.0.0.1 | HEAD     "/"
+slot print_timing: id  0 | task 0 | prompt eval time =    1355.22 ms /  1722 tokens (    0.79 ms per token,  1270.64 tokens per second)
+slot print_timing: id  0 | task 0 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+slot print_timing: id  0 | task 0 |       total time =    1355.22 ms /  1723 tokens
+slot print_timing: id  0 | task 0 |    graphs reused =          1
+slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+slot      release: id  0 | task 0 | stop processing: n_tokens = 1722, truncated = 0
+srv  update_slots: all slots are idle
+[GIN] 2026/11/28 - 10:13:58 | 200 |   27.78s |      172.20.0.3 | POST     "/api/chat"
+[GIN] 2026/11/28 - 10:13:58 | 200 | 114.21ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:13:59 | 200 | 31.291µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:13:59 | 200 | 192.54ms |      172.20.0.3 | GET      "/api/tags"
+srv  server_strea: conv_id= (empty=1)
+WARNING: JSON schema conversion was incomplete: pattern ^from youtube_dl\.utils import match_str\nCHECK = [\s\S]+\ndef oracle\([\s\S]+\ndef strategy\(\):[\s\S]+$ is not supported (unsupported escape in character class: \s), accepting any string
+slot       select: id  0 | task -1 |  - checking sim = 0.001 (3/2262) > 0.100
+slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 1722, t_last = 103196605276
+srv  update_promp: updating prompt cache
+srv   prompt_save:  - saving prompt with length 1722, total state size = 60.560 MiB (draft: 0.000 MiB)
+slot  prompt_save: id  0 | task -1 | prompt cache save took 45.71 ms
+srv          load:  - looking for better prompt, base f_keep = 0.002, f_sim = 0.001
+srv          load:    - prompt with length    1722, lcp =       3, f_keep = 0.002, f_sim = 0.001
+srv        update:  - cache state: 1 prompts, 60.560 MiB (limits: 8192.000 MiB, 4096 tokens, 232937 est)
+srv        update:    - prompt 0x43ccadb0:    1722 tokens, checkpoints:  0,    60.560 MiB
+srv  update_promp: prompt cache update took 45.76 ms
+slot launch_slot_: id  0 | task -1 | sampler chain: logits -> ?penalties -> ?dry -> ?top-n-sigma -> top-k -> ?typical -> top-p -> ?min-p -> ?xtc -> temp-ext -> greedy 
+slot launch_slot_: id  0 | task -1 | sampler params: 
+	repeat_last_n = 64, repeat_penalty = 1.000, frequency_penalty = 0.000, presence_penalty = 0.000
+	dry_multiplier = 0.000, dry_base = 1.750, dry_allowed_length = 2, dry_penalty_last_n = 64
+	top_k = 40, top_p = 0.900, min_p = 0.000, xtc_probability = 0.000, xtc_threshold = 0.100, typical_p = 1.000, top_n_sigma = -1.000, temp = 0.000
+	mirostat = 0, mirostat_lr = 0.100, mirostat_ent = 5.000, adaptive_target = -1.000, adaptive_decay = 0.900
+slot launch_slot_: id  0 | task 5 | processing task, is_child = 0
+slot   operator(): id  0 | task 5 | new prompt, n_ctx_slot = 4096, n_keep = 4, task.n_tokens = 2262
+slot   operator(): id  0 | task 5 | cached n_tokens = 3, memory_seq_rm [3, end)
+slot   operator(): id  0 | task 5 | cached n_tokens = 515, memory_seq_rm [515, end)
+[GIN] 2026/11/28 - 10:13:59 | 500 | 284.22ms |      172.20.0.3 | POST     "/api/chat"
+[GIN] 2026/11/28 - 10:13:59 | 200 | 33.511µs |      172.20.0.3 | GET      "/api/version"
+slot   operator(): id  0 | task 5 | cached n_tokens = 1027, memory_seq_rm [1027, end)
+[GIN] 2026/11/28 - 10:13:59 | 200 | 198.35ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:13:59 | 200 | 38.112µs |      172.20.0.3 | GET      "/api/ps"
+slot   operator(): id  0 | task 5 | cached n_tokens = 1539, memory_seq_rm [1539, end)
+srv  server_strea: conv_id= (empty=1)
+slot       select: id  0 | task 5 |  - skipping, is_processing = 1
+slot   operator(): id  0 | task 5 | cached n_tokens = 2051, memory_seq_rm [2051, end)
+slot init_sampler: id  0 | task 5 | init sampler, took 0.22 ms, tokens: text = 2262, total = 2262
+srv          stop: cancel task, id_task = 5
+slot      release: id  0 | task 5 | stop processing: n_tokens = 2262, truncated = 0
+slot       select: id  0 | task -1 |  - checking sim = 0.094 (3/32) > 0.100
+slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 2262, t_last = 103198890554
+srv  update_promp: updating prompt cache
+srv   prompt_save:  - saving prompt with length 2262, total state size = 79.550 MiB (draft: 0.000 MiB)
+slot  prompt_save: id  0 | task -1 | prompt cache save took 75.23 ms
+srv          load:  - looking for better prompt, base f_keep = 0.001, f_sim = 0.094
+srv          load:    - prompt with length    1722, lcp =      26, f_keep = 0.015, f_sim = 0.812
+srv          load:    - prompt with length    2262, lcp =       3, f_keep = 0.001, f_sim = 0.094
+srv        update:  - cache state: 2 prompts, 140.110 MiB (limits: 8192.000 MiB, 4096 tokens, 232938 est)
+srv        update:    - prompt 0x43ccadb0:    1722 tokens, checkpoints:  0,    60.560 MiB
+srv        update:    - prompt 0x464a17b0:    2262 tokens, checkpoints:  0,    79.550 MiB
+srv  update_promp: prompt cache update took 75.29 ms
+slot launch_slot_: id  0 | task -1 | sampler chain: logits -> ?penalties -> ?dry -> ?top-n-sigma -> top-k -> ?typical -> top-p -> ?min-p -> ?xtc -> temp-ext -> greedy 
+slot launch_slot_: id  0 | task -1 | sampler params: 
+	repeat_last_n = 64, repeat_penalty = 1.000, frequency_penalty = 0.000, presence_penalty = 0.000
+	dry_multiplier = 0.000, dry_base = 1.750, dry_allowed_length = 2, dry_penalty_last_n = 64
+	top_k = 40, top_p = 0.900, min_p = 0.000, xtc_probability = 0.000, xtc_threshold = 0.100, typical_p = 1.000, top_n_sigma = -1.000, temp = 0.000
+	mirostat = 0, mirostat_lr = 0.100, mirostat_ent = 5.000, adaptive_target = -1.000, adaptive_decay = 0.900
+slot launch_slot_: id  0 | task 10 | processing task, is_child = 0
+slot   operator(): id  0 | task 10 | new prompt, n_ctx_slot = 4096, n_keep = 4, task.n_tokens = 32
+slot   operator(): id  0 | task 10 | cached n_tokens = 3, memory_seq_rm [3, end)
+slot init_sampler: id  0 | task 10 | init sampler, took 0.01 ms, tokens: text = 32, total = 32
+slot print_timing: id  0 | task 10 | prompt eval time =      29.34 ms /    29 tokens (    1.01 ms per token,   988.45 tokens per second)
+slot print_timing: id  0 | task 10 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+slot print_timing: id  0 | task 10 |       total time =      29.34 ms /    30 tokens
+slot print_timing: id  0 | task 10 |    graphs reused =          1
+slot print_timing: id  0 | task 10 |   graph reallocs =          0    /     0        (same size) / (changed size)
+slot      release: id  0 | task 10 | stop processing: n_tokens = 32, truncated = 0
+srv  update_slots: all slots are idle
+[GIN] 2026/11/28 - 10:14:00 | 200 |  736.1ms |      172.20.0.3 | POST     "/api/chat"
+[GIN] 2026/11/28 - 10:14:01 | 200 |  60.92ms |      172.20.0.3 | POST     "/api/chat"
+[GIN] 2026/11/28 - 10:14:02 | 200 | 41.152µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:14:02 | 200 | 163.76ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:14:03 | 200 | 19.321µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:03 | 200 | 146.07ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:03 | 200 | 36.651µs |      172.20.0.3 | GET      "/api/version"
+[GIN] 2026/11/28 - 10:14:04 | 200 | 191.66ms |      172.20.0.3 | GET      "/api/tags"
+[GIN] 2026/11/28 - 10:14:04 | 200 | 23.141µs |      172.20.0.3 | GET      "/api/ps"
+time=2026-11-28T10:14:04.171Z level=INFO source=sched.go:1248 msg="disabling mmap for llama-server load due to host memory pressure" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba model_size="1.8 GiB" loaded_mmap_size="0 B" headroom="7.5 GiB" system_free="7.8 GiB" system_total="8.0 GiB" predicted_vram="1.9 GiB" available_vram="5.0 GiB"
+time=2026-11-28T10:14:04.172Z level=INFO source=server.go:108 msg="using llama-server for model" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba
+time=2026-11-28T10:14:04.172Z level=INFO source=llama_server.go:494 msg="starting llama-server" cmd="/usr/lib/ollama/llama-server --model /models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba --port 35477 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --load-mode none --flash-attn auto -b 512 -ub 512 --context-shift --keep 4"
+time=2026-11-28T10:14:04.173Z level=INFO source=sched.go:656 msg="system memory" total="8.0 GiB" free="7.8 GiB" free_swap="4.0 GiB"
+time=2026-11-28T10:14:04.173Z level=INFO source=sched.go:663 msg="gpu memory" id=0 library=CUDA available="4.5 GiB" free="5.0 GiB" minimum="457.0 MiB" overhead="0 B"
+time=2026-11-28T10:14:04.173Z level=INFO source=llama_server.go:1147 msg="loading model via llama-server" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba
+time=2026-11-28T10:14:04.173Z level=INFO source=llama_server.go:1400 msg="waiting for llama-server to start responding"
+time=2026-11-28T10:14:04.173Z level=WARN source=llama_server.go:1406 msg="client connection closed before llama-server finished loading, aborting load"
+time=2026-11-28T10:14:04.173Z level=INFO source=sched.go:684 msg="Load failed" model=/models/blobs/sha256-4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba error="timed out waiting for llama-server to start: context canceled"
+[GIN] 2026/11/28 - 10:14:04 | 499 |    1.94s |      172.20.0.3 | POST     "/api/chat"
+[GIN] 2026/11/28 - 10:14:08 | 200 | 23.821µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:08 | 200 |  112.3ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:14 | 200 | 24.101µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:14 | 200 |  110.1ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:19 | 200 | 23.111µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:19 | 200 |  114.6ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:24 | 200 | 27.901µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:24 | 200 | 114.69ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:30 | 200 | 21.071µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:30 | 200 | 115.27ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:35 | 200 | 36.742µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:35 | 200 |  115.5ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:40 | 200 | 23.031µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:40 | 200 | 118.34ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:46 | 200 | 29.211µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:46 | 200 |  114.1ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:51 | 200 | 20.171µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:51 | 200 | 116.42ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:14:56 | 200 | 23.481µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:14:56 | 200 |    121ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:01 | 200 | 22.361µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:02 | 200 | 112.61ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:07 | 200 | 19.401µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:07 | 200 | 114.57ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:12 | 200 | 35.831µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:12 | 200 |  112.6ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:17 | 200 | 27.251µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:17 | 200 | 113.23ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:23 | 200 | 20.591µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:23 | 200 | 114.26ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:28 | 200 |  18.49µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:28 | 200 | 111.61ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:33 | 200 | 24.971µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:33 | 200 | 120.15ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:39 | 200 |  19.12µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:39 | 200 | 112.13ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:44 | 200 | 20.741µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:44 | 200 | 111.91ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:49 | 200 |  19.08µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:49 | 200 | 113.19ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:15:54 | 200 | 19.291µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:15:55 | 200 | 113.05ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:00 | 200 | 17.751µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:00 | 200 | 112.93ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:05 | 200 |  20.03µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:05 | 200 | 114.78ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:10 | 200 | 22.961µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:11 | 200 | 114.12ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:16 | 200 |  18.83µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:16 | 200 | 114.46ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:21 | 200 | 18.651µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:21 | 200 | 115.24ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:26 | 200 |  21.06µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:26 | 200 | 114.94ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:32 | 200 | 19.131µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:32 | 200 | 113.35ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:37 | 200 | 19.911µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:37 | 200 |  119.9ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:42 | 200 | 22.721µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:42 | 200 | 114.44ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:48 | 200 | 35.281µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:48 | 200 | 117.91ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:53 | 200 | 20.811µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:53 | 200 | 116.61ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:16:58 | 200 |  18.02µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:16:58 | 200 | 113.33ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:03 | 200 | 18.421µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:04 | 200 | 126.45ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:09 | 200 |  18.56µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:09 | 200 | 115.52ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:14 | 200 | 24.911µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:14 | 200 | 114.35ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:19 | 200 | 36.661µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:20 | 200 | 113.15ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:25 | 200 | 22.121µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:25 | 200 | 114.72ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:30 | 200 | 22.971µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:30 | 200 | 113.07ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:35 | 200 |  17.98µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:35 | 200 |  118.8ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:41 | 200 | 21.891µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:41 | 200 | 116.23ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:46 | 200 | 24.401µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:46 | 200 |  114.8ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:51 | 200 | 18.611µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:51 | 200 | 118.86ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:17:57 | 200 | 21.411µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:17:57 | 200 | 112.62ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:02 | 200 | 19.231µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:02 | 200 | 113.53ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:07 | 200 | 18.791µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:07 | 200 | 114.59ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:12 | 200 | 19.721µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:13 | 200 | 113.99ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:18 | 200 | 22.421µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:18 | 200 | 116.26ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:23 | 200 | 22.121µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:23 | 200 | 116.05ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:28 | 200 | 20.671µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:28 | 200 | 106.17ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:34 | 200 | 27.501µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:34 | 200 |  116.5ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:39 | 200 | 27.021µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:39 | 200 | 114.61ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:44 | 200 | 18.551µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:44 | 200 | 115.18ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:50 | 200 | 19.202µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:50 | 200 | 114.38ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:18:55 | 200 | 23.282µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:18:55 | 200 | 113.44ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:19:00 | 200 | 20.761µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:19:00 | 200 | 114.86ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:19:06 | 200 | 27.161µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:19:06 | 200 | 117.76ms |       127.0.0.1 | POST     "/api/show"
+[GIN] 2026/11/28 - 10:19:11 | 200 | 20.171µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/11/28 - 10:19:11 | 200 | 126.28ms |       127.0.0.1 | POST     "/api/show"

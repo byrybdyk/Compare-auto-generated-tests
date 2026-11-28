@@ -1,0 +1,1 @@
+Browser fixture, pilot, replay and exploration passed.

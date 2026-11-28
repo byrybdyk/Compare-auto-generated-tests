@@ -1,5 +1,24 @@
 # v0.1 development progress
 
+## #20 Compose GPU Ollama
+
+User-approved deployment change: official0.40.18 Linux/amd64 image pinned by
+digest, unprivileged GPU service, E: model/cache persistence, private DNS/API,
+health/restart and container cleanup evidence. Provider/prompts/model/options,
+Runner/protocol preserved. Historical Windows data retained. Empty-cache request
+hit120s; explicit setup129.277s is infrastructure, not experimental G. Prepared
+cache8/8 synthetic A/C passed; cold56.49/32.04s, warm1.23–10.12s. Three warm and
+three cold cancellations plus1s deadline verified. UI: AFullINVALID_RESULT,
+AShortD0/F1, C INCOMPATIBLE/UNKNOWN. 60unit tests and18 regression steps passed;
+lifecycle/persistence and independent Mock outage checks passed. Owned native
+serve/observer stopped after acceptance; Docker Ollama and saved Codex ready.
+[Report](checks/ollama-container/report.md). #16/#9 stay open, no release.
+
+Final restart fault tests additionally verify cancellation across a paused Go
+backend and replacement namespace, without model reload/new generation. Same/
+too-early instances are rejected; late events cannot bypass cleanup. Final61unit
+tests and production cancellation/deadline/Mock boundary rechecks passed.
+
 ## #16 local acceptance, external gates open
 
 All 18 automated local steps and 7 pair/recovery/cancellation checks passed.

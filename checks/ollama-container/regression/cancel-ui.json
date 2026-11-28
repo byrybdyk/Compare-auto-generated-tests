@@ -1,0 +1,104 @@
+{
+  "first": {
+    "id": "38f99118cc224c639be2d5dffde9e325",
+    "runs": [
+      {
+        "id": "59ad6eab317b4bf89bda7f55a79841e1",
+        "number": 1,
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "youtube-dl-1",
+          "scenario": "timeout",
+          "budget": 120,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "status": "CANCELLED_DURING_EXECUTION",
+        "attempts": 1,
+        "next_probe_at": null,
+        "generation_spent": 0
+      },
+      {
+        "id": "0db962fa620d40b08f0a9eadf2f626f6",
+        "number": 2,
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "youtube-dl-1",
+          "scenario": "timeout",
+          "budget": 120,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "status": "CANCELLED_BEFORE_START",
+        "attempts": 0,
+        "next_probe_at": null,
+        "generation_spent": 0
+      }
+    ],
+    "summary": {
+      "planned": 2,
+      "started": 1,
+      "completed": 0,
+      "terminal": 2,
+      "cancelled_before_start": 1,
+      "cancelled_during_execution": 1,
+      "intermediate_denominator": 1,
+      "cancel_requested_at": "2026-11-28T10:09:46.795288+00:00",
+      "cancel_reason": "USER_CANCELLED",
+      "cancel_finished_at": "2026-11-28T10:09:46.844825+00:00",
+      "cancellation_seconds": 0.049537
+    }
+  },
+  "second": {
+    "id": "8491fbb5e0d74fe89b1d8c03d2afe288",
+    "runs": [
+      {
+        "id": "583b9e9a5dad4c30841a98af749a7697",
+        "number": 1,
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "youtube-dl-1",
+          "scenario": "success",
+          "budget": 120,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "status": "CANCELLED_BEFORE_START",
+        "attempts": 0,
+        "next_probe_at": null,
+        "generation_spent": 0
+      }
+    ],
+    "summary": {
+      "planned": 1,
+      "started": 0,
+      "completed": 0,
+      "terminal": 1,
+      "cancelled_before_start": 1,
+      "cancelled_during_execution": 0,
+      "intermediate_denominator": null,
+      "cancel_requested_at": "2026-11-28T10:09:47.599364+00:00",
+      "cancel_reason": "USER_CANCELLED",
+      "cancel_finished_at": "2026-11-28T10:09:47.599364+00:00",
+      "cancellation_seconds": 0
+    }
+  }
+}

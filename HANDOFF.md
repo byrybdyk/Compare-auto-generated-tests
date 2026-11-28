@@ -34,7 +34,10 @@ Mock используется в разработке и автоматичес�
 ## GitHub и порядок разработки
 
 [Milestone v0.1](https://github.com/byrybdyk/Compare-auto-generated-tests/milestone/1).
-Закрыты #2–#8, #10–#15 и #17–#19. Открыты #1 (родительская спецификация),
+Закрыты #2–#8, #10–#15 и #17–#19. #20 реализует контейнерный маршрут Ollama
+(88c757f, дополнительная защита отмены при рестарте1f3f24b);
+его измерения и локальная приёмка сохранены отдельно от Windows.
+Открыты #1 (родительская спецификация),
 #9 (фактический свежий официальный вход Codex через UI) и #16 (финальная
 приёмка и второй компьютер). Источник фактических наблюдений — checks/.
 
@@ -61,7 +64,8 @@ Mock используется в разработке и автоматичес�
 
 Отмена #12 реализована: [проверки](checks/cancellation/report.md), включая
 генерацию, Buggy/Fixed, квоту, перезапуск и cold/warm Ollama. Для холодной
-отмены нужен read-only Windows observer из checks/ollama/start.ps1; при
+отмены первоначально использовался Windows observer; #20 заменяет его
+контейнерным read-only наблюдением (ADR0006). При
 неподтверждённой очистке очередь остаётся заблокированной.
 
 #13 принят: [snapshot/SSE и браузерные проверки](checks/live/report.md).
@@ -81,6 +85,26 @@ Ollama 0.40.18, qwen2.5-coder:3b Q4_K_M; digest и num_ctx=4096, seed=42,
 temperature=0, num_predict=1024 закреплены. Веса исключительно
 E:\Ollama\models через OLLAMA_MODELS. API остаётся loopback; Worker
 использует проверенный host.docker.internal. OLLAMA_NO_CLOUD=1 включён.
+
+### Текущий запуск после #20
+
+По прямому поручению пользователя Ollama перенесена в официальный GPU-сервис
+Compose: [ADR0006](docs/adr/0006-containerized-ollama.md), [проверки](checks/ollama-container/report.md).
+Рабочий маршрут http://ollama:11434, API не публикуется. Блок выше о native
+host.docker.internal описывает историческую #17–#19 конфигурацию.
+Версия0.40.18/image4e0d5daa... закреплены; f72c60.../Q4_K_M и
+seed42/temp0/ctx4096/predict1024 неизменны. Модели E:/Ollama/models переиспользованы,
+CUDA-кэш отдельно E:/Ollama/cuda-cache. Первый пустой JIT-кэш дал120s timeout,
+сохранён в initial/. Однократная подготовка129.277s отделена от экспериментов;
+их T=120 и учёт G не менялись. С подготовленным кэшем все8 технических прогонов
+прошли. Все предыдущие INCOMPATIBLE/UNKNOWN сохранены.
+
+Запуск checks/ollama-container/start.ps1 (-EnableCodex для сохранённого Codex,
+-InitializeCudaCache для первой подготовки). Затем достаточно Compose up.
+Native serve PID36548 и Windows observer остановлены после допуска;
+бинарники/модели сохранены. Приложение/recovery checks от Windows Ollama
+не зависят. #9 не завершать, #16 — второй компьютер не проверен;
+релиз не публиковать и main не сливать.
 
 Существующий Codex восстановлен через start-wsl-admission.ps1 -EnableCodex;
 оба провайдера готовы. Обычный compose.yaml не подключает опциональный секрет

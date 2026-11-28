@@ -1,8 +1,11 @@
 """Run unchanged #17 fixtures for selected 3b on the container endpoint."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 
+os.environ.setdefault('PILOT_OLLAMA_URL', 'http://ollama:11434')
+os.environ.setdefault('PILOT_OUTPUT', '/tmp/ollama-container-pilot')
 spec = importlib.util.spec_from_file_location('frozen_pilot', '/tmp/frozen-pilot.py')
 pilot = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pilot)

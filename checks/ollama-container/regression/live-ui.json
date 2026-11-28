@@ -1,0 +1,176 @@
+{
+  "subscriptions": 2,
+  "duplicated": true,
+  "record": {
+    "id": "d177038339b848f997a99cdcb37e4200",
+    "events": [
+      {
+        "stage": "queued",
+        "provider": "Mock",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "score-fixture",
+          "scenario": "timeout",
+          "budget": 3,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "created_at": "2026-11-28T10:09:48.958665+00:00"
+      },
+      {
+        "stage": "generation",
+        "budget": 3
+      },
+      {
+        "stage": "artifact_saved",
+        "code": "",
+        "artifact_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "generation_seconds": 3
+      },
+      {
+        "stage": "completed",
+        "reason": "BUDGET_EXHAUSTED"
+      }
+    ],
+    "entries": [
+      {
+        "id": 10532,
+        "event": {
+          "stage": "queued",
+          "provider": "Mock",
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "score-fixture",
+            "scenario": "timeout",
+            "budget": 3,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "created_at": "2026-11-28T10:09:48.958665+00:00"
+        }
+      },
+      {
+        "id": 10533,
+        "event": {
+          "stage": "generation",
+          "budget": 3
+        }
+      },
+      {
+        "id": 10534,
+        "event": {
+          "stage": "artifact_saved",
+          "code": "",
+          "artifact_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "generation_seconds": 3
+        }
+      },
+      {
+        "id": 10535,
+        "event": {
+          "stage": "completed",
+          "reason": "BUDGET_EXHAUSTED"
+        }
+      }
+    ],
+    "cursor": 10535
+  },
+  "closed": {
+    "id": "40187b517c6541edbe22053011c07056",
+    "events": [
+      {
+        "stage": "queued",
+        "provider": "Mock",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "score-fixture",
+          "scenario": "timeout",
+          "budget": 2,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "created_at": "2026-11-28T10:09:52.576132+00:00"
+      },
+      {
+        "stage": "generation",
+        "budget": 2
+      },
+      {
+        "stage": "artifact_saved",
+        "code": "",
+        "artifact_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "generation_seconds": 2
+      },
+      {
+        "stage": "completed",
+        "reason": "BUDGET_EXHAUSTED"
+      }
+    ],
+    "entries": [
+      {
+        "id": 10536,
+        "event": {
+          "stage": "queued",
+          "provider": "Mock",
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "score-fixture",
+            "scenario": "timeout",
+            "budget": 2,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "created_at": "2026-11-28T10:09:52.576132+00:00"
+        }
+      },
+      {
+        "id": 10537,
+        "event": {
+          "stage": "generation",
+          "budget": 2
+        }
+      },
+      {
+        "id": 10538,
+        "event": {
+          "stage": "artifact_saved",
+          "code": "",
+          "artifact_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "generation_seconds": 2
+        }
+      },
+      {
+        "id": 10539,
+        "event": {
+          "stage": "completed",
+          "reason": "BUDGET_EXHAUSTED"
+        }
+      }
+    ],
+    "cursor": 10539
+  }
+}

@@ -19,22 +19,25 @@ Quota recovers automatically with increasing probe intervals; other provider
 errors offer an explicit retry using the remaining budget. These fixture
 results are excluded from scientific statistics. See [quota acceptance](checks/quota/report.md).
 
-Follow the [pinned portable installation and diagnostics](checks/ollama/README.md).
-Weights must be stored in `E:\Ollama\models` using `OLLAMA_MODELS`, not C:.
-Start `checks/ollama/start.ps1`, then Compose. To preserve the configured
-Codex connection, use `checks/codex/start-wsl-admission.ps1 -EnableCodex`.
-In the UI select Ollama, check its connection, then run the BugsInPy pilot.
-The API must stay on Windows loopback; do not expose it to the LAN.
+Ollama now starts as an official pinned GPU service in Docker Compose.
+Windows Ollama is not required. Models stay in `E:\Ollama\models` through
+`OLLAMA_MODELS=/models` in the service; CUDA cache stays in `E:\Ollama\cuda-cache`.
+No Ollama API port is published; Worker calls `http://ollama:11434` internally.
+Follow [container setup and measured limitations](checks/ollama-container/README.md).
 
 ```powershell
-node ui/ollama-browser-test.mjs
-node ui/ollama-cancel-test.mjs
+./checks/ollama-container/start.ps1
+# To preserve configured optional Codex, add -EnableCodex.
+# First CUDA initialization on a clean cache: add -InitializeCudaCache.
+node ui/ollama-container-test.mjs
 ```
 
-These are real acceptance runs, saved separately from scientific analysis.
-The unavailable-service browser test requires Ollama to be stopped first;
-restore it with start.ps1 afterward. Mock works without Ollama. Second-machine
-installation remains an unchecked requirement in #16.
+On an already provisioned machine, `docker compose up -d --build` starts the
+app and Ollama together. Initial empty CUDA cache can exceed the 120s experimental
+budget: explicit one-time synthetic setup is documented separately, without
+changing T or hiding G. Existing binaries/Windows results are retained; owned
+Windows Ollama is stopped. Stop/start uses `docker compose stop/start ollama`.
+Mock works when Ollama is unavailable. Second-machine #16 remains unchecked.
 
 ## Technical checks
 
@@ -181,10 +184,10 @@ Get-Content tests/integration_codex.py -Raw | docker compose exec -T web python 
 ## Session cancellation
 
 Cancel session persists intent and stops active generation/execution and queued
-runs. Partial reports/ZIP remain available. Start native Ollama with
-`checks/ollama/start.ps1` from the repository root: its read-only process observer
-is required to confirm cold-load cancellation. Missing or ambiguous cleanup
-evidence keeps the queue blocked; retry cancellation after restoring the observer.
+runs. Partial reports/ZIP remain available. Cold-load cancellation uses process
+and official abort-log evidence inside the Ollama container, shared read-only
+with Worker. Missing or ambiguous proof keeps the queue blocked; inspect the
+service logs and restore its observer before retrying cleanup.
 See [acceptance and limitations](checks/cancellation/report.md).
 
 ## Session reports
@@ -214,3 +217,6 @@ with `checks/codex/start-wsl-admission.ps1 -EnableCodex`, then run
 default generation failure and all 12 scheduled repeats; successful detection
 is not assumed. #16 remains open for [second-computer acceptance](docs/second-machine-acceptance.md).
 Fresh Codex UI login (#9) is separate. No main merge or release has occurred.
+
+Container migration #20: [actual results](checks/ollama-container/report.md),
+[Windows comparison](checks/ollama-container/comparison.md), [ADR0006](docs/adr/0006-containerized-ollama.md).

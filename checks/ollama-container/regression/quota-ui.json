@@ -1,0 +1,686 @@
+{
+  "quota": {
+    "id": "fc9aec0c642e434c8309a11eeeb8bef1",
+    "events": [
+      {
+        "stage": "queued",
+        "provider": "Mock",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "score-fixture",
+          "scenario": "quota_recover",
+          "budget": 120,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "created_at": "2026-11-28T10:09:39.525159+00:00"
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 1,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "c714faf91137450e8f35e8e3ae3ca9fd",
+        "at": "2026-11-28T10:09:39.648690+00:00",
+        "transport_version": "Mock"
+      },
+      {
+        "stage": "generation_event",
+        "event": {
+          "type": "delta",
+          "text": "discarded synthetic partial response"
+        }
+      },
+      {
+        "stage": "generation_stopped",
+        "reason": "WAITING_FOR_QUOTA",
+        "generation_seconds": 0.015799469998455606,
+        "at": "2026-11-28T10:09:39.658762+00:00"
+      },
+      {
+        "stage": "quota_wait",
+        "reason": "WAITING_FOR_QUOTA",
+        "attempt": 1,
+        "waiting_since": 1795860579.6643727,
+        "next_probe_at": 1795860580.6643727,
+        "recovery_at": null,
+        "interval_seconds": 1
+      },
+      {
+        "stage": "quota_probe",
+        "wait_seconds": 1.0203509330749512
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 2,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "4582828d6a9445989cf1b0c356080d3b",
+        "at": "2026-11-28T10:09:40.697040+00:00",
+        "transport_version": "Mock"
+      },
+      {
+        "stage": "generation_event",
+        "event": {
+          "type": "delta",
+          "text": "discarded synthetic partial response"
+        }
+      },
+      {
+        "stage": "generation_stopped",
+        "reason": "WAITING_FOR_QUOTA",
+        "generation_seconds": 0.009486313007073477,
+        "at": "2026-11-28T10:09:40.703195+00:00"
+      },
+      {
+        "stage": "quota_wait",
+        "reason": "WAITING_FOR_QUOTA",
+        "attempt": 2,
+        "waiting_since": 1795860580.7065928,
+        "next_probe_at": 1795860582.7065928,
+        "recovery_at": null,
+        "interval_seconds": 2
+      },
+      {
+        "stage": "quota_probe",
+        "wait_seconds": 2.0353143215179443
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 3,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "a674605c26aa412386c57441649aa881",
+        "at": "2026-11-28T10:09:42.754038+00:00",
+        "transport_version": "Mock"
+      },
+      {
+        "stage": "artifact_saved",
+        "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+        "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+        "generation_seconds": 0.018263846999616362
+      },
+      {
+        "stage": "buggy",
+        "budget": 119.98173615300038,
+        "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+        "generation_seconds": 0.018263846999616362
+      },
+      {
+        "stage": "phase_result",
+        "revision": "buggy",
+        "phase": "evaluate",
+        "method": "A",
+        "budget": 119.98173615300038,
+        "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+        "arguments": null,
+        "result": {
+          "candidates": [],
+          "completed_checks": 0,
+          "status": "PASS",
+          "stop_reason": "COMPLETED",
+          "duration": 0.2713816269970266,
+          "container": "compare-v01-54b2da2d4a9a4ed8900a3088c546f4c3",
+          "logs": "Fixture check passed.\n",
+          "stdout": "Fixture check passed.\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      },
+      {
+        "stage": "completed",
+        "buggy": {
+          "candidates": [],
+          "completed_checks": 0,
+          "status": "PASS",
+          "stop_reason": "COMPLETED",
+          "duration": 0.2713816269970266,
+          "container": "compare-v01-54b2da2d4a9a4ed8900a3088c546f4c3",
+          "logs": "Fixture check passed.\n",
+          "stdout": "Fixture check passed.\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      }
+    ],
+    "entries": [
+      {
+        "id": 10473,
+        "event": {
+          "stage": "queued",
+          "provider": "Mock",
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "score-fixture",
+            "scenario": "quota_recover",
+            "budget": 120,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "created_at": "2026-11-28T10:09:39.525159+00:00"
+        }
+      },
+      {
+        "id": 10474,
+        "event": {
+          "stage": "generation",
+          "budget": 120
+        }
+      },
+      {
+        "id": 10475,
+        "event": {
+          "stage": "attempt_started",
+          "attempt": 1,
+          "generation_budget": 120,
+          "carried_generation_seconds": 0
+        }
+      },
+      {
+        "id": 10476,
+        "event": {
+          "stage": "generation_session",
+          "session_id": "c714faf91137450e8f35e8e3ae3ca9fd",
+          "at": "2026-11-28T10:09:39.648690+00:00",
+          "transport_version": "Mock"
+        }
+      },
+      {
+        "id": 10477,
+        "event": {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "discarded synthetic partial response"
+          }
+        }
+      },
+      {
+        "id": 10478,
+        "event": {
+          "stage": "generation_stopped",
+          "reason": "WAITING_FOR_QUOTA",
+          "generation_seconds": 0.015799469998455606,
+          "at": "2026-11-28T10:09:39.658762+00:00"
+        }
+      },
+      {
+        "id": 10479,
+        "event": {
+          "stage": "quota_wait",
+          "reason": "WAITING_FOR_QUOTA",
+          "attempt": 1,
+          "waiting_since": 1795860579.6643727,
+          "next_probe_at": 1795860580.6643727,
+          "recovery_at": null,
+          "interval_seconds": 1
+        }
+      },
+      {
+        "id": 10480,
+        "event": {
+          "stage": "quota_probe",
+          "wait_seconds": 1.0203509330749512
+        }
+      },
+      {
+        "id": 10481,
+        "event": {
+          "stage": "generation",
+          "budget": 120
+        }
+      },
+      {
+        "id": 10482,
+        "event": {
+          "stage": "attempt_started",
+          "attempt": 2,
+          "generation_budget": 120,
+          "carried_generation_seconds": 0
+        }
+      },
+      {
+        "id": 10483,
+        "event": {
+          "stage": "generation_session",
+          "session_id": "4582828d6a9445989cf1b0c356080d3b",
+          "at": "2026-11-28T10:09:40.697040+00:00",
+          "transport_version": "Mock"
+        }
+      },
+      {
+        "id": 10484,
+        "event": {
+          "stage": "generation_event",
+          "event": {
+            "type": "delta",
+            "text": "discarded synthetic partial response"
+          }
+        }
+      },
+      {
+        "id": 10485,
+        "event": {
+          "stage": "generation_stopped",
+          "reason": "WAITING_FOR_QUOTA",
+          "generation_seconds": 0.009486313007073477,
+          "at": "2026-11-28T10:09:40.703195+00:00"
+        }
+      },
+      {
+        "id": 10486,
+        "event": {
+          "stage": "quota_wait",
+          "reason": "WAITING_FOR_QUOTA",
+          "attempt": 2,
+          "waiting_since": 1795860580.7065928,
+          "next_probe_at": 1795860582.7065928,
+          "recovery_at": null,
+          "interval_seconds": 2
+        }
+      },
+      {
+        "id": 10487,
+        "event": {
+          "stage": "quota_probe",
+          "wait_seconds": 2.0353143215179443
+        }
+      },
+      {
+        "id": 10488,
+        "event": {
+          "stage": "generation",
+          "budget": 120
+        }
+      },
+      {
+        "id": 10489,
+        "event": {
+          "stage": "attempt_started",
+          "attempt": 3,
+          "generation_budget": 120,
+          "carried_generation_seconds": 0
+        }
+      },
+      {
+        "id": 10490,
+        "event": {
+          "stage": "generation_session",
+          "session_id": "a674605c26aa412386c57441649aa881",
+          "at": "2026-11-28T10:09:42.754038+00:00",
+          "transport_version": "Mock"
+        }
+      },
+      {
+        "id": 10491,
+        "event": {
+          "stage": "artifact_saved",
+          "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+          "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+          "generation_seconds": 0.018263846999616362
+        }
+      },
+      {
+        "id": 10492,
+        "event": {
+          "stage": "buggy",
+          "budget": 119.98173615300038,
+          "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+          "generation_seconds": 0.018263846999616362
+        }
+      },
+      {
+        "id": 10493,
+        "event": {
+          "stage": "phase_result",
+          "revision": "buggy",
+          "phase": "evaluate",
+          "method": "A",
+          "budget": 119.98173615300038,
+          "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+          "arguments": null,
+          "result": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "PASS",
+            "stop_reason": "COMPLETED",
+            "duration": 0.2713816269970266,
+            "container": "compare-v01-54b2da2d4a9a4ed8900a3088c546f4c3",
+            "logs": "Fixture check passed.\n",
+            "stdout": "Fixture check passed.\n",
+            "stderr": "",
+            "exit_code": 0
+          }
+        }
+      },
+      {
+        "id": 10494,
+        "event": {
+          "stage": "completed",
+          "buggy": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "PASS",
+            "stop_reason": "COMPLETED",
+            "duration": 0.2713816269970266,
+            "container": "compare-v01-54b2da2d4a9a4ed8900a3088c546f4c3",
+            "logs": "Fixture check passed.\n",
+            "stdout": "Fixture check passed.\n",
+            "stderr": "",
+            "exit_code": 0
+          }
+        }
+      }
+    ],
+    "cursor": 10494
+  },
+  "resumed": {
+    "id": "8e60045717ae4da99aa40a5fb1a19ca7",
+    "events": [
+      {
+        "stage": "queued",
+        "provider": "Mock",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "score-fixture",
+          "scenario": "unknown_error",
+          "budget": 120,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "created_at": "2026-11-28T10:09:44.158442+00:00"
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 1,
+        "generation_budget": 120,
+        "carried_generation_seconds": 0
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "e0bae47a8fd244a494b6db71a2457775",
+        "at": "2026-11-28T10:09:44.275577+00:00",
+        "transport_version": "Mock"
+      },
+      {
+        "stage": "generation_stopped",
+        "reason": "UNKNOWN_PROVIDER_ERROR",
+        "generation_seconds": 0.013252125994767994,
+        "at": "2026-11-28T10:09:44.282161+00:00"
+      },
+      {
+        "stage": "provider_paused",
+        "reason": "UNKNOWN_PROVIDER_ERROR",
+        "generation_seconds": 0.013252125994767994
+      },
+      {
+        "stage": "provider_resume"
+      },
+      {
+        "stage": "generation",
+        "budget": 120
+      },
+      {
+        "stage": "attempt_started",
+        "attempt": 2,
+        "generation_budget": 119.98674787400523,
+        "carried_generation_seconds": 0.013252125994767994
+      },
+      {
+        "stage": "generation_session",
+        "session_id": "d64c878f417745bc929216b56ba7ea41",
+        "at": "2026-11-28T10:09:44.407552+00:00",
+        "transport_version": "Mock"
+      },
+      {
+        "stage": "artifact_saved",
+        "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+        "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+        "generation_seconds": 0.05065409099915996
+      },
+      {
+        "stage": "buggy",
+        "budget": 119.94934590900084,
+        "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+        "generation_seconds": 0.05065409099915996
+      },
+      {
+        "stage": "phase_result",
+        "revision": "buggy",
+        "phase": "evaluate",
+        "method": "A",
+        "budget": 119.94934590900084,
+        "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+        "arguments": null,
+        "result": {
+          "candidates": [],
+          "completed_checks": 0,
+          "status": "PASS",
+          "stop_reason": "COMPLETED",
+          "duration": 0.3244302509992849,
+          "container": "compare-v01-c49d19364e404458bfa66bc935d71972",
+          "logs": "Fixture check passed.\n",
+          "stdout": "Fixture check passed.\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      },
+      {
+        "stage": "completed",
+        "buggy": {
+          "candidates": [],
+          "completed_checks": 0,
+          "status": "PASS",
+          "stop_reason": "COMPLETED",
+          "duration": 0.3244302509992849,
+          "container": "compare-v01-c49d19364e404458bfa66bc935d71972",
+          "logs": "Fixture check passed.\n",
+          "stdout": "Fixture check passed.\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      }
+    ],
+    "entries": [
+      {
+        "id": 10495,
+        "event": {
+          "stage": "queued",
+          "provider": "Mock",
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "score-fixture",
+            "scenario": "unknown_error",
+            "budget": 120,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "created_at": "2026-11-28T10:09:44.158442+00:00"
+        }
+      },
+      {
+        "id": 10496,
+        "event": {
+          "stage": "generation",
+          "budget": 120
+        }
+      },
+      {
+        "id": 10497,
+        "event": {
+          "stage": "attempt_started",
+          "attempt": 1,
+          "generation_budget": 120,
+          "carried_generation_seconds": 0
+        }
+      },
+      {
+        "id": 10498,
+        "event": {
+          "stage": "generation_session",
+          "session_id": "e0bae47a8fd244a494b6db71a2457775",
+          "at": "2026-11-28T10:09:44.275577+00:00",
+          "transport_version": "Mock"
+        }
+      },
+      {
+        "id": 10499,
+        "event": {
+          "stage": "generation_stopped",
+          "reason": "UNKNOWN_PROVIDER_ERROR",
+          "generation_seconds": 0.013252125994767994,
+          "at": "2026-11-28T10:09:44.282161+00:00"
+        }
+      },
+      {
+        "id": 10500,
+        "event": {
+          "stage": "provider_paused",
+          "reason": "UNKNOWN_PROVIDER_ERROR",
+          "generation_seconds": 0.013252125994767994
+        }
+      },
+      {
+        "id": 10501,
+        "event": {
+          "stage": "provider_resume"
+        }
+      },
+      {
+        "id": 10502,
+        "event": {
+          "stage": "generation",
+          "budget": 120
+        }
+      },
+      {
+        "id": 10503,
+        "event": {
+          "stage": "attempt_started",
+          "attempt": 2,
+          "generation_budget": 119.98674787400523,
+          "carried_generation_seconds": 0.013252125994767994
+        }
+      },
+      {
+        "id": 10504,
+        "event": {
+          "stage": "generation_session",
+          "session_id": "d64c878f417745bc929216b56ba7ea41",
+          "at": "2026-11-28T10:09:44.407552+00:00",
+          "transport_version": "Mock"
+        }
+      },
+      {
+        "id": 10505,
+        "event": {
+          "stage": "artifact_saved",
+          "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+          "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+          "generation_seconds": 0.05065409099915996
+        }
+      },
+      {
+        "id": 10506,
+        "event": {
+          "stage": "buggy",
+          "budget": 119.94934590900084,
+          "code": "assert score(2) == 3\nprint(\"Fixture check passed.\")\n",
+          "generation_seconds": 0.05065409099915996
+        }
+      },
+      {
+        "id": 10507,
+        "event": {
+          "stage": "phase_result",
+          "revision": "buggy",
+          "phase": "evaluate",
+          "method": "A",
+          "budget": 119.94934590900084,
+          "artifact_sha256": "34543661762812a7b8e44573f838f8ccd64665e0bb0ac4f059b09e2355a5e2b4",
+          "arguments": null,
+          "result": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "PASS",
+            "stop_reason": "COMPLETED",
+            "duration": 0.3244302509992849,
+            "container": "compare-v01-c49d19364e404458bfa66bc935d71972",
+            "logs": "Fixture check passed.\n",
+            "stdout": "Fixture check passed.\n",
+            "stderr": "",
+            "exit_code": 0
+          }
+        }
+      },
+      {
+        "id": 10508,
+        "event": {
+          "stage": "completed",
+          "buggy": {
+            "candidates": [],
+            "completed_checks": 0,
+            "status": "PASS",
+            "stop_reason": "COMPLETED",
+            "duration": 0.3244302509992849,
+            "container": "compare-v01-c49d19364e404458bfa66bc935d71972",
+            "logs": "Fixture check passed.\n",
+            "stdout": "Fixture check passed.\n",
+            "stderr": "",
+            "exit_code": 0
+          }
+        }
+      }
+    ],
+    "cursor": 10508
+  }
+}

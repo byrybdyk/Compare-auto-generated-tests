@@ -1,5 +1,9 @@
 # Ollama technical pilot #17
 
+Historical Windows baseline. Current deployment uses [Compose Ollama](../ollama-container/README.md).
+Native binaries remain, but serve/observer were stopped after #20. Commands
+below describe the original pilot, not the current launch requirement.
+
 This is synthetic engineering evidence, separate from scientific runs.
 Selection criteria are frozen in [criteria.md](criteria.md).
 Measured comparison, selection and limitations: [report.md](report.md).

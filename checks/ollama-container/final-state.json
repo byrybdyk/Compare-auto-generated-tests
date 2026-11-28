@@ -1,0 +1,49 @@
+{
+    "ollama":  {
+                   "provider":  "Ollama",
+                   "model":  "qwen2.5-coder:3b",
+                   "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                   "quantization":  "Q4_K_M",
+                   "parameters":  {
+                                      "seed":  42,
+                                      "temperature":  0,
+                                      "num_ctx":  4096,
+                                      "num_predict":  1024
+                                  },
+                   "ollama_version":  "0.40.18",
+                   "prompt_version":  "ollama-ac-3",
+                   "schema_version":  "answer-2-required-definitions",
+                   "protocol_version":  "0.1",
+                   "provider_implementation_sha256":  "75dc4298c3b500555daa30f6a80d8066bd9a3e50308bf279847cf64bdd357e18",
+                   "admitted_environment":  {
+                                                "os":  "Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 GNU/Linux",
+                                                "gpu":  "NVIDIA GeForce RTX 2060",
+                                                "driver":  "610.88",
+                                                "mode":  "CUDA via Docker GPU-PV; actual per-run offload retained in runtime"
+                                            },
+                   "deployment":  {
+                                      "runtime":  "Docker Compose Linux/amd64",
+                                      "image":  "ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b",
+                                      "route":  "http://ollama:11434",
+                                      "models":  "E:/Ollama/models",
+                                      "cuda_cache":  "E:/Ollama/cuda-cache; one-time synthetic setup recorded separately",
+                                      "cleanup_observer_sha256":  "b01d6b7d140835cdd6293cf87c41dba759a48cb9025066f221ec809206dc73a4"
+                                  },
+                   "ready":  true
+               },
+    "native_installation_preserved":  true,
+    "codex":  {
+                  "ready":  true,
+                  "model":  "gpt-6.2-sol"
+              },
+    "implementation_commits":  [
+                                   "88c757f",
+                                   "1f3f24b"
+                               ],
+    "native_windows_server_stopped":  true,
+    "second_computer_verified":  false,
+    "at":  "2026-11-28T10:40:44.9744574+00:00",
+    "native_listener_count":  0,
+    "evaluation_containers":  0,
+    "fresh_codex_ui_login_verified":  false
+}

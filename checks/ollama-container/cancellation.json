@@ -1,0 +1,154 @@
+[
+  {
+    "kind": "cold",
+    "index": 0,
+    "active": {
+      "schema": 1,
+      "platform": "docker",
+      "version": "0.40.18",
+      "observation_valid": true,
+      "observed_at": "2026-11-28T10:03:07.906267724Z",
+      "server_alive": true,
+      "server_pid": 15,
+      "runner_pids": [
+        702
+      ],
+      "idle_seconds": 0,
+      "load_aborted_at": ""
+    },
+    "failure": [
+      "CANCELLED"
+    ],
+    "seconds": 1.3887479470140534,
+    "evidence": {
+      "purpose": "technical_cleanup_only",
+      "model": "qwen2.5-coder:3b",
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "seconds": 1.3434374389908044,
+      "slot_released": true,
+      "verification": "container_load_abort_and_process_tree",
+      "container_evidence": {
+        "schema": 1,
+        "platform": "docker",
+        "version": "0.40.18",
+        "observation_valid": true,
+        "observed_at": "2026-11-28T10:03:09.271223018Z",
+        "server_alive": true,
+        "server_pid": 15,
+        "runner_pids": [],
+        "idle_seconds": 0.8,
+        "load_aborted_at": "2026-11-28T10:03:09.013Z"
+      }
+    }
+  },
+  {
+    "kind": "cold",
+    "index": 1,
+    "active": {
+      "schema": 1,
+      "platform": "docker",
+      "version": "0.40.18",
+      "observation_valid": true,
+      "observed_at": "2026-11-28T10:03:10.057850899Z",
+      "server_alive": true,
+      "server_pid": 15,
+      "runner_pids": [
+        1017
+      ],
+      "idle_seconds": 0,
+      "load_aborted_at": "2026-11-28T10:03:09.013Z"
+    },
+    "failure": [
+      "CANCELLED"
+    ],
+    "seconds": 1.4856794810038991,
+    "evidence": {
+      "purpose": "technical_cleanup_only",
+      "model": "qwen2.5-coder:3b",
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "seconds": 1.4411658399912994,
+      "slot_released": true,
+      "verification": "container_load_abort_and_process_tree",
+      "container_evidence": {
+        "schema": 1,
+        "platform": "docker",
+        "version": "0.40.18",
+        "observation_valid": true,
+        "observed_at": "2026-11-28T10:03:11.524014083Z",
+        "server_alive": true,
+        "server_pid": 15,
+        "runner_pids": [],
+        "idle_seconds": 0.8,
+        "load_aborted_at": "2026-11-28T10:03:11.086Z"
+      }
+    }
+  },
+  {
+    "kind": "cold",
+    "index": 2,
+    "active": {
+      "schema": 1,
+      "platform": "docker",
+      "version": "0.40.18",
+      "observation_valid": true,
+      "observed_at": "2026-11-28T10:03:12.310240163Z",
+      "server_alive": true,
+      "server_pid": 15,
+      "runner_pids": [
+        1325
+      ],
+      "idle_seconds": 0,
+      "load_aborted_at": "2026-11-28T10:03:11.086Z"
+    },
+    "failure": [
+      "CANCELLED"
+    ],
+    "seconds": 1.4923081610031659,
+    "evidence": {
+      "purpose": "technical_cleanup_only",
+      "model": "qwen2.5-coder:3b",
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "seconds": 1.447927234999952,
+      "slot_released": true,
+      "verification": "container_load_abort_and_process_tree",
+      "container_evidence": {
+        "schema": 1,
+        "platform": "docker",
+        "version": "0.40.18",
+        "observation_valid": true,
+        "observed_at": "2026-11-28T10:03:13.783752052Z",
+        "server_alive": true,
+        "server_pid": 15,
+        "runner_pids": [],
+        "idle_seconds": 0.8,
+        "load_aborted_at": "2026-11-28T10:03:13.385Z"
+      }
+    }
+  },
+  {
+    "kind": "absolute_budget",
+    "budget": 1,
+    "elapsed": 1.0027726920088753,
+    "code": "BUDGET_EXHAUSTED",
+    "cleanup": {
+      "purpose": "technical_cleanup_only",
+      "model": "qwen2.5-coder:3b",
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "seconds": 0.7161440050113015,
+      "slot_released": true,
+      "verification": "container_load_abort_and_process_tree",
+      "container_evidence": {
+        "schema": 1,
+        "platform": "docker",
+        "version": "0.40.18",
+        "observation_valid": true,
+        "observed_at": "2026-11-28T10:03:15.583590631Z",
+        "server_alive": true,
+        "server_pid": 15,
+        "runner_pids": [],
+        "idle_seconds": 0.8,
+        "load_aborted_at": "2026-11-28T10:03:15.110Z"
+      }
+    }
+  }
+]
