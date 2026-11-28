@@ -41,6 +41,26 @@ class Transport:
 
 
 class OllamaProviderTests(unittest.TestCase):
+    def test_readiness_uses_only_internal_compose_address(self):
+        provider = OllamaProvider()
+        provider.opener = transport = Transport()
+        provider.readiness()
+        self.assertTrue(all(url.startswith('http://ollama:11434/') for url, _, _ in transport.calls))
+
+    def test_failed_process_observation_never_confirms_cold_cleanup(self):
+        provider = OllamaProvider()
+        transport = Transport()
+        original = transport.open
+        transport.open = lambda request, timeout: Response(b'{"models":[]}') if request.full_url.endswith('/ps') else original(request, timeout)
+        provider.opener = transport
+        def evidence(**_):
+            return json.dumps({'schema': 1, 'platform': 'docker', 'observation_valid': False,
+                'version': '0.40.18', 'server_alive': True, 'runner_pids': [], 'idle_seconds': 1,
+                'observed_at': datetime.now(timezone.utc).isoformat(), 'load_aborted_at': '2026-11-28T00:00:01+00:00'})
+        with patch('app.ollama_provider.Path.read_text', side_effect=evidence):
+            with self.assertRaises(GenerationFailure):
+                provider.confirm_idle(cancelled_after='2026-11-28T00:00:00+00:00')
+
     def test_cold_cleanup_correlates_abort_to_the_cancelled_attempt(self):
         provider = OllamaProvider()
         transport = Transport()
@@ -48,12 +68,12 @@ class OllamaProviderTests(unittest.TestCase):
         transport.open = lambda request, timeout: Response(b'{"models":[]}') if request.full_url.endswith('/ps') else original(request, timeout)
         provider.opener = transport
         def evidence(aborted):
-            return json.dumps({'schema': 1, 'version': '0.40.18', 'server_alive': True,
+            return json.dumps({'schema': 1, 'platform': 'docker', 'observation_valid': True, 'version': '0.40.18', 'server_alive': True,
                 'runner_pids': [], 'idle_seconds': 1,
                 'observed_at': datetime.now(timezone.utc).isoformat(), 'load_aborted_at': aborted})
         with patch('app.ollama_provider.Path.read_text', side_effect=lambda **_: evidence('2026-11-28T00:00:01+00:00')):
             result = provider.confirm_idle(cancelled_after='2026-11-28T00:00:00+00:00')
-        self.assertEqual(result['verification'], 'native_load_abort_and_process_tree')
+        self.assertEqual(result['verification'], 'container_load_abort_and_process_tree')
         with patch('app.ollama_provider.Path.read_text', side_effect=lambda **_: evidence('2026-11-27T00:00:00+00:00')):
             with self.assertRaises(GenerationFailure):
                 provider.confirm_idle(cancelled_after='2026-11-28T00:00:00+00:00')

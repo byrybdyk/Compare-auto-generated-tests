@@ -43,7 +43,7 @@ if ($Recovery) {
     Copy-Item checks/cancellation/restart-partial.zip checks/acceptance/mock/cancel-recovery.zip
     Check 'ollama-warm-cancel' { node ui/ollama-cancel-test.mjs }
     Copy-Item checks/cancellation/ollama-ui.json checks/acceptance/ollama-warm-cancel.json
-    Check 'ollama-unload' { Invoke-RestMethod http://127.0.0.1:11434/api/chat -Method Post -ContentType application/json -Body '{"model":"qwen2.5-coder:3b","messages":[],"keep_alive":0}' | Out-Null }
+    Check 'ollama-unload' { Get-Content checks/ollama-container/unload.py -Raw -ErrorAction Stop | docker compose exec -T web python - }
     Check 'ollama-cold-cancel' { node ui/ollama-cancel-test.mjs }
     Copy-Item checks/cancellation/ollama-ui.json checks/acceptance/ollama-cold-cancel.json
     Check 'ollama-crash-recovery' { powershell -NoProfile -File checks/cancellation/ollama-recovery-check.ps1 }

@@ -25,6 +25,6 @@ try {
   assert.equal(final.events.at(-1).status, 'CANCELLED_DURING_EXECUTION');
   assert(final.events.some(event => event.stage === 'provider_cleanup_probe'));
   assert(!final.events.some(event => event.stage === 'buggy'));
-  await writeFile('checks/cancellation/ollama-ui.json', JSON.stringify(final, null, 2));
+  await writeFile(process.env.BENCHMARK_CANCEL_OUTPUT || 'checks/cancellation/ollama-ui.json', JSON.stringify(final, null, 2));
   console.log('Ollama UI active cancellation passed', id);
 } finally { await browser.close(); }

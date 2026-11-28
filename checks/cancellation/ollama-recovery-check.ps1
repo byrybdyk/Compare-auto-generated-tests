@@ -4,7 +4,8 @@ $readyDeadline = [DateTime]::UtcNow.AddSeconds(30)
 do {
     try { Invoke-RestMethod "$base/api/sessions" -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep -Milliseconds 100 }
 } while ([DateTime]::UtcNow -lt $readyDeadline)
-Invoke-RestMethod http://127.0.0.1:11434/api/chat -Method Post -ContentType application/json -Body '{"model":"qwen2.5-coder:3b","messages":[],"keep_alive":0}' | Out-Null
+Get-Content checks/ollama-container/unload.py -Raw -ErrorAction Stop | docker compose exec -T web python -
+if ($LASTEXITCODE) { throw 'Container model unload failed' }
 $created = Invoke-RestMethod "$base/api/runs" -Method Post -ContentType application/json -Body '{"provider":"Ollama","defect":"youtube-dl-1","methods":["C"]}'
 $deadline = [DateTime]::UtcNow.AddSeconds(30)
 do {

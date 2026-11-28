@@ -1,4 +1,4 @@
-"""Pinned native Ollama client for the admitted local Docker Desktop route."""
+"""Pinned Ollama client for the private Compose GPU service."""
 import ast
 import json
 import re
@@ -19,7 +19,8 @@ from app.llm_provider import GenerationFailure
 MODEL = 'qwen2.5-coder:3b'
 DIGEST = 'f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225'
 VERSION = '0.40.18'
-ORIGIN = 'http://host.docker.internal:11434'
+ORIGIN = 'http://ollama:11434'
+IMAGE = 'ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b'
 OPTIONS = {'seed': 42, 'temperature': 0, 'num_ctx': 4096, 'num_predict': 1024}
 SCHEMA = {'type': 'object', 'properties': {'answer': {'type': 'string'}},
           'required': ['answer'], 'additionalProperties': False}
@@ -136,14 +137,14 @@ class OllamaProvider:
             with self.request('/api/ps', max(0.001, deadline - monotonic())) as response:
                 loaded = json.loads(response.read(65537))
             if loaded == {'models': []}:
-                # /api/ps omits activeLoading. Only a fresh native process observation
+                # /api/ps omits activeLoading. Only a fresh container observation
                 # can confirm an empty process tree; API absence alone is insufficient.
                 while True:
                     try:
-                        evidence = json.loads(Path('/ollama-observer/status.json').read_text(encoding='utf-8-sig'))
+                        evidence = json.loads(Path('/ollama-state/status.json').read_text(encoding='utf-8'))
                     except (OSError, ValueError):
-                        # Docker Desktop can transiently return ENODATA while the
-                        # Windows publisher atomically replaces the snapshot.
+                        # A missing/in-flight initial snapshot is retried within
+                        # the same absolute cleanup deadline, never a new budget.
                         if expired or monotonic() >= deadline:
                             raise GenerationFailure('CANCELLATION_UNCONFIRMED')
                         sleep(0.05)
@@ -156,7 +157,8 @@ class OllamaProvider:
                     sleep(0.05)
                 age = (datetime.now(timezone.utc) - datetime.fromisoformat(evidence['observed_at'])).total_seconds()
                 observed_at = datetime.fromisoformat(evidence['observed_at'])
-                if (evidence.get('schema') != 1 or evidence.get('version') != VERSION
+                if (evidence.get('schema') != 1 or evidence.get('platform') != 'docker' or evidence.get('version') != VERSION
+                        or evidence.get('observation_valid') is not True
                         or evidence.get('server_alive') is not True or evidence.get('runner_pids') != []
                         or not 0 <= age <= 2 or observed_at < started_at or evidence.get('idle_seconds', 0) < 0.75):
                     raise GenerationFailure('CANCELLATION_UNCONFIRMED')
@@ -166,7 +168,7 @@ class OllamaProvider:
                     raise GenerationFailure('CANCELLATION_UNCONFIRMED')
                 return {'purpose': 'technical_cleanup_only', 'model': MODEL, 'digest': DIGEST,
                         'seconds': monotonic() - started, 'slot_released': True,
-                        'verification': 'native_load_abort_and_process_tree', 'host_evidence': evidence}
+                        'verification': 'container_load_abort_and_process_tree', 'container_evidence': evidence}
             with self.request('/api/chat', max(0.001, deadline - monotonic()), {
                 'model': MODEL, 'messages': [{'role': 'user', 'content': 'Reply OK.'}],
                 'stream': False, 'options': {**OPTIONS, 'num_predict': 1},

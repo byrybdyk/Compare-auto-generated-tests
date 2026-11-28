@@ -60,7 +60,13 @@ try {
     }
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose services did not start.' }
     if ($EnableCodex) {
-        $status = Invoke-RestMethod 'http://127.0.0.1:8000/api/providers/codex' -TimeoutSec 20
+        $status = $null
+        $statusDeadline = [DateTime]::UtcNow.AddSeconds(25)
+        do {
+            try { $status = Invoke-RestMethod 'http://127.0.0.1:8000/api/providers/codex' -TimeoutSec 20; break }
+            catch { Start-Sleep -Milliseconds 100 }
+        } while ([DateTime]::UtcNow -lt $statusDeadline)
+        if ($null -eq $status) { throw 'Worker HTTP readiness did not recover after Compose recreation.' }
         if ($status.ready) {
             Write-Output 'Docker Worker verified GPT-6.2 Sol readiness.'
         } elseif ($status.reason -eq 'AUTH_REQUIRED') {

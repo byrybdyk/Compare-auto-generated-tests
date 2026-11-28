@@ -1,2 +1,3 @@
 pilots/youtube-dl-1/buggy-context.txt text eol=lf
 checks/codex/*.sh text eol=lf
+checks/ollama-container/*.sh text eol=lf

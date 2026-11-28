@@ -24,5 +24,6 @@ COPY app/ ./app/
 COPY Dockerfile compose.yaml docs/experiment-decisions.md runner/service.py /reproducibility/
 COPY pilots/youtube-dl-1/Dockerfile /reproducibility/pilot-Dockerfile
 COPY checks/codex/check.mjs /reproducibility/codex-check.mjs
+COPY checks/ollama-container/serve.sh /reproducibility/serve.sh
 COPY pilots/youtube-dl-1/buggy-context.txt pilots/youtube-dl-1/full.txt pilots/youtube-dl-1/short.txt /pilot/
 CMD ["uvicorn", "app.web:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -6,9 +6,64 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - runs:/data
-      - ./.local/ollama-observer:/ollama-observer:ro
+      - ollama-state:/ollama-state:ro
+    networks:
+      - default
+      - generation
     depends_on:
       - runner
+      - ollama
+  ollama:
+    image: ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b
+    platform: linux/amd64
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    stop_grace_period: 30s
+    pids_limit: 256
+    mem_limit: 8g
+    environment:
+      HOME: /tmp
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_MODELS: /models
+      OLLAMA_NO_CLOUD: '1'
+      OLLAMA_NOPRUNE: '1'
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      CUDA_CACHE_PATH: /cuda-cache
+    entrypoint: [/bin/bash, /support/serve.sh]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1073741824,mode=1777
+    volumes:
+      - type: bind
+        source: E:/Ollama/models
+        target: /models
+        bind:
+          create_host_path: false
+      - ./checks/ollama-container/serve.sh:/support/serve.sh:ro
+      - type: bind
+        source: E:/Ollama/cuda-cache
+        target: /cuda-cache
+        bind:
+          create_host_path: false
+      - ollama-state:/state
+    networks: [generation]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: [CMD, ollama, show, 'qwen2.5-coder:3b']
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
   runner:
     build:
       target: runner
@@ -17,3 +72,10 @@ services:
     read_only: true
 volumes:
   runs:
+  ollama-state:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=65534,gid=65534,mode=0755
+networks:
+  generation:

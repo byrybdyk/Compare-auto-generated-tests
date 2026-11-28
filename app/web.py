@@ -40,14 +40,20 @@ ACTIVE_RUN_WORK: set[str] = set()
 
 
 def ollama_provenance():
+    try:
+        environment = json.loads(Path('/ollama-state/environment.json').read_text())
+    except (OSError, ValueError):
+        environment = {'os': 'not observed', 'gpu': 'not observed', 'driver': 'not observed', 'mode': 'GPU service unavailable'}
     return {
         'provider': 'Ollama', 'model': OLLAMA_MODEL, 'digest': DIGEST,
         'quantization': 'Q4_K_M', 'parameters': dict(OPTIONS), 'ollama_version': VERSION,
         'prompt_version': 'ollama-ac-3', 'schema_version': 'answer-2-required-definitions', 'protocol_version': '0.1',
         'provider_implementation_sha256': sha256(Path(ollama_provider.__file__).read_bytes()).hexdigest(),
-        'admitted_environment': {'os': 'Windows 11 Pro 10.0.26300.9974 x64',
-            'driver': 'NVIDIA 610.88', 'gpu': 'RTX 2060 6144 MiB',
-            'mode': 'native CUDA automatic offload, 3b fully on GPU in pilot'},
+        'admitted_environment': environment,
+        'deployment': {'runtime': 'Docker Compose Linux/amd64', 'image': ollama_provider.IMAGE,
+            'route': ollama_provider.ORIGIN, 'models': 'E:/Ollama/models',
+            'cuda_cache': 'E:/Ollama/cuda-cache; one-time synthetic setup recorded separately',
+            'cleanup_observer_sha256': sha256(Path('/reproducibility/serve.sh').read_bytes()).hexdigest()},
     }
 
 
