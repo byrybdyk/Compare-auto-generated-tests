@@ -1,5 +1,13 @@
 # v0.1 development progress
 
+## #13 Live Monitor recovery
+
+Snapshots include persisted event IDs and cursor; SSE resumes after that cursor
+or Last-Event-ID. UI rebuilds after disconnect and deduplicates by ID. Actual
+API/browser tests cover the handoff race, reset, duplicate delivery, reload and
+closed-tab independence. Two-axis review passed. See [report](checks/live/report.md).
+Next: #15 and local #16 checks; fresh Codex UI login/second computer remain open.
+
 ## #12 session cancellation
 
 Durable whole-session cancellation stops generation, owned Runner work and

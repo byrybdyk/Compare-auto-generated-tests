@@ -15,8 +15,8 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import Response
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -489,11 +489,51 @@ def export_session(session_id: str):
 @app.get("/api/runs/{run_id}")
 def read(run_id: str):
     with sqlite3.connect(DATABASE) as db:
-        records = db.execute("SELECT payload FROM events WHERE run_id = ? ORDER BY id", (run_id,))
-        events = [json.loads(row[0]) for row in records]
+        records = db.execute("SELECT id, payload FROM events WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
+        entries = [{'id': row[0], 'event': json.loads(row[1])} for row in records]
+        events = [entry['event'] for entry in entries]
     if not events:
         raise HTTPException(status_code=404, detail="Unknown run")
-    return {"id": run_id, "events": events}
+    return {"id": run_id, "events": events, 'entries': entries, 'cursor': entries[-1]['id']}
+
+
+@app.get('/api/runs/{run_id}/stream')
+async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id: str = Header(default='')):
+    await asyncio.to_thread(read, run_id)  # Validate before sending response headers.
+    if last_event_id:
+        try:
+            position = int(last_event_id)
+            if position < 0 or position > 9223372036854775807:
+                raise ValueError()
+            after = max(after, position)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail='INVALID_EVENT_CURSOR') from error
+    if after > 9223372036854775807:
+        raise HTTPException(status_code=400, detail='INVALID_EVENT_CURSOR')
+
+    def batch(cursor):
+        with sqlite3.connect(DATABASE) as db:
+            db.execute('BEGIN')
+            rows = db.execute('SELECT id,payload FROM events WHERE run_id=? AND id>? ORDER BY id LIMIT 500', (run_id, cursor)).fetchall()
+            terminal = db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
+        return [{'id': row[0], 'event': json.loads(row[1])} for row in rows], json.loads(terminal[0])['stage'] == 'completed'
+
+    async def events():
+        cursor = after
+        heartbeat = monotonic()
+        while True:
+            entries, terminal = await asyncio.to_thread(batch, cursor)
+            for entry in entries:
+                yield f"id: {entry['id']}\ndata: {json.dumps(entry)}\n\n"
+                cursor = entry['id']
+            if terminal and len(entries) < 500:
+                return
+            if monotonic() - heartbeat >= 10:
+                yield ': keep-alive\n\n'
+                heartbeat = monotonic()
+            await asyncio.sleep(0.1)
+    return StreamingResponse(events(), media_type='text/event-stream',
+        headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
 @app.get("/api/runs/{run_id}/export")

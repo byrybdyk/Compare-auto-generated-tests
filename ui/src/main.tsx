@@ -74,6 +74,7 @@ function App() {
   const valid = Number.isInteger(repeats) && repeats >= 1 && Number.isFinite(budget) && budget > 0;
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
   const [events, setEvents] = useState<Event[]>([]);
+  const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
 
@@ -106,21 +107,51 @@ function App() {
     if (!id) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
+    let source: EventSource | undefined;
+    const controller = new AbortController();
+    const entries = new Map<number, Event>();
+    async function reconnect() {
       try {
-        const response = await fetch(`/api/runs/${id}`);
+        source?.close();
+        const response = await fetch(`/api/runs/${id}`, {signal: controller.signal});
         if (!response.ok) throw new Error("Could not read run.");
-        const data: {events: Event[]} = await response.json();
+        const data: {entries: {id: number; event: Event}[]; cursor: number} = await response.json();
         if (!active) return;
-        setEvents(data.events);
-        if (data.events.at(-1)?.stage !== "completed") timer = setTimeout(poll, 300);
-      } catch (failure) {
-        if (active) setError(String(failure));
+        setReconnecting(false);
+        entries.clear();
+        for (const entry of data.entries) entries.set(entry.id, entry.event);
+        const update = () => setEvents([...entries].sort(([a], [b]) => a - b).map(([, event]) => event));
+        update();
+        if (data.entries.at(-1)?.event.stage === 'completed') return;
+        source = new EventSource(`/api/runs/${id}/stream?after=${data.cursor}`);
+        source.onmessage = message => {
+          if (!active) return;
+          try {
+            const entry: {id: number; event: Event} = JSON.parse(message.data);
+            entries.set(entry.id, entry.event);
+            update();
+            if (entry.event.stage === 'completed') source?.close();
+          } catch {
+            source?.close();
+            timer = setTimeout(reconnect, 500);
+          }
+        };
+        source.onerror = () => {
+          source?.close();
+          if (active) { setReconnecting(true); timer = setTimeout(reconnect, 500); }
+        };
+      } catch {
+        if (active) {
+          setReconnecting(true);
+          timer = setTimeout(reconnect, 500);
+        }
       }
     }
-    void poll();
+    void reconnect();
     return () => {
       active = false;
+      controller.abort();
+      source?.close();
       clearTimeout(timer);
     };
   }, [id]);
@@ -361,6 +392,7 @@ function App() {
       </article>)}
     </section>
     </>}
+    {reconnecting && <p role="status">Reconnecting Live Monitor…</p>}
     {error && <p role="alert">{error}</p>}
     </main>
   </div>;
