@@ -1,0 +1,65 @@
+import unittest
+
+from app.reporting import build_report
+
+
+def run(defect, d, f, *, status='COMPLETED', provider='Ollama', attempts=1):
+    return {'id': f'{defect}-{d}-{f}-{status}', 'status': status, 'attempts': attempts,
+        'settings': {'provider': provider, 'defect': defect, 'methods': ['A'], 'requirements': ['Full']},
+        'events': [{'stage': 'completed', 'metrics': {'D': d, 'F': f}}]}
+
+
+class ReportingTests(unittest.TestCase):
+    def test_missing_historical_timing_is_na_and_retained_g_is_not_zero(self):
+        record = run('one', 1, 0)
+        self.assertIsNone(build_report([record])['runs'][0]['generation_seconds'])
+        record['events'].insert(0, {'stage': 'buggy', 'generation_seconds': 1.87})
+        self.assertEqual(build_report([record])['runs'][0]['generation_seconds'], 1.87)
+
+    def test_generation_time_does_not_count_carried_time_or_duplicate_attempt_twice(self):
+        record = run('one', 1, 0)
+        record['events'] = [
+            {'stage': 'attempt_started', 'attempt': 1, 'carried_generation_seconds': 0},
+            {'stage': 'generation_stopped', 'generation_seconds': 2},
+            {'stage': 'attempt_started', 'attempt': 2, 'carried_generation_seconds': 2},
+            {'stage': 'artifact_saved', 'generation_seconds': 5},
+            {'stage': 'generation_stopped', 'generation_seconds': 5.1}]
+        self.assertAlmostEqual(build_report([record])['runs'][0]['generation_seconds'], 5.1)
+
+    def test_unstarted_excluded_zero_is_na_and_mock_is_never_scientific(self):
+        before = run('two', 'UNKNOWN', 'UNKNOWN', status='CANCELLED_BEFORE_START', attempts=0)
+        zero = build_report([before])
+        self.assertIsNone(zero['descriptive_groups'][0]['D']['lower'])
+        self.assertEqual(zero['descriptive_groups'][0]['D']['denominator'], 0)
+        partial = build_report([run('one', 1, 'UNKNOWN', status='CANCELLED_DURING_EXECUTION'), before])
+        self.assertEqual(partial['descriptive_groups'][0]['D']['lower'], 1)
+        self.assertEqual(partial['descriptive_groups'][0]['D']['denominator'], 1)
+        self.assertEqual(partial['descriptive_groups'][0]['F']['upper'], 1)
+        self.assertIsNone(partial['descriptive_groups'][0]['F']['defined'])
+        self.assertEqual(partial['scientific_groups'], [])
+        mock = build_report([run('one', 1, 1, provider='Mock')])
+        self.assertEqual(mock['scientific_groups'], [])
+        self.assertFalse(mock['descriptive_groups'][0]['scientific'])
+
+    def test_all_unknown_defect_remains_in_bounds_and_quota_time_is_separate(self):
+        unknown = run('two', 'UNKNOWN', 'UNKNOWN')
+        unknown['events'] += [{'stage': 'quota_wait', 'waiting_since': 10}, {'stage': 'quota_probe', 'wait_seconds': 2}]
+        report = build_report([run('one', 1, 0), unknown], now=15)
+        self.assertEqual(report['descriptive_groups'][0]['D']['lower'], 0.5)
+        self.assertEqual(report['descriptive_groups'][0]['D']['upper'], 1)
+        self.assertEqual(report['descriptive_groups'][0]['D']['defined'], 1)
+        self.assertEqual(report['descriptive_groups'][0]['D']['coverage'], 0.5)
+        self.assertEqual(report['descriptive_groups'][0]['quota_wait_seconds'], 2)
+
+    def test_equal_defect_weights_and_independent_d_f_coverage(self):
+        report = build_report([run('one', 1, 0), run('one', 1, 'UNKNOWN'), run('two', 0, 'UNKNOWN')])
+        group = report['descriptive_groups'][0]
+        self.assertEqual(group['D']['lower'], 0.5)
+        self.assertEqual(group['D']['defined'], 0.5)
+        self.assertEqual(group['F']['lower'], 0)
+        self.assertEqual(group['F']['upper'], 0.75)
+        self.assertEqual(group['F']['defined'], 0)
+        self.assertEqual(group['D']['covered_defects'], 2)
+        self.assertEqual(group['F']['covered_defects'], 1)
+        self.assertEqual(group['F']['unknown_runs'], 2)
+

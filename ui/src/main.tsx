@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ExperimentHistory, PilotPreview, fetchHistory, type Settings } from "./experiments";
 import "./style.css";
+import {SessionReport} from './report';
 
 type Event = {
   stage: string;
@@ -346,6 +347,7 @@ function App() {
           Run {run.number} / {run.settings.methods?.[0] ?? "A"} / {run.settings.requirements[0]} / {run.status}
         </button>
       </li>)}</ol>
+      {sessionId && <SessionReport sessionId={sessionId} />}
     </section>}
 
     <section aria-live="polite">

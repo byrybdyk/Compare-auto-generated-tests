@@ -4,6 +4,8 @@ import io
 import json
 import sqlite3
 import threading
+import platform
+from time import time
 from time import monotonic
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
@@ -29,6 +31,7 @@ from app.method_c import run_search_pair
 from app.llm_provider import LLMProvider, MockProvider
 from app.ollama_provider import OllamaProvider, MODEL as OLLAMA_MODEL, DIGEST, VERSION, OPTIONS
 from app import ollama_provider
+from app.reporting import build_report, VERSION as METRICS_VERSION
 
 DATABASE = Path("/data/runs.sqlite")
 ACTIVE_GENERATIONS: dict[str, threading.Event] = {}
@@ -466,22 +469,86 @@ def session(session_id: str):
     return {"id": session_id, "runs": runs, 'summary': run_queue.session_summary(DATABASE, session_id)}
 
 
+def report_snapshot(session_id):
+    # Freeze primary state and events together, including a terminal event whose
+    # queue status update has not yet committed. No generated code is executed.
+    with sqlite3.connect(DATABASE) as db:
+        db.execute('BEGIN')
+        jobs = db.execute('SELECT run_id,number,settings,status,attempts FROM jobs WHERE session_id=? ORDER BY position', (session_id,)).fetchall()
+        if not jobs:
+            raise HTTPException(status_code=404, detail='Unknown session')
+        cancellation = db.execute('SELECT cancel_requested_at,cancel_reason,cancel_finished_at FROM sessions WHERE session_id=?', (session_id,)).fetchone()
+        records = []
+        for run_id, number, settings, status, attempts in jobs:
+            events = [json.loads(row[0]) for row in db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id', (run_id,))]
+            records.append({'id': run_id, 'number': number, 'settings': json.loads(settings),
+                            'status': status, 'attempts': attempts, 'events': events})
+    captured = time()
+    report = build_report(records, now=captured)
+    summary = {'planned': len(records), 'started': sum(row['started'] for row in report['runs']),
+        'completed': sum(row['status'] == 'COMPLETED' for row in records),
+        'cancelled_before_start': sum(row['status'] == 'CANCELLED_BEFORE_START' for row in records),
+        'cancelled_during_execution': sum(row['status'] == 'CANCELLED_DURING_EXECUTION' for row in records),
+        'cancel_requested_at': cancellation[0], 'cancel_reason': cancellation[1], 'cancel_finished_at': cancellation[2]}
+    summary['terminal'] = summary['completed'] + summary['cancelled_before_start'] + summary['cancelled_during_execution']
+    summary['intermediate_denominator'] = summary['started'] or None
+    summary['cancellation_seconds'] = ((datetime.fromisoformat(cancellation[2]) - datetime.fromisoformat(cancellation[0])).total_seconds() if cancellation[0] and cancellation[2] else None)
+    return {'id': session_id, 'captured_at': captured, 'summary': summary, 'records': records}, report
+
+
+@app.get('/api/sessions/{session_id}/report')
+def session_report(session_id: str):
+    primary, report = report_snapshot(session_id)
+    return {**report, 'session_id': session_id, 'summary': primary['summary'], 'captured_at': primary['captured_at']}
+
+
 @app.get('/api/sessions/{session_id}/export')
 def export_session(session_id: str):
-    data = session(session_id)
-    records = [read(run['id']) for run in data['runs']]
+    primary, report = report_snapshot(session_id)
+    files = {}
+    def add_json(name, value):
+        files[name] = json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2).encode()
+    add_json('primary.json', primary)
+    add_json('session.json', {'id': session_id, 'summary': primary['summary'], 'runs': [{key: value for key, value in row.items() if key != 'events'} for row in primary['records']]})
+    add_json('metrics.json', report)
+    table = io.StringIO(newline='')
+    writer = csv.writer(table)
+    writer.writerow(['run_id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started', 'D', 'F', 'attempts', 'generation_seconds', 'phase_seconds', 'quota_interruptions', 'quota_wait_seconds'])
+    for row in report['runs']:
+        writer.writerow([row[key] for key in ['id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started']] +
+                        [row['metrics']['D'], row['metrics']['F'], row['attempts'], row['generation_seconds'], row['phase_seconds'], row['quota']['interruptions'], row['quota']['wait_seconds']])
+        prefix = 'runs/' + row['id'] + '/'
+        add_json(prefix + 'events.json', row['events'])
+        for index, event in enumerate(row['events']):
+            if 'code' in event:
+                files[prefix + f'artifacts/{index}.py'] = event['code'].encode()
+    files['runs.csv'] = table.getvalue().encode()
+    # Standalone standard-library analysis of saved primary data. It never
+    # imports or executes generated test artifacts or contacts a provider.
+    for name in ['reporting', 'run_queue', 'method_a']:
+        files[f'analysis/app/{name}.py'] = Path(__file__).with_name(name + '.py').read_bytes()
+    for path in Path(__file__).parent.glob('*.py'):
+        files['source/app/' + path.name] = path.read_bytes()
+    for path in Path('/pilot').glob('*.txt'):
+        files['inputs/' + path.name] = path.read_bytes()
+    files['analysis/app/__init__.py'] = b''
+    files['recompute.py'] = b"import json,sys\nfrom pathlib import Path\nroot=Path(__file__).resolve().parent\nsys.path.insert(0,str(root/'analysis'))\nfrom app.reporting import build_report\np=json.loads((root/'primary.json').read_text(encoding='utf-8'))\nprint(json.dumps(build_report(p['records'],now=p['captured_at']),ensure_ascii=False,sort_keys=True))\n"
+    for path in Path('/reproducibility').glob('*'):
+        if path.is_file():
+            files['environment/' + path.name] = path.read_bytes()
+    add_json('versions.json', {'application': '0.1', 'protocol': '0.1', 'metrics': METRICS_VERSION,
+        'python': platform.python_version(), 'analysis_runtime': 'Python >=3.10, standard library only',
+        'source_sha256': {path.name: sha256(path.read_bytes()).hexdigest() for path in Path(__file__).parent.glob('*.py')},
+        'provenance': {row['id']: row['settings'].get('provenance', {}) for row in report['runs']}})
     archive = io.BytesIO()
     with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
-        bundle.writestr('manifest.json', json.dumps({'format_version': 1, 'application_version': '0.1',
-            'protocol_version': '0.1', 'session_id': session_id, 'summary': data['summary'],
-            'scientific': data['runs'][0]['settings'].get('provider', 'Mock') != 'Mock'}))
-        bundle.writestr('session.json', json.dumps(data))
-        for record in records:
-            prefix = 'runs/' + record['id'] + '/'
-            bundle.writestr(prefix + 'events.json', json.dumps(record['events']))
-            for index, event in enumerate(record['events']):
-                if 'code' in event:
-                    bundle.writestr(prefix + f'artifacts/{index}.py', event['code'])
+        bundle.writestr('manifest.json', json.dumps({'format_version': 2, 'application_version': '0.1',
+            'protocol_version': '0.1', 'metrics_version': METRICS_VERSION, 'session_id': session_id,
+            'summary': primary['summary'], 'scientific': bool(report['scientific_groups']),
+            'intermediate': report['intermediate'], 'analysis': 'python recompute.py',
+            'files': {name: sha256(content).hexdigest() for name, content in files.items()}}))
+        for name, content in files.items():
+            bundle.writestr(name, content)
     return Response(archive.getvalue(), media_type='application/zip',
                     headers={'Content-Disposition': f'attachment; filename="{session_id}.zip"'})
 

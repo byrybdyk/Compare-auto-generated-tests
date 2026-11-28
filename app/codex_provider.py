@@ -220,13 +220,15 @@ class CodexProvider:
         try:
             remaining()
             publish({'type': 'generation_reserved', 'id': identifier})
-            sent = True
-            with self.request("/v1/generations", remaining(), {
+            payload = {
                 'generation_id': identifier,
                 "context": context["buggy_code"],
                 "requirements": PILOT_PROMPT + "\n\n" + METHOD_PROMPTS[method] + "\n\n" + context["requirements"],
                 "budget_ms": max(100, ceil(remaining() * 1000)),
-            }) as response:
+            }
+            publish({'type': 'request', 'model': MODEL, 'payload': payload})
+            sent = True
+            with self.request("/v1/generations", remaining(), payload) as response:
                 if generation_id(response) != identifier:
                     raise GenerationFailure('INCOMPLETE_RESPONSE')
             with self.request(f"/v1/generations/{identifier}/events", remaining()) as stream:

@@ -1,0 +1,113 @@
+"""Descriptive protocol v0.1 aggregation from retained primary events only."""
+from collections import defaultdict
+from statistics import mean
+
+from app.run_queue import preserved_metrics
+
+VERSION = 1
+
+
+def generation_timing(events):
+    attempts = []
+    current = {'attempt': 1, 'carried_seconds': 0, 'cumulative_seconds': 0}
+    for event in events:
+        if event['stage'] == 'attempt_started':
+            if current['cumulative_seconds']:
+                attempts.append(current)
+            current = {'attempt': event['attempt'], 'carried_seconds': event.get('carried_generation_seconds', 0), 'cumulative_seconds': 0}
+        elif event['stage'] in {'artifact_saved', 'generation_stopped'}:
+            current['cumulative_seconds'] = max(current['cumulative_seconds'], event.get('generation_seconds', 0))
+    if current['cumulative_seconds']:
+        attempts.append(current)
+    for attempt in attempts:
+        attempt['elapsed_seconds'] = max(0, attempt['cumulative_seconds'] - attempt['carried_seconds'])
+    return attempts
+
+
+def metric(rows, name):
+    defects = defaultdict(list)
+    for row in rows:
+        defects[row['defect']].append(row['metrics'][name])
+    lower, upper, defined = [], [], []
+    known = 0
+    for values in defects.values():
+        selected = [value for value in values if value in (0, 1)]
+        known += len(selected)
+        lower.append(sum(selected) / len(values))
+        upper.append((sum(selected) + len(values) - len(selected)) / len(values))
+        if selected:
+            defined.append(mean(selected))
+    return {'lower': mean(lower) if lower else None, 'upper': mean(upper) if upper else None,
+            'defined': mean(defined) if defined else None, 'defects': len(defects),
+            'covered_defects': len(defined), 'coverage': len(defined) / len(defects) if defects else None,
+            'defined_runs': known, 'unknown_runs': len(rows) - known,
+            'denominator': len(rows), 'unknown_fraction': (len(rows) - known) / len(rows) if rows else None}
+
+
+def build_report(records, now=None):
+    """Input: ordered run settings/status/attempts/events; output is JSON serializable."""
+    from time import time
+    now = time() if now is None else now
+    rows = []
+    grouped = defaultdict(list)
+    for record in records:
+        settings, events = record['settings'], record['events']
+        provenance = settings.get('provenance', {})
+        admitted = next((event['event'] for event in events if event.get('event', {}).get('type') == 'started'), {})
+        phases = [event for event in events if event['stage'] == 'phase_result']
+        terminal = next((event for event in reversed(events) if event['stage'] == 'completed'), {})
+        started = record.get('attempts', 0) > 0 or record['status'] in {'COMPLETED', 'CANCELLED_DURING_EXECUTION'}
+        metrics = preserved_metrics(events)
+        metrics = {name: value if value in (0, 1) else 'UNKNOWN' for name, value in metrics.items()}
+        waits = [event for event in events if event['stage'] == 'quota_wait']
+        closed = [event.get('wait_seconds', 0) for event in events if event['stage'] in {'quota_probe', 'quota_wait_closed'}]
+        open_wait = (max(0, now - waits[-1]['waiting_since']) if record['status'] == 'WAITING_FOR_QUOTA' and waits else 0)
+        reproduction = [event for event in events if 'reproduction' in event or 'fixed_reproduction' in event]
+        timings = generation_timing(events)
+        legacy_generation = [event['generation_seconds'] for event in events if event['stage'] == 'buggy' and 'generation_seconds' in event]
+        generation = (sum(attempt['elapsed_seconds'] for attempt in timings) if timings else
+                      max(legacy_generation) if legacy_generation else 0 if not started else None)
+        durations = [event['result']['duration'] for event in phases if 'duration' in event.get('result', {})]
+        timing_source = 'phase_result' if phases else 'not_recorded'
+        if not phases and 'buggy' in terminal:
+            phases = [{'stage': 'legacy_terminal_results', **terminal}] + [event for event in events if 'recheck' in event['stage']]
+            results = [terminal['buggy'], terminal.get('exploration', {})]
+            results += [item.get('result', {}) for item in terminal.get('replays', [])]
+            if not terminal.get('replays'):
+                results.append(terminal.get('fixed', {}))
+            results += [event.get('result', {}) for event in events if 'recheck' in event['stage']]
+            durations = [result['duration'] for result in results if isinstance(result, dict) and 'duration' in result]
+            timing_source = 'legacy_terminal_and_rechecks'
+        row = {'id': record['id'], 'number': record.get('number'), 'status': record['status'],
+               'started': started, 'provider': settings.get('provider', 'Mock'),
+               'model': provenance.get('model', admitted.get('model')), 'digest': provenance.get('digest', admitted.get('digest')),
+               'defect': settings.get('defect', 'score-fixture'), 'method': settings['methods'][0],
+               'requirements': settings['requirements'][0], 'settings': settings,
+               'metrics': metrics, 'reason': terminal.get('reason'),
+               'attempts': record.get('attempts', 0), 'generation_seconds': generation,
+               'generation_attempts': timings,
+               'budget_generation_seconds': timings[-1]['cumulative_seconds'] if timings else None,
+               'phase_seconds': sum(durations) if durations else 0 if not started else None,
+               'phase_timing_source': timing_source,
+               'phases': phases, 'reproduction': reproduction,
+               'quota': {'interruptions': len(waits), 'wait_seconds': sum(closed) + open_wait,
+                         'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits},
+               'events': events}
+        rows.append(row)
+        grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'])].append(row)
+    intermediate = any(row['status'] != 'COMPLETED' for row in rows)
+    groups = []
+    for key, planned in grouped.items():
+        started = [row for row in planned if row['started']]
+        groups.append({'provider': key[0], 'model': key[1], 'digest': key[2], 'method': key[3], 'requirements': key[4],
+            'planned_runs': len(planned), 'started_runs': len(started),
+            'completed_runs': sum(row['status'] == 'COMPLETED' for row in planned),
+            'planned_defects': len({row['defect'] for row in planned}),
+            'intermediate': intermediate, 'scientific': key[0] != 'Mock',
+            'D': metric(started, 'D'), 'F': metric(started, 'F'),
+            'quota_interruptions': sum(row['quota']['interruptions'] for row in planned),
+            'quota_wait_seconds': sum(row['quota']['wait_seconds'] for row in planned)})
+    return {'metrics_version': VERSION, 'aggregation': 'equal_defect_weight', 'intermediate': intermediate,
+            'descriptive_groups': groups,
+            'scientific_groups': [group for group in groups if group['scientific'] and not intermediate],
+            'runs': rows}

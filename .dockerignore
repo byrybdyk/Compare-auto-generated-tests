@@ -1,10 +1,14 @@
 *
 !Dockerfile
+!compose.yaml
+!docs/experiment-decisions.md
+!checks/codex/check.mjs
 !app/**
 !runner/**
 !ui/**
 ui/node_modules
 ui/dist
 !pilots/youtube-dl-1/buggy-context.txt
+!pilots/youtube-dl-1/Dockerfile
 !pilots/youtube-dl-1/full.txt
 !pilots/youtube-dl-1/short.txt

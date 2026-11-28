@@ -178,7 +178,7 @@ To repeat the opt-in live A/C acceptance after login:
 ```powershell
 Get-Content tests/integration_codex.py -Raw | docker compose exec -T web python -B -
 ```
-# Session cancellation
+## Session cancellation
 
 Cancel session persists intent and stops active generation/execution and queued
 runs. Partial reports/ZIP remain available. Start native Ollama with
@@ -186,3 +186,13 @@ runs. Partial reports/ZIP remain available. Start native Ollama with
 is required to confirm cold-load cancellation. Missing or ambiguous cleanup
 evidence keeps the queue blocked; retry cancellation after restoring the observer.
 See [acceptance and limitations](checks/cancellation/report.md).
+
+## Session reports
+
+The session comparison shows descriptive D/F bounds, defined estimates,
+independent coverage and UNKNOWN. Mock results are labelled technical;
+cancelled sessions are intermediate. Download session ZIP for primary data,
+CSV, versions, artifacts and standalone analysis. Extract it and run
+`python recompute.py` (Python 3.10+, standard library) to recompute saved
+metrics without running generated tests or contacting a provider.
+See [report acceptance](checks/reporting/report.md).

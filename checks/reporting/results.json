@@ -1,0 +1,1049 @@
+{
+  "session_id": "532584499b6c4a9c8d76436406cdc575",
+  "manifest": {
+    "format_version": 2,
+    "application_version": "0.1",
+    "protocol_version": "0.1",
+    "metrics_version": 1,
+    "session_id": "532584499b6c4a9c8d76436406cdc575",
+    "summary": {
+      "planned": 2,
+      "started": 2,
+      "completed": 2,
+      "cancelled_before_start": 0,
+      "cancelled_during_execution": 0,
+      "cancel_requested_at": null,
+      "cancel_reason": null,
+      "cancel_finished_at": null,
+      "terminal": 2,
+      "intermediate_denominator": 2,
+      "cancellation_seconds": null
+    },
+    "scientific": false,
+    "intermediate": false,
+    "analysis": "python recompute.py",
+    "files": {
+      "primary.json": "1e381d93636c30f24c929a9d67d90f800b552b0d8b01b4ad7fc7ab950bb7ffb2",
+      "session.json": "c5c8267dfa96ebfca8b2075334ab1e70a9380f0d55984f2d88d8b439a1effc5f",
+      "metrics.json": "d39317a5c038db85aca0b4100400bd1401577b9a9059f27aa768ba816fda1baf",
+      "runs/1e7d2479a1c4409faf371723ce83c92a/events.json": "d3e241c1eca9aabc76ea0bc69248393a74bf504f779d96b11f26e2a2be609904",
+      "runs/1e7d2479a1c4409faf371723ce83c92a/artifacts/6.py": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+      "runs/1e7d2479a1c4409faf371723ce83c92a/artifacts/7.py": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+      "runs/fd5abfebaf9a4fc492cfc79338e5d8d6/events.json": "93320a365d511d14efd1f75efcfe7295a98147ab22f640b278337cac6a967c69",
+      "runs/fd5abfebaf9a4fc492cfc79338e5d8d6/artifacts/6.py": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+      "runs/fd5abfebaf9a4fc492cfc79338e5d8d6/artifacts/7.py": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+      "runs.csv": "5476ac7c2d0890ccb3840b84554a65b99dd8aa070fbe6e505b36226c7fc3f944",
+      "analysis/app/reporting.py": "22a1659676604a6df61f4cf9fa3be1f00eea2b0a761b2cfec7686cb1109b5a84",
+      "analysis/app/run_queue.py": "3589cde033b1a168e307d2e640b38e16fb3399c50a826865ee093db90734dec8",
+      "analysis/app/method_a.py": "b4d15caf8d4919e80ef626ec32b77e22cfd5322e50412e942502be6f5bfa1113",
+      "source/app/check_artifact.py": "92450ca1e5d01634319bd839c12a60441abfa83949663378cda240d26900fcc1",
+      "source/app/fixture.py": "3f8bbb73fddc9efeb57024981a4af6ae0e4e63f3d58575592a18a39c7eaddcf4",
+      "source/app/mock.py": "a80ff905815da09f6e17857cb09dd8cf54564e7bfcc57894a963e142a6683652",
+      "source/app/web.py": "836e0f1943b63324e228efae4f4b2579764494e1727eb483a3fb67f2bce9f4dd",
+      "source/app/method_a.py": "b4d15caf8d4919e80ef626ec32b77e22cfd5322e50412e942502be6f5bfa1113",
+      "source/app/method_c.py": "1ca3d67432aa05faea646f43b6a02f27a51c86881b4a57ff97d8b5dd282f8c7a",
+      "source/app/reporting.py": "22a1659676604a6df61f4cf9fa3be1f00eea2b0a761b2cfec7686cb1109b5a84",
+      "source/app/codex_provider.py": "2985837311e956c35d4b31dd52790df893bf924d82cc3f1b94ec546f21b6d11f",
+      "source/app/ollama_provider.py": "fa39ed56d30bb1bc92c7897cf3994329113b18dc470220d227929863006a197b",
+      "source/app/llm_provider.py": "317a9a5c2296213bbe5c695b93a9c1cf4ee872c16306ddf375a4277d6ca63beb",
+      "source/app/run_queue.py": "3589cde033b1a168e307d2e640b38e16fb3399c50a826865ee093db90734dec8",
+      "inputs/short.txt": "7792b66784282b6ecd2c298a3b00fbd688c11f453845707b5d0412cac6b90a4e",
+      "inputs/full.txt": "d7764a0c6f10454e786e12d2e229f8bbb9737f2371e9263c616bba0453d6c87a",
+      "inputs/buggy-context.txt": "744b99b6fe06269f45279791fa5c3bf37e41ad3d334b36c6d361a131d53093f7",
+      "analysis/app/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recompute.py": "b1d3c258ed7448461661b5acaee897d5dd220e30d640e55cfc5d2e94435f13c5",
+      "environment/service.py": "5981d6b263f5117667717abc96ff292b8e8566c69c4a01906185a94b8bf24bfe",
+      "environment/experiment-decisions.md": "4b50d7b067c7cc12c6fc091eb160fca238b0856488633c5dc8bbe279f4527157",
+      "environment/Dockerfile": "0daeeb18b9c6aaaa24d7bb63cd0b943037766f9da73be17e07b3b10f8d635a1c",
+      "environment/compose.yaml": "8216c7764828d0dd134aba7a2ab4f1c0018098bd0c00e3b68576999cb854b174",
+      "environment/codex-check.mjs": "f8b95893be2e4abcbbe55f27a8da2e80875ee359f325dea2fdb35b391ea00de9",
+      "environment/pilot-Dockerfile": "97a94061a4017b0a26304e7a60319a5385df4eef77988c5605e5dcb4bd69c280",
+      "versions.json": "0ac217898ec541d38b43a7518f6689ae0616d39d2b0fb2c9e3efe63ab0330fdc"
+    }
+  },
+  "report": {
+    "metrics_version": 1,
+    "aggregation": "equal_defect_weight",
+    "intermediate": false,
+    "descriptive_groups": [
+      {
+        "provider": "Mock",
+        "model": null,
+        "digest": null,
+        "method": "A",
+        "requirements": "Full",
+        "planned_runs": 1,
+        "started_runs": 1,
+        "completed_runs": 1,
+        "planned_defects": 1,
+        "intermediate": false,
+        "scientific": false,
+        "D": {
+          "lower": 1.0,
+          "upper": 1.0,
+          "defined": 1,
+          "defects": 1,
+          "covered_defects": 1,
+          "coverage": 1.0,
+          "defined_runs": 1,
+          "unknown_runs": 0,
+          "denominator": 1,
+          "unknown_fraction": 0.0
+        },
+        "F": {
+          "lower": 0.0,
+          "upper": 0.0,
+          "defined": 0,
+          "defects": 1,
+          "covered_defects": 1,
+          "coverage": 1.0,
+          "defined_runs": 1,
+          "unknown_runs": 0,
+          "denominator": 1,
+          "unknown_fraction": 0.0
+        },
+        "quota_interruptions": 0,
+        "quota_wait_seconds": 0
+      },
+      {
+        "provider": "Mock",
+        "model": null,
+        "digest": null,
+        "method": "A",
+        "requirements": "Short",
+        "planned_runs": 1,
+        "started_runs": 1,
+        "completed_runs": 1,
+        "planned_defects": 1,
+        "intermediate": false,
+        "scientific": false,
+        "D": {
+          "lower": 1.0,
+          "upper": 1.0,
+          "defined": 1,
+          "defects": 1,
+          "covered_defects": 1,
+          "coverage": 1.0,
+          "defined_runs": 1,
+          "unknown_runs": 0,
+          "denominator": 1,
+          "unknown_fraction": 0.0
+        },
+        "F": {
+          "lower": 0.0,
+          "upper": 0.0,
+          "defined": 0,
+          "defects": 1,
+          "covered_defects": 1,
+          "coverage": 1.0,
+          "defined_runs": 1,
+          "unknown_runs": 0,
+          "denominator": 1,
+          "unknown_fraction": 0.0
+        },
+        "quota_interruptions": 0,
+        "quota_wait_seconds": 0
+      }
+    ],
+    "scientific_groups": [],
+    "runs": [
+      {
+        "id": "1e7d2479a1c4409faf371723ce83c92a",
+        "number": 1,
+        "status": "COMPLETED",
+        "started": true,
+        "provider": "Mock",
+        "model": null,
+        "digest": null,
+        "defect": "youtube-dl-1",
+        "method": "A",
+        "requirements": "Full",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "youtube-dl-1",
+          "scenario": "success",
+          "budget": 3.0,
+          "requirements": [
+            "Full"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "metrics": {
+          "D": 1,
+          "F": 0
+        },
+        "reason": null,
+        "attempts": 1,
+        "generation_seconds": 0.019893406992196105,
+        "generation_attempts": [
+          {
+            "attempt": 1,
+            "carried_seconds": 0.0,
+            "cumulative_seconds": 0.019893406992196105,
+            "elapsed_seconds": 0.019893406992196105
+          }
+        ],
+        "budget_generation_seconds": 0.019893406992196105,
+        "phase_seconds": 4.751341728013358,
+        "phase_timing_source": "phase_result",
+        "phases": [
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.980106593007804,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.8668265390006127,
+              "container": "compare-v01-06c1700c7c694c3a8872ae529dd25104",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            }
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "recheck",
+            "method": "A",
+            "budget": 1.1132800540071912,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.114436714007752,
+              "container": "compare-v01-5a87af10a56f46ef87b1628450bcf995",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            }
+          },
+          {
+            "stage": "phase_result",
+            "revision": "fixed",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.980106593007804,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.7700784750049934,
+              "container": "compare-v01-6dac272224a2494c830efe471c20c01b",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            }
+          }
+        ],
+        "reproduction": [
+          {
+            "stage": "recheck",
+            "revision": "buggy",
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.114436714007752,
+              "container": "compare-v01-5a87af10a56f46ef87b1628450bcf995",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            },
+            "reproduction": "NOT_RECHECKED",
+            "budget": 1.1132800540071912,
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "completed",
+            "buggy": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.8668265390006127,
+              "container": "compare-v01-06c1700c7c694c3a8872ae529dd25104",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            },
+            "fixed": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.7700784750049934,
+              "container": "compare-v01-6dac272224a2494c830efe471c20c01b",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            },
+            "reproduction": "NOT_RECHECKED",
+            "fixed_reproduction": null,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "metrics": {
+              "D": 1,
+              "F": 0
+            }
+          }
+        ],
+        "quota": {
+          "interruptions": 0,
+          "wait_seconds": 0,
+          "open_wait": false,
+          "history": []
+        },
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "success",
+              "budget": 3.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T04:53:16.146900+00:00"
+          },
+          {
+            "stage": "context",
+            "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+            "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+          },
+          {
+            "stage": "generation",
+            "budget": 3.0
+          },
+          {
+            "stage": "attempt_started",
+            "attempt": 1,
+            "generation_budget": 3.0,
+            "carried_generation_seconds": 0.0
+          },
+          {
+            "stage": "generation_session",
+            "session_id": "c12231d6692f432fb8a7c538d81712ef",
+            "at": "2026-11-28T04:53:16.268151+00:00",
+            "transport_version": "Mock"
+          },
+          {
+            "stage": "check",
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "artifact_saved",
+            "code": "from youtube_dl.utils import match_str\nCHECK = {\"id\": \"match-1\", \"arguments\": [\"enabled\", {\"enabled\": False}], \"preconditions\": []}\ndef oracle(expression, fields):\n    return match_str(expression, fields) is False\n",
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "generation_seconds": 0.019893406992196105
+          },
+          {
+            "stage": "buggy",
+            "budget": 2.980106593007804,
+            "code": "from youtube_dl.utils import match_str\nCHECK = {\"id\": \"match-1\", \"arguments\": [\"enabled\", {\"enabled\": False}], \"preconditions\": []}\ndef oracle(expression, fields):\n    return match_str(expression, fields) is False\n",
+            "generation_seconds": 0.019893406992196105
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.980106593007804,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.8668265390006127,
+              "container": "compare-v01-06c1700c7c694c3a8872ae529dd25104",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            }
+          },
+          {
+            "stage": "finding",
+            "revision": "buggy",
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.8668265390006127,
+              "container": "compare-v01-06c1700c7c694c3a8872ae529dd25104",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            },
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "recheck",
+            "method": "A",
+            "budget": 1.1132800540071912,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.114436714007752,
+              "container": "compare-v01-5a87af10a56f46ef87b1628450bcf995",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            }
+          },
+          {
+            "stage": "recheck",
+            "revision": "buggy",
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.114436714007752,
+              "container": "compare-v01-5a87af10a56f46ef87b1628450bcf995",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            },
+            "reproduction": "NOT_RECHECKED",
+            "budget": 1.1132800540071912,
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "fixed",
+            "budget": 2.980106593007804,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730"
+          },
+          {
+            "stage": "phase_result",
+            "revision": "fixed",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.980106593007804,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.7700784750049934,
+              "container": "compare-v01-6dac272224a2494c830efe471c20c01b",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            }
+          },
+          {
+            "stage": "outcome_checkpoint",
+            "outcomes": {
+              "D": 1,
+              "F": 0
+            }
+          },
+          {
+            "stage": "completed",
+            "buggy": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.8668265390006127,
+              "container": "compare-v01-06c1700c7c694c3a8872ae529dd25104",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            },
+            "fixed": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.7700784750049934,
+              "container": "compare-v01-6dac272224a2494c830efe471c20c01b",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            },
+            "reproduction": "NOT_RECHECKED",
+            "fixed_reproduction": null,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "metrics": {
+              "D": 1,
+              "F": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "fd5abfebaf9a4fc492cfc79338e5d8d6",
+        "number": 2,
+        "status": "COMPLETED",
+        "started": true,
+        "provider": "Mock",
+        "model": null,
+        "digest": null,
+        "defect": "youtube-dl-1",
+        "method": "A",
+        "requirements": "Short",
+        "settings": {
+          "provider": "Mock",
+          "provenance": {},
+          "defect": "youtube-dl-1",
+          "scenario": "success",
+          "budget": 3.0,
+          "requirements": [
+            "Short"
+          ],
+          "repeats": 1,
+          "methods": [
+            "A"
+          ]
+        },
+        "metrics": {
+          "D": 1,
+          "F": 0
+        },
+        "reason": null,
+        "attempts": 1,
+        "generation_seconds": 0.033311395993223414,
+        "generation_attempts": [
+          {
+            "attempt": 1,
+            "carried_seconds": 0.0,
+            "cumulative_seconds": 0.033311395993223414,
+            "elapsed_seconds": 0.033311395993223414
+          }
+        ],
+        "budget_generation_seconds": 0.033311395993223414,
+        "phase_seconds": 4.804865867001354,
+        "phase_timing_source": "phase_result",
+        "phases": [
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.9666886040067766,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.9180982030084124,
+              "container": "compare-v01-af908a91155c4b34b753198f2e1de137",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            }
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "recheck",
+            "method": "A",
+            "budget": 1.0485904009983642,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.0493349640019005,
+              "container": "compare-v01-4b4f31c34e94442d8edafcd43fa6a962",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            }
+          },
+          {
+            "stage": "phase_result",
+            "revision": "fixed",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.9666886040067766,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.8374326999910409,
+              "container": "compare-v01-14bb8b0cb5734c0a9bac3b623371fbe5",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            }
+          }
+        ],
+        "reproduction": [
+          {
+            "stage": "recheck",
+            "revision": "buggy",
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.0493349640019005,
+              "container": "compare-v01-4b4f31c34e94442d8edafcd43fa6a962",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            },
+            "reproduction": "NOT_RECHECKED",
+            "budget": 1.0485904009983642,
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "completed",
+            "buggy": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.9180982030084124,
+              "container": "compare-v01-af908a91155c4b34b753198f2e1de137",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            },
+            "fixed": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.8374326999910409,
+              "container": "compare-v01-14bb8b0cb5734c0a9bac3b623371fbe5",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            },
+            "reproduction": "NOT_RECHECKED",
+            "fixed_reproduction": null,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "metrics": {
+              "D": 1,
+              "F": 0
+            }
+          }
+        ],
+        "quota": {
+          "interruptions": 0,
+          "wait_seconds": 0,
+          "open_wait": false,
+          "history": []
+        },
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "success",
+              "budget": 3.0,
+              "requirements": [
+                "Short"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T04:53:16.146900+00:00"
+          },
+          {
+            "stage": "context",
+            "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+            "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n"
+          },
+          {
+            "stage": "generation",
+            "budget": 3.0
+          },
+          {
+            "stage": "attempt_started",
+            "attempt": 1,
+            "generation_budget": 3.0,
+            "carried_generation_seconds": 0.0
+          },
+          {
+            "stage": "generation_session",
+            "session_id": "71f40a65a0034c8d943f8d53dcbbea50",
+            "at": "2026-11-28T04:53:21.801186+00:00",
+            "transport_version": "Mock"
+          },
+          {
+            "stage": "check",
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "artifact_saved",
+            "code": "from youtube_dl.utils import match_str\nCHECK = {\"id\": \"match-1\", \"arguments\": [\"enabled\", {\"enabled\": False}], \"preconditions\": []}\ndef oracle(expression, fields):\n    return match_str(expression, fields) is False\n",
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "generation_seconds": 0.033311395993223414
+          },
+          {
+            "stage": "buggy",
+            "budget": 2.9666886040067766,
+            "code": "from youtube_dl.utils import match_str\nCHECK = {\"id\": \"match-1\", \"arguments\": [\"enabled\", {\"enabled\": False}], \"preconditions\": []}\ndef oracle(expression, fields):\n    return match_str(expression, fields) is False\n",
+            "generation_seconds": 0.033311395993223414
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.9666886040067766,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.9180982030084124,
+              "container": "compare-v01-af908a91155c4b34b753198f2e1de137",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            }
+          },
+          {
+            "stage": "finding",
+            "revision": "buggy",
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.9180982030084124,
+              "container": "compare-v01-af908a91155c4b34b753198f2e1de137",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            },
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "recheck",
+            "method": "A",
+            "budget": 1.0485904009983642,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.0493349640019005,
+              "container": "compare-v01-4b4f31c34e94442d8edafcd43fa6a962",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            }
+          },
+          {
+            "stage": "recheck",
+            "revision": "buggy",
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "TIMEOUT",
+              "stop_reason": "BUDGET_EXHAUSTED",
+              "duration": 1.0493349640019005,
+              "container": "compare-v01-4b4f31c34e94442d8edafcd43fa6a962",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": null
+            },
+            "reproduction": "NOT_RECHECKED",
+            "budget": 1.0485904009983642,
+            "check": {
+              "id": "match-1",
+              "arguments": [
+                "enabled",
+                {
+                  "enabled": false
+                }
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "fixed",
+            "budget": 2.9666886040067766,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730"
+          },
+          {
+            "stage": "phase_result",
+            "revision": "fixed",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 2.9666886040067766,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "arguments": [
+              "enabled",
+              {
+                "enabled": false
+              }
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.8374326999910409,
+              "container": "compare-v01-14bb8b0cb5734c0a9bac3b623371fbe5",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            }
+          },
+          {
+            "stage": "outcome_checkpoint",
+            "outcomes": {
+              "D": 1,
+              "F": 0
+            }
+          },
+          {
+            "stage": "completed",
+            "buggy": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "FAIL",
+              "stop_reason": "NONZERO_EXIT",
+              "duration": 1.9180982030084124,
+              "container": "compare-v01-af908a91155c4b34b753198f2e1de137",
+              "logs": "",
+              "stdout": "",
+              "stderr": "",
+              "exit_code": 10
+            },
+            "fixed": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 1.8374326999910409,
+              "container": "compare-v01-14bb8b0cb5734c0a9bac3b623371fbe5",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            },
+            "reproduction": "NOT_RECHECKED",
+            "fixed_reproduction": null,
+            "artifact_sha256": "de9852c737474171ab96a5f0a6d8241938b5af3e024c3b564d65d463f26c9730",
+            "metrics": {
+              "D": 1,
+              "F": 0
+            }
+          }
+        ]
+      }
+    ],
+    "session_id": "532584499b6c4a9c8d76436406cdc575",
+    "summary": {
+      "planned": 2,
+      "started": 2,
+      "completed": 2,
+      "cancelled_before_start": 0,
+      "cancelled_during_execution": 0,
+      "cancel_requested_at": null,
+      "cancel_reason": null,
+      "cancel_finished_at": null,
+      "terminal": 2,
+      "intermediate_denominator": 2,
+      "cancellation_seconds": null
+    },
+    "captured_at": 1795841607.295961
+  },
+  "offline_recomputed_equal": true,
+  "credential_absent": true
+}

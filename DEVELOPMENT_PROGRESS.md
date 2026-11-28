@@ -1,5 +1,16 @@
 # v0.1 development progress
 
+## #15 descriptive reports and standalone ZIP
+
+Equal-defect aggregation, independent D/F coverage, UNKNOWN bounds, N/A and
+cancelled-session denominators are implemented. Mock is excluded from scientific
+groups; cancelled results remain intermediate. ZIP format 2 contains primary
+events/artifacts, CSV, pinned pair/provider metadata, hashes and standard-library
+offline recomputation. 58 unit tests, actual ZIP/API and browser checks passed;
+earlier real Ollama D/F and G were preserved. Two-axis review passed. See
+[acceptance](checks/reporting/report.md). Next: local #16 acceptance; portability
+and fresh Codex UI login remain open.
+
 ## #13 Live Monitor recovery
 
 Snapshots include persisted event IDs and cursor; SSE resumes after that cursor
