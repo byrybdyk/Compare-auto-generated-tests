@@ -1,0 +1,2 @@
+ compare-auto-generated-tests-web-1 Copying tests to compare-auto-generated-tests-web-1:/tmp/tests
+ compare-auto-generated-tests-web-1 Copied tests to compare-auto-generated-tests-web-1:/tmp/tests

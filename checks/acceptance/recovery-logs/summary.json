@@ -1,0 +1,44 @@
+[
+    {
+        "started_at":  "2026-11-28T05:06:46.1918826+00:00",
+        "seconds":  8.1944071,
+        "name":  "pair-regression",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:06:54.4217317+00:00",
+        "seconds":  13.7684178,
+        "name":  "recovery",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:07:08.1946479+00:00",
+        "seconds":  2.7487277,
+        "name":  "cancel-recovery",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:07:10.9459335+00:00",
+        "seconds":  1.9435584,
+        "name":  "ollama-warm-cancel",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:07:12.8915075+00:00",
+        "seconds":  0.061773999999999996,
+        "name":  "ollama-unload",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:07:12.9542867+00:00",
+        "seconds":  4.5641953,
+        "name":  "ollama-cold-cancel",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:07:17.5209817+00:00",
+        "seconds":  2.6932608,
+        "name":  "ollama-crash-recovery",
+        "exit_code":  0
+    }
+]

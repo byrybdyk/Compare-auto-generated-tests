@@ -46,3 +46,9 @@ unverified. No merge or release.
 
 Reproduce: `tests/integration_reporting.py` in web, then
 `node ui/report-test.mjs` from the repository root.
+
+Correction during #16: the earlier credential flag did not distinguish an
+unconfigured conditional check. The new mandatory check with the restored
+actual protected credential passed; decisive evidence and the correction are
+in [final local acceptance](../acceptance/report.md). Earlier raw artifacts
+are retained rather than rewritten.

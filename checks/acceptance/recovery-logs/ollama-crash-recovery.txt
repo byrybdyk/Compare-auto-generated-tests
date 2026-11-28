@@ -1,0 +1,5 @@
+ Container compare-auto-generated-tests-web-1 Killing 
+ Container compare-auto-generated-tests-web-1 Killed 
+ Container compare-auto-generated-tests-web-1 Starting 
+ Container compare-auto-generated-tests-web-1 Started 
+Cold Ollama crash recovery passed without cancellation intent.

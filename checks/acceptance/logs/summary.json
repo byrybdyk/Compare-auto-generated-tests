@@ -1,0 +1,110 @@
+[
+    {
+        "started_at":  "2026-11-28T04:59:31.7575879+00:00",
+        "seconds":  0.20121509999999998,
+        "name":  "copy-tests",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T04:59:31.9942832+00:00",
+        "seconds":  6.8881562999999995,
+        "name":  "unit",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T04:59:38.8834393+00:00",
+        "seconds":  0.2123111,
+        "name":  "copy-gateway-tests",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T04:59:39.0967507+00:00",
+        "seconds":  2.0463538999999997,
+        "name":  "gateway",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T04:59:41.1441070+00:00",
+        "seconds":  53.9445262,
+        "name":  "api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:00:35.0891330+00:00",
+        "seconds":  11.7552671,
+        "name":  "runner",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:00:46.8459024+00:00",
+        "seconds":  1.05884,
+        "name":  "runner-control",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:00:47.9052467+00:00",
+        "seconds":  23.207908,
+        "name":  "quota-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:01:11.1146544+00:00",
+        "seconds":  5.2820912999999994,
+        "name":  "cancellation-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:01:16.3977475+00:00",
+        "seconds":  1.0121255,
+        "name":  "live-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:01:17.4108743+00:00",
+        "seconds":  11.532627999999999,
+        "name":  "reporting-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:01:28.9445019+00:00",
+        "seconds":  17.93584,
+        "name":  "mock-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:01:46.8813429+00:00",
+        "seconds":  12.759938199999999,
+        "name":  "history-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:01:59.6422809+00:00",
+        "seconds":  1.6551615,
+        "name":  "codex-simulated-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:02:01.2974424+00:00",
+        "seconds":  10.746632499999999,
+        "name":  "quota-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:02:12.0445753+00:00",
+        "seconds":  3.4879246,
+        "name":  "cancel-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:02:15.5339993+00:00",
+        "seconds":  6.8325764,
+        "name":  "live-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:02:22.3680876+00:00",
+        "seconds":  2.0715645,
+        "name":  "report-browser",
+        "exit_code":  0
+    }
+]

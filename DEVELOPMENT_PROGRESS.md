@@ -1,5 +1,17 @@
 # v0.1 development progress
 
+## #16 local acceptance, external gates open
+
+All 18 automated local steps and 7 pair/recovery/cancellation checks passed.
+Actual UI: default A/Full retained INVALID_RESULT (G25.486s, D0/FUNKNOWN), then
+12 scheduled independent A/C Full/Short repeats reached the isolated pair.
+AShort D0/F1; other conditions INCOMPATIBLE/UNKNOWN; no real C Replay applicable.
+Both saved providers are ready. Protected ZIP checks now require and verified
+the actual credential; earlier conditional-check flag limitation is documented.
+[Evidence](checks/acceptance/report.md). #16 remains OPEN for second-computer
+Ollama/Codex portability; #9 remains OPEN for fresh official UI login.
+No main merge, public release or claim of host-reboot verification.
+
 ## #15 descriptive reports and standalone ZIP
 
 Equal-defect aggregation, independent D/F coverage, UNKNOWN bounds, N/A and

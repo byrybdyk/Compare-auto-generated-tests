@@ -71,6 +71,8 @@ for scenario, stage in [('timeout', 'generation_session'), ('slow_checks', 'bugg
         assert manifest['scientific'] is False
         assert len([name for name in bundle.namelist() if name.endswith('/events.json')]) == 2
         config_path = os.environ.get('CODEX_GATEWAY_CONFIG')
+        if os.environ.get('CHECK_PROTECTED_CREDENTIAL') == '1':
+            assert config_path, 'Protected credential check required but gateway is not configured'
         if config_path:
             secret = json.loads(Path(config_path).read_text())['token'].encode()
             assert all(secret not in bundle.read(name) for name in bundle.namelist()), 'Protected credential must not enter ZIP'

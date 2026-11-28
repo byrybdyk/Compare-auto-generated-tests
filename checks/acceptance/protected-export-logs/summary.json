@@ -1,0 +1,38 @@
+[
+    {
+        "started_at":  "2026-11-28T05:09:37.3798778+00:00",
+        "seconds":  0.58678279999999994,
+        "name":  "copy-tests",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:09:38.0038802+00:00",
+        "seconds":  11.3942524,
+        "name":  "protected-reporting",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:09:49.3996317+00:00",
+        "seconds":  5.1459358,
+        "name":  "protected-cancellation",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:09:54.5460684+00:00",
+        "seconds":  0.17464939999999998,
+        "name":  "save-report-data",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:09:54.7217184+00:00",
+        "seconds":  0.2068253,
+        "name":  "save-report-zip",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-11-28T05:09:54.9295428+00:00",
+        "seconds":  0.18408339999999998,
+        "name":  "save-cancel-data",
+        "exit_code":  0
+    }
+]

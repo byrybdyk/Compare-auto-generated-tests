@@ -1,0 +1,47 @@
+{
+  "B_disabled": true,
+  "providers": {
+    "codex": {
+      "ready": true,
+      "model": "gpt-6.2-sol"
+    },
+    "ollama": {
+      "provider": "Ollama",
+      "model": "qwen2.5-coder:3b",
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "quantization": "Q4_K_M",
+      "parameters": {
+        "seed": 42,
+        "temperature": 0,
+        "num_ctx": 4096,
+        "num_predict": 1024
+      },
+      "ollama_version": "0.40.18",
+      "prompt_version": "ollama-ac-3",
+      "schema_version": "answer-2-required-definitions",
+      "protocol_version": "0.1",
+      "provider_implementation_sha256": "fa39ed56d30bb1bc92c7897cf3994329113b18dc470220d227929863006a197b",
+      "admitted_environment": {
+        "os": "Windows 11 Pro 10.0.26300.9974 x64",
+        "driver": "NVIDIA 610.88",
+        "gpu": "RTX 2060 6144 MiB",
+        "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+      },
+      "ready": true
+    }
+  },
+  "retained": [
+    {
+      "profile": "default",
+      "id": "dfa50f5ea6654f9d88939bdd5a8d8569",
+      "completed": 1
+    },
+    {
+      "profile": "repeats",
+      "id": "e249c0472595452584ea4252e32b6eb6",
+      "completed": 12
+    }
+  ],
+  "fresh_codex_login_verified": false,
+  "second_machine_verified": false
+}

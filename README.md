@@ -196,3 +196,21 @@ CSV, versions, artifacts and standalone analysis. Extract it and run
 `python recompute.py` (Python 3.10+, standard library) to recompute saved
 metrics without running generated tests or contacting a provider.
 See [report acceptance](checks/reporting/report.md).
+
+## Local acceptance and remaining gates
+
+```powershell
+./checks/acceptance/local.ps1
+node ui/acceptance-ollama.mjs
+./checks/acceptance/local.ps1 -Recovery
+```
+
+These commands run real local checks and save evidence. To require an actual
+Codex credential exclusion check, first restore its optional protected connection
+with `checks/codex/start-wsl-admission.ps1 -EnableCodex`, then run
+`./checks/acceptance/local.ps1 -ProtectedExport`.
+
+[Actual local results and limitations](checks/acceptance/report.md) include a
+default generation failure and all 12 scheduled repeats; successful detection
+is not assumed. #16 remains open for [second-computer acceptance](docs/second-machine-acceptance.md).
+Fresh Codex UI login (#9) is separate. No main merge or release has occurred.

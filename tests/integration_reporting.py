@@ -48,6 +48,8 @@ with ZipFile(io.BytesIO(archive)) as bundle, tempfile.TemporaryDirectory() as di
     assert {'inputs/full.txt', 'inputs/short.txt', 'inputs/buggy-context.txt'} <= set(bundle.namelist())
     assert len(bundle.read('runs.csv').decode().splitlines()) == 3
     config = os.environ.get('CODEX_GATEWAY_CONFIG')
+    if os.environ.get('CHECK_PROTECTED_CREDENTIAL') == '1':
+        assert config, 'Protected credential check was required but no gateway is configured'
     if config:
         credential = json.loads(Path(config).read_text())['token'].encode()
         assert all(credential not in bundle.read(name) for name in bundle.namelist())
@@ -61,6 +63,9 @@ with ZipFile(io.BytesIO(archive)) as bundle, tempfile.TemporaryDirectory() as di
     assert saved['scientific_groups'] == []
     assert saved['descriptive_groups'] == report['descriptive_groups']
 Path('/tmp/reporting-results.json').write_text(json.dumps({'session_id': created['session_id'], 'manifest': manifest,
-    'report': report, 'offline_recomputed_equal': True, 'credential_absent': True}, indent=2))
+    'report': report, 'offline_recomputed_equal': True,
+    'credential_absent': True if config else None,
+    'credential_check': 'actual_protected_gateway' if config else 'not_configured'}, indent=2))
 Path('/tmp/reporting.zip').write_bytes(archive)
-print('Report groups, primary events, CSV, hashes, credential exclusion and offline recomputation passed')
+print('Report groups, primary events, CSV, hashes and offline recomputation passed')
+print('Actual protected credential exclusion passed' if config else 'Credential check not configured; exclusion not verified')

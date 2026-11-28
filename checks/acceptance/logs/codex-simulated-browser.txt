@@ -1,0 +1,1 @@
+Codex connection diagnostics, official sign-in UI and Mock switch passed.

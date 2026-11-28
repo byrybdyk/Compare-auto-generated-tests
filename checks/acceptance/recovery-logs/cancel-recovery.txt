@@ -1,0 +1,6 @@
+{"pending": ["cb178306c06b4810bfd11a718b46bd68"]}
+ Container compare-auto-generated-tests-web-1 Killing 
+ Container compare-auto-generated-tests-web-1 Killed 
+ Container compare-auto-generated-tests-web-1 Starting 
+ Container compare-auto-generated-tests-web-1 Started 
+Committed cancellation survives crash, stops owned execution and never resumes.

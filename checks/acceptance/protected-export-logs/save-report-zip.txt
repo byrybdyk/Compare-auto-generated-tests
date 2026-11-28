@@ -1,0 +1,2 @@
+ compare-auto-generated-tests-web-1 Copying compare-auto-generated-tests-web-1:/tmp/reporting.zip to checks/acceptance/mock/protected-reporting.zip
+ compare-auto-generated-tests-web-1 Copied compare-auto-generated-tests-web-1:/tmp/reporting.zip to checks/acceptance/mock/protected-reporting.zip

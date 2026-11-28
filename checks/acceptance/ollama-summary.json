@@ -1,0 +1,211 @@
+{
+  "default": {
+    "session_id": "dfa50f5ea6654f9d88939bdd5a8d8569",
+    "groups": [
+      {
+        "method": "A",
+        "requirements": "Full",
+        "rows": [
+          {
+            "id": "7b484a8740bd4cfd9cdc19eced968ed9",
+            "metrics": {
+              "D": 0,
+              "F": "UNKNOWN"
+            },
+            "G": 25.485710431006737,
+            "validated": false,
+            "pair": false,
+            "reason": "INVALID_RESULT",
+            "buggy": null,
+            "fixed": null
+          }
+        ]
+      }
+    ]
+  },
+  "repeats": {
+    "session_id": "e249c0472595452584ea4252e32b6eb6",
+    "groups": [
+      {
+        "method": "A",
+        "requirements": "Full",
+        "rows": [
+          {
+            "id": "7b5d98b351104b5b8ae184f599ae818f",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 0.9231721060059499,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          },
+          {
+            "id": "bae7674dfd9146c08ab87e7d1c0b8c00",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 1.0846512639982393,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          },
+          {
+            "id": "6eb737025e6842ef969c060b513ce834",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 1.1703130880050594,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          }
+        ]
+      },
+      {
+        "method": "A",
+        "requirements": "Short",
+        "rows": [
+          {
+            "id": "4736d2d959b5449cb93c63f721629168",
+            "metrics": {
+              "D": 0,
+              "F": 1
+            },
+            "G": 1.271062707004603,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "FAIL",
+            "fixed": "FAIL"
+          },
+          {
+            "id": "926a6a16a2564799be01b2f65472d00f",
+            "metrics": {
+              "D": 0,
+              "F": 1
+            },
+            "G": 1.2640609609952662,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "FAIL",
+            "fixed": "FAIL"
+          },
+          {
+            "id": "ce07a5f5bcb5478ebcdf03829973d46b",
+            "metrics": {
+              "D": 0,
+              "F": 1
+            },
+            "G": 1.226552187014022,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "FAIL",
+            "fixed": "FAIL"
+          }
+        ]
+      },
+      {
+        "method": "C",
+        "requirements": "Full",
+        "rows": [
+          {
+            "id": "b72fa195b8d3458ebf70d7f0c86ab039",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 2.3054684289963916,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          },
+          {
+            "id": "9d28e38c366e41a1ae848e19d4f4ec57",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 1.1644386580010178,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          },
+          {
+            "id": "0348d97a4f2f4713b1aa0145e0395a8d",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 1.2699888399947667,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          }
+        ]
+      },
+      {
+        "method": "C",
+        "requirements": "Short",
+        "rows": [
+          {
+            "id": "bf454f1d9402416a9425122623a9b279",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 1.3044955200020922,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          },
+          {
+            "id": "e7f83677a9c14d33a679c3d3e1ef8631",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 1.1560664009884931,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          },
+          {
+            "id": "06c03a6f8f3d4a0993fa0a2f1a7f78a7",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "G": 1.3031746569904499,
+            "validated": true,
+            "pair": true,
+            "reason": null,
+            "buggy": "INCOMPATIBLE",
+            "fixed": "INCOMPATIBLE"
+          }
+        ]
+      }
+    ]
+  }
+}

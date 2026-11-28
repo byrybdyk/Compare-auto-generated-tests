@@ -1,0 +1,296 @@
+{
+    "id":  "c12ed42cc0564d439b80593b4d4c0f30",
+    "events":  [
+                   {
+                       "stage":  "queued",
+                       "provider":  "Ollama",
+                       "settings":  {
+                                        "provider":  "Ollama",
+                                        "provenance":  {
+                                                           "provider":  "Ollama",
+                                                           "model":  "qwen2.5-coder:3b",
+                                                           "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                                                           "quantization":  "Q4_K_M",
+                                                           "parameters":  {
+                                                                              "seed":  42,
+                                                                              "temperature":  0,
+                                                                              "num_ctx":  4096,
+                                                                              "num_predict":  1024
+                                                                          },
+                                                           "ollama_version":  "0.40.18",
+                                                           "prompt_version":  "ollama-ac-3",
+                                                           "schema_version":  "answer-2-required-definitions",
+                                                           "protocol_version":  "0.1",
+                                                           "provider_implementation_sha256":  "fa39ed56d30bb1bc92c7897cf3994329113b18dc470220d227929863006a197b",
+                                                           "admitted_environment":  {
+                                                                                        "os":  "Windows 11 Pro 10.0.26300.9974 x64",
+                                                                                        "driver":  "NVIDIA 610.88",
+                                                                                        "gpu":  "RTX 2060 6144 MiB",
+                                                                                        "mode":  "native CUDA automatic offload, 3b fully on GPU in pilot"
+                                                                                    }
+                                                       },
+                                        "defect":  "youtube-dl-1",
+                                        "scenario":  "success",
+                                        "budget":  120,
+                                        "requirements":  [
+                                                             "Full"
+                                                         ],
+                                        "repeats":  1,
+                                        "methods":  [
+                                                        "C"
+                                                    ]
+                                    },
+                       "created_at":  "2026-11-28T05:07:17.963605+00:00"
+                   },
+                   {
+                       "stage":  "context",
+                       "buggy_code":  "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        \u0027B\u0027: 1,\n        \u0027b\u0027: 1,\n        \u0027bytes\u0027: 1,\n        \u0027KiB\u0027: 1024,\n        \u0027KB\u0027: 1000,\n        \u0027kB\u0027: 1024,\n        \u0027Kb\u0027: 1000,\n        \u0027kb\u0027: 1000,\n        \u0027kilobytes\u0027: 1000,\n        \u0027kibibytes\u0027: 1024,\n        \u0027MiB\u0027: 1024 ** 2,\n        \u0027MB\u0027: 1000 ** 2,\n        \u0027mB\u0027: 1024 ** 2,\n        \u0027Mb\u0027: 1000 ** 2,\n        \u0027mb\u0027: 1000 ** 2,\n        \u0027megabytes\u0027: 1000 ** 2,\n        \u0027mebibytes\u0027: 1024 ** 2,\n        \u0027GiB\u0027: 1024 ** 3,\n        \u0027GB\u0027: 1000 ** 3,\n        \u0027gB\u0027: 1024 ** 3,\n        \u0027Gb\u0027: 1000 ** 3,\n        \u0027gb\u0027: 1000 ** 3,\n        \u0027gigabytes\u0027: 1000 ** 3,\n        \u0027gibibytes\u0027: 1024 ** 3,\n        \u0027TiB\u0027: 1024 ** 4,\n        \u0027TB\u0027: 1000 ** 4,\n        \u0027tB\u0027: 1024 ** 4,\n        \u0027Tb\u0027: 1000 ** 4,\n        \u0027tb\u0027: 1000 ** 4,\n        \u0027terabytes\u0027: 1000 ** 4,\n        \u0027tebibytes\u0027: 1024 ** 4,\n        \u0027PiB\u0027: 1024 ** 5,\n        \u0027PB\u0027: 1000 ** 5,\n        \u0027pB\u0027: 1024 ** 5,\n        \u0027Pb\u0027: 1000 ** 5,\n        \u0027pb\u0027: 1000 ** 5,\n        \u0027petabytes\u0027: 1000 ** 5,\n        \u0027pebibytes\u0027: 1024 ** 5,\n        \u0027EiB\u0027: 1024 ** 6,\n        \u0027EB\u0027: 1000 ** 6,\n        \u0027eB\u0027: 1024 ** 6,\n        \u0027Eb\u0027: 1000 ** 6,\n        \u0027eb\u0027: 1000 ** 6,\n        \u0027exabytes\u0027: 1000 ** 6,\n        \u0027exbibytes\u0027: 1024 ** 6,\n        \u0027ZiB\u0027: 1024 ** 7,\n        \u0027ZB\u0027: 1000 ** 7,\n        \u0027zB\u0027: 1024 ** 7,\n        \u0027Zb\u0027: 1000 ** 7,\n        \u0027zb\u0027: 1000 ** 7,\n        \u0027zettabytes\u0027: 1000 ** 7,\n        \u0027zebibytes\u0027: 1024 ** 7,\n        \u0027YiB\u0027: 1024 ** 8,\n        \u0027YB\u0027: 1000 ** 8,\n        \u0027yB\u0027: 1024 ** 8,\n        \u0027Yb\u0027: 1000 ** 8,\n        \u0027yb\u0027: 1000 ** 8,\n        \u0027yottabytes\u0027: 1000 ** 8,\n        \u0027yobibytes\u0027: 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        \u0027\u003c\u0027: operator.lt,\n        \u0027\u003c=\u0027: operator.le,\n        \u0027\u003e\u0027: operator.gt,\n        \u0027\u003e=\u0027: operator.ge,\n        \u0027=\u0027: operator.eq,\n        \u0027!=\u0027: operator.ne,\n    }\n    operator_rex = re.compile(r\u0027\u0027\u0027(?x)\\s*\n        (?P\u003ckey\u003e[a-z_]+)\n        \\s*(?P\u003cop\u003e%s)(?P\u003cnone_inclusive\u003e\\s*\\?)?\\s*\n        (?:\n            (?P\u003cintval\u003e[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P\u003cquote\u003e[\"\\\u0027])(?P\u003cquotedstrval\u003e(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P\u003cstrval\u003e(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        \u0027\u0027\u0027 % \u0027|\u0027.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group(\u0027op\u0027)]\n        actual_value = dct.get(m.group(\u0027key\u0027))\n        if (m.group(\u0027quotedstrval\u0027) is not None or\n            m.group(\u0027strval\u0027) is not None or\n            actual_value is not None and m.group(\u0027intval\u0027) is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group(\u0027op\u0027) not in (\u0027=\u0027, \u0027!=\u0027):\n                raise ValueError(\n                    \u0027Operator %s does not support string values!\u0027 % m.group(\u0027op\u0027))\n            comparison_value = m.group(\u0027quotedstrval\u0027) or m.group(\u0027strval\u0027) or m.group(\u0027intval\u0027)\n            quote = m.group(\u0027quote\u0027)\n            if quote is not None:\n                comparison_value = comparison_value.replace(r\u0027\\%s\u0027 % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group(\u0027intval\u0027))\n            except ValueError:\n                comparison_value = parse_filesize(m.group(\u0027intval\u0027))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group(\u0027intval\u0027) + \u0027B\u0027)\n                if comparison_value is None:\n                    raise ValueError(\n                        \u0027Invalid integer value %r in filter part %r\u0027 % (\n                            m.group(\u0027intval\u0027), filter_part))\n        if actual_value is None:\n            return m.group(\u0027none_inclusive\u0027)\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        \u0027\u0027: lambda v: v is not None,\n        \u0027!\u0027: lambda v: v is None,\n    }\n    operator_rex = re.compile(r\u0027\u0027\u0027(?x)\\s*\n        (?P\u003cop\u003e%s)\\s*(?P\u003ckey\u003e[a-z_]+)\n        \\s*$\n        \u0027\u0027\u0027 % \u0027|\u0027.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group(\u0027op\u0027)]\n        actual_value = dct.get(m.group(\u0027key\u0027))\n        return op(actual_value)\n\n    raise ValueError(\u0027Invalid filter part %r\u0027 % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split(\u0027\u0026\u0027))\n",
+                       "requirements":  "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport \u003c, \u003c=, \u003e, \u003e=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+                   },
+                   {
+                       "stage":  "generation",
+                       "budget":  120.0
+                   },
+                   {
+                       "stage":  "attempt_started",
+                       "attempt":  1,
+                       "generation_budget":  120.0,
+                       "carried_generation_seconds":  0.0
+                   },
+                   {
+                       "stage":  "generation_session",
+                       "session_id":  "71cf1229e941495c955a236d9d08eb09",
+                       "at":  "2026-11-28T05:07:18.050556+00:00",
+                       "transport_version":  "Ollama"
+                   },
+                   {
+                       "stage":  "generation_event",
+                       "event":  {
+                                     "type":  "started",
+                                     "model":  "qwen2.5-coder:3b",
+                                     "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                                     "prompt_sha256":  "09ca5c92ebe7b865df49f0b318ae1ab2a400ca4041ac4b5e80d3b17eacd37ed0",
+                                     "prompt":  "Return a JSON object whose answer field contains complete Python source. Generate a test artifact for the supplied function and requirements. No Markdown or tools. Do not implement the target. Python 3.7 syntax. The answer MUST include every definition in this template, replacing comments with real code and adapting arguments to the function:\nfrom youtube_dl.utils import match_str\nCHECK = {\u0027id\u0027: \u0027generated\u0027, \u0027arguments\u0027: [], \u0027preconditions\u0027: []}\ndef oracle(*arguments):\n    # call match_str with arguments and compare with requirements; return bool\ndef strategy():\n    from hypothesis import strategies as st\n    # return a strategy producing JSON-compatible argument LISTS for oracle\nCHECK arguments must remain []. Include both def oracle and def strategy. \nPublic signature: match_str(filter_str, dct). filter_str is a string and dct is a dictionary. oracle must accept these TWO arguments. Use simple single-quoted Python strings and dict literals. CHECK arguments is a list of actual values, never a string containing source code. strategy must produce exactly TWO arguments with these types. Use st.tuples(a_string_strategy, a_dictionary_strategy).map(list), not a variable-length list. Include the match_str import. Keep Python source below 30 lines. No unittest, pytest, mocks, patching, classes or extra tests. Use exactly: from youtube_dl.utils import match_str. Return only the import, CHECK, oracle and (for C) strategy definitions.",
+                                     "schema":  {
+                                                    "type":  "object",
+                                                    "properties":  {
+                                                                       "answer":  {
+                                                                                      "type":  "string",
+                                                                                      "pattern":  "^from youtube_dl\\.utils import match_str\\nCHECK = [\\s\\S]+\\ndef oracle\\([\\s\\S]+\\ndef strategy\\(\\):[\\s\\S]+$"
+                                                                                  }
+                                                                   },
+                                                    "required":  [
+                                                                     "answer"
+                                                                 ],
+                                                    "additionalProperties":  false
+                                                },
+                                     "parameters":  {
+                                                        "seed":  42,
+                                                        "temperature":  0,
+                                                        "num_ctx":  4096,
+                                                        "num_predict":  1024
+                                                    }
+                                 }
+                   },
+                   {
+                       "stage":  "recovery_started",
+                       "at":  "2026-11-28T05:07:19.426043+00:00"
+                   },
+                   {
+                       "stage":  "provider_cleanup_probe",
+                       "purpose":  "technical_cleanup_only",
+                       "model":  "qwen2.5-coder:3b",
+                       "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                       "seconds":  0.4851247430051444,
+                       "slot_released":  true,
+                       "verification":  "native_load_abort_and_process_tree",
+                       "host_evidence":  {
+                                             "version":  "0.40.18",
+                                             "idle_seconds":  1.02893,
+                                             "load_aborted_at":  "2026-11-28T05:07:19.0190000+00:00",
+                                             "server_pid":  36548,
+                                             "schema":  1,
+                                             "runner_pids":  [
+
+                                                             ],
+                                             "observed_at":  "2026-11-28T05:07:19.9896319+00:00",
+                                             "server_alive":  true
+                                         }
+                   },
+                   {
+                       "stage":  "recovery_cleanup",
+                       "recovery_seconds":  0.6077827839908423
+                   },
+                   {
+                       "stage":  "completed",
+                       "reason":  "INFRASTRUCTURE_INTERRUPTED",
+                       "metrics":  {
+                                       "D":  "UNKNOWN",
+                                       "F":  "UNKNOWN"
+                                   },
+                       "recovered_at":  "2026-11-28T05:07:20.037898+00:00"
+                   }
+               ],
+    "entries":  [
+                    {
+                        "id":  9567,
+                        "event":  {
+                                      "stage":  "queued",
+                                      "provider":  "Ollama",
+                                      "settings":  {
+                                                       "provider":  "Ollama",
+                                                       "provenance":  {
+                                                                          "provider":  "Ollama",
+                                                                          "model":  "qwen2.5-coder:3b",
+                                                                          "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                                                                          "quantization":  "Q4_K_M",
+                                                                          "parameters":  {
+                                                                                             "seed":  42,
+                                                                                             "temperature":  0,
+                                                                                             "num_ctx":  4096,
+                                                                                             "num_predict":  1024
+                                                                                         },
+                                                                          "ollama_version":  "0.40.18",
+                                                                          "prompt_version":  "ollama-ac-3",
+                                                                          "schema_version":  "answer-2-required-definitions",
+                                                                          "protocol_version":  "0.1",
+                                                                          "provider_implementation_sha256":  "fa39ed56d30bb1bc92c7897cf3994329113b18dc470220d227929863006a197b",
+                                                                          "admitted_environment":  {
+                                                                                                       "os":  "Windows 11 Pro 10.0.26300.9974 x64",
+                                                                                                       "driver":  "NVIDIA 610.88",
+                                                                                                       "gpu":  "RTX 2060 6144 MiB",
+                                                                                                       "mode":  "native CUDA automatic offload, 3b fully on GPU in pilot"
+                                                                                                   }
+                                                                      },
+                                                       "defect":  "youtube-dl-1",
+                                                       "scenario":  "success",
+                                                       "budget":  120,
+                                                       "requirements":  [
+                                                                            "Full"
+                                                                        ],
+                                                       "repeats":  1,
+                                                       "methods":  [
+                                                                       "C"
+                                                                   ]
+                                                   },
+                                      "created_at":  "2026-11-28T05:07:17.963605+00:00"
+                                  }
+                    },
+                    {
+                        "id":  9568,
+                        "event":  {
+                                      "stage":  "context",
+                                      "buggy_code":  "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        \u0027B\u0027: 1,\n        \u0027b\u0027: 1,\n        \u0027bytes\u0027: 1,\n        \u0027KiB\u0027: 1024,\n        \u0027KB\u0027: 1000,\n        \u0027kB\u0027: 1024,\n        \u0027Kb\u0027: 1000,\n        \u0027kb\u0027: 1000,\n        \u0027kilobytes\u0027: 1000,\n        \u0027kibibytes\u0027: 1024,\n        \u0027MiB\u0027: 1024 ** 2,\n        \u0027MB\u0027: 1000 ** 2,\n        \u0027mB\u0027: 1024 ** 2,\n        \u0027Mb\u0027: 1000 ** 2,\n        \u0027mb\u0027: 1000 ** 2,\n        \u0027megabytes\u0027: 1000 ** 2,\n        \u0027mebibytes\u0027: 1024 ** 2,\n        \u0027GiB\u0027: 1024 ** 3,\n        \u0027GB\u0027: 1000 ** 3,\n        \u0027gB\u0027: 1024 ** 3,\n        \u0027Gb\u0027: 1000 ** 3,\n        \u0027gb\u0027: 1000 ** 3,\n        \u0027gigabytes\u0027: 1000 ** 3,\n        \u0027gibibytes\u0027: 1024 ** 3,\n        \u0027TiB\u0027: 1024 ** 4,\n        \u0027TB\u0027: 1000 ** 4,\n        \u0027tB\u0027: 1024 ** 4,\n        \u0027Tb\u0027: 1000 ** 4,\n        \u0027tb\u0027: 1000 ** 4,\n        \u0027terabytes\u0027: 1000 ** 4,\n        \u0027tebibytes\u0027: 1024 ** 4,\n        \u0027PiB\u0027: 1024 ** 5,\n        \u0027PB\u0027: 1000 ** 5,\n        \u0027pB\u0027: 1024 ** 5,\n        \u0027Pb\u0027: 1000 ** 5,\n        \u0027pb\u0027: 1000 ** 5,\n        \u0027petabytes\u0027: 1000 ** 5,\n        \u0027pebibytes\u0027: 1024 ** 5,\n        \u0027EiB\u0027: 1024 ** 6,\n        \u0027EB\u0027: 1000 ** 6,\n        \u0027eB\u0027: 1024 ** 6,\n        \u0027Eb\u0027: 1000 ** 6,\n        \u0027eb\u0027: 1000 ** 6,\n        \u0027exabytes\u0027: 1000 ** 6,\n        \u0027exbibytes\u0027: 1024 ** 6,\n        \u0027ZiB\u0027: 1024 ** 7,\n        \u0027ZB\u0027: 1000 ** 7,\n        \u0027zB\u0027: 1024 ** 7,\n        \u0027Zb\u0027: 1000 ** 7,\n        \u0027zb\u0027: 1000 ** 7,\n        \u0027zettabytes\u0027: 1000 ** 7,\n        \u0027zebibytes\u0027: 1024 ** 7,\n        \u0027YiB\u0027: 1024 ** 8,\n        \u0027YB\u0027: 1000 ** 8,\n        \u0027yB\u0027: 1024 ** 8,\n        \u0027Yb\u0027: 1000 ** 8,\n        \u0027yb\u0027: 1000 ** 8,\n        \u0027yottabytes\u0027: 1000 ** 8,\n        \u0027yobibytes\u0027: 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        \u0027\u003c\u0027: operator.lt,\n        \u0027\u003c=\u0027: operator.le,\n        \u0027\u003e\u0027: operator.gt,\n        \u0027\u003e=\u0027: operator.ge,\n        \u0027=\u0027: operator.eq,\n        \u0027!=\u0027: operator.ne,\n    }\n    operator_rex = re.compile(r\u0027\u0027\u0027(?x)\\s*\n        (?P\u003ckey\u003e[a-z_]+)\n        \\s*(?P\u003cop\u003e%s)(?P\u003cnone_inclusive\u003e\\s*\\?)?\\s*\n        (?:\n            (?P\u003cintval\u003e[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P\u003cquote\u003e[\"\\\u0027])(?P\u003cquotedstrval\u003e(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P\u003cstrval\u003e(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        \u0027\u0027\u0027 % \u0027|\u0027.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group(\u0027op\u0027)]\n        actual_value = dct.get(m.group(\u0027key\u0027))\n        if (m.group(\u0027quotedstrval\u0027) is not None or\n            m.group(\u0027strval\u0027) is not None or\n            actual_value is not None and m.group(\u0027intval\u0027) is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group(\u0027op\u0027) not in (\u0027=\u0027, \u0027!=\u0027):\n                raise ValueError(\n                    \u0027Operator %s does not support string values!\u0027 % m.group(\u0027op\u0027))\n            comparison_value = m.group(\u0027quotedstrval\u0027) or m.group(\u0027strval\u0027) or m.group(\u0027intval\u0027)\n            quote = m.group(\u0027quote\u0027)\n            if quote is not None:\n                comparison_value = comparison_value.replace(r\u0027\\%s\u0027 % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group(\u0027intval\u0027))\n            except ValueError:\n                comparison_value = parse_filesize(m.group(\u0027intval\u0027))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group(\u0027intval\u0027) + \u0027B\u0027)\n                if comparison_value is None:\n                    raise ValueError(\n                        \u0027Invalid integer value %r in filter part %r\u0027 % (\n                            m.group(\u0027intval\u0027), filter_part))\n        if actual_value is None:\n            return m.group(\u0027none_inclusive\u0027)\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        \u0027\u0027: lambda v: v is not None,\n        \u0027!\u0027: lambda v: v is None,\n    }\n    operator_rex = re.compile(r\u0027\u0027\u0027(?x)\\s*\n        (?P\u003cop\u003e%s)\\s*(?P\u003ckey\u003e[a-z_]+)\n        \\s*$\n        \u0027\u0027\u0027 % \u0027|\u0027.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group(\u0027op\u0027)]\n        actual_value = dct.get(m.group(\u0027key\u0027))\n        return op(actual_value)\n\n    raise ValueError(\u0027Invalid filter part %r\u0027 % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split(\u0027\u0026\u0027))\n",
+                                      "requirements":  "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport \u003c, \u003c=, \u003e, \u003e=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+                                  }
+                    },
+                    {
+                        "id":  9569,
+                        "event":  {
+                                      "stage":  "generation",
+                                      "budget":  120.0
+                                  }
+                    },
+                    {
+                        "id":  9570,
+                        "event":  {
+                                      "stage":  "attempt_started",
+                                      "attempt":  1,
+                                      "generation_budget":  120.0,
+                                      "carried_generation_seconds":  0.0
+                                  }
+                    },
+                    {
+                        "id":  9571,
+                        "event":  {
+                                      "stage":  "generation_session",
+                                      "session_id":  "71cf1229e941495c955a236d9d08eb09",
+                                      "at":  "2026-11-28T05:07:18.050556+00:00",
+                                      "transport_version":  "Ollama"
+                                  }
+                    },
+                    {
+                        "id":  9572,
+                        "event":  {
+                                      "stage":  "generation_event",
+                                      "event":  {
+                                                    "type":  "started",
+                                                    "model":  "qwen2.5-coder:3b",
+                                                    "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                                                    "prompt_sha256":  "09ca5c92ebe7b865df49f0b318ae1ab2a400ca4041ac4b5e80d3b17eacd37ed0",
+                                                    "prompt":  "Return a JSON object whose answer field contains complete Python source. Generate a test artifact for the supplied function and requirements. No Markdown or tools. Do not implement the target. Python 3.7 syntax. The answer MUST include every definition in this template, replacing comments with real code and adapting arguments to the function:\nfrom youtube_dl.utils import match_str\nCHECK = {\u0027id\u0027: \u0027generated\u0027, \u0027arguments\u0027: [], \u0027preconditions\u0027: []}\ndef oracle(*arguments):\n    # call match_str with arguments and compare with requirements; return bool\ndef strategy():\n    from hypothesis import strategies as st\n    # return a strategy producing JSON-compatible argument LISTS for oracle\nCHECK arguments must remain []. Include both def oracle and def strategy. \nPublic signature: match_str(filter_str, dct). filter_str is a string and dct is a dictionary. oracle must accept these TWO arguments. Use simple single-quoted Python strings and dict literals. CHECK arguments is a list of actual values, never a string containing source code. strategy must produce exactly TWO arguments with these types. Use st.tuples(a_string_strategy, a_dictionary_strategy).map(list), not a variable-length list. Include the match_str import. Keep Python source below 30 lines. No unittest, pytest, mocks, patching, classes or extra tests. Use exactly: from youtube_dl.utils import match_str. Return only the import, CHECK, oracle and (for C) strategy definitions.",
+                                                    "schema":  {
+                                                                   "type":  "object",
+                                                                   "properties":  {
+                                                                                      "answer":  {
+                                                                                                     "type":  "string",
+                                                                                                     "pattern":  "^from youtube_dl\\.utils import match_str\\nCHECK = [\\s\\S]+\\ndef oracle\\([\\s\\S]+\\ndef strategy\\(\\):[\\s\\S]+$"
+                                                                                                 }
+                                                                                  },
+                                                                   "required":  [
+                                                                                    "answer"
+                                                                                ],
+                                                                   "additionalProperties":  false
+                                                               },
+                                                    "parameters":  {
+                                                                       "seed":  42,
+                                                                       "temperature":  0,
+                                                                       "num_ctx":  4096,
+                                                                       "num_predict":  1024
+                                                                   }
+                                                }
+                                  }
+                    },
+                    {
+                        "id":  9573,
+                        "event":  {
+                                      "stage":  "recovery_started",
+                                      "at":  "2026-11-28T05:07:19.426043+00:00"
+                                  }
+                    },
+                    {
+                        "id":  9574,
+                        "event":  {
+                                      "stage":  "provider_cleanup_probe",
+                                      "purpose":  "technical_cleanup_only",
+                                      "model":  "qwen2.5-coder:3b",
+                                      "digest":  "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+                                      "seconds":  0.4851247430051444,
+                                      "slot_released":  true,
+                                      "verification":  "native_load_abort_and_process_tree",
+                                      "host_evidence":  {
+                                                            "version":  "0.40.18",
+                                                            "idle_seconds":  1.02893,
+                                                            "load_aborted_at":  "2026-11-28T05:07:19.0190000+00:00",
+                                                            "server_pid":  36548,
+                                                            "schema":  1,
+                                                            "runner_pids":  [
+
+                                                                            ],
+                                                            "observed_at":  "2026-11-28T05:07:19.9896319+00:00",
+                                                            "server_alive":  true
+                                                        }
+                                  }
+                    },
+                    {
+                        "id":  9575,
+                        "event":  {
+                                      "stage":  "recovery_cleanup",
+                                      "recovery_seconds":  0.6077827839908423
+                                  }
+                    },
+                    {
+                        "id":  9576,
+                        "event":  {
+                                      "stage":  "completed",
+                                      "reason":  "INFRASTRUCTURE_INTERRUPTED",
+                                      "metrics":  {
+                                                      "D":  "UNKNOWN",
+                                                      "F":  "UNKNOWN"
+                                                  },
+                                      "recovered_at":  "2026-11-28T05:07:20.037898+00:00"
+                                  }
+                    }
+                ],
+    "cursor":  9576
+}

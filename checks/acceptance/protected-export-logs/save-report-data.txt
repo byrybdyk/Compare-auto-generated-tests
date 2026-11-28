@@ -1,0 +1,2 @@
+ compare-auto-generated-tests-web-1 Copying compare-auto-generated-tests-web-1:/tmp/reporting-results.json to checks/acceptance/mock/protected-reporting.json
+ compare-auto-generated-tests-web-1 Copied compare-auto-generated-tests-web-1:/tmp/reporting-results.json to checks/acceptance/mock/protected-reporting.json
