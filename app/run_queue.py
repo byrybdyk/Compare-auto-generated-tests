@@ -6,6 +6,8 @@ from pathlib import Path
 from uuid import uuid4
 from time import time
 
+TERMINAL_STATUSES = {'COMPLETED', 'CANCELLED_DURING_EXECUTION', 'CANCELLED_BEFORE_START'}
+
 
 def plan_runs(
     requirements: list[str], repeats: int, budget: float, methods: list[str] | None = None,
@@ -28,6 +30,10 @@ def initialize(path: Path) -> None:
             settings TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'QUEUED',
             UNIQUE(session_id, number)
         )""")
+        db.execute('''CREATE TABLE IF NOT EXISTS sessions (
+            session_id TEXT PRIMARY KEY, cancel_requested_at TEXT, cancel_reason TEXT, cancel_finished_at TEXT
+        )''')
+        db.execute('INSERT OR IGNORE INTO sessions(session_id) SELECT DISTINCT session_id FROM jobs')
         columns = {row[1] for row in db.execute('PRAGMA table_info(jobs)')}
         for name, definition in {
             'attempts': 'INTEGER NOT NULL DEFAULT 0',
@@ -44,6 +50,7 @@ def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
     plan = plan_runs(settings["requirements"], settings["repeats"], settings["budget"], settings["methods"])
     ids = []
     with closing(sqlite3.connect(path)) as db, db:
+        db.execute('INSERT INTO sessions(session_id) VALUES (?)', (session,))
         for item in plan["runs"]:
             run_id = uuid4().hex
             ids.append(run_id)
@@ -67,7 +74,7 @@ def claim(path: Path, now=None) -> tuple[str, dict] | None:
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         job = db.execute(
-            "SELECT run_id, settings, status, retry_at, waiting_since FROM jobs WHERE status!='COMPLETED' ORDER BY position LIMIT 1"
+            "SELECT run_id, settings, status, retry_at, waiting_since FROM jobs WHERE status NOT IN ('COMPLETED','CANCELLED_DURING_EXECUTION','CANCELLED_BEFORE_START') ORDER BY position LIMIT 1"
         ).fetchone()
         if job is None:
             return None
@@ -98,8 +105,10 @@ def wait_for_quota(path, run_id, now=None):
     with closing(sqlite3.connect(path)) as db, db:
         attempts = db.execute('SELECT attempts FROM jobs WHERE run_id=?', (run_id,)).fetchone()[0]
         interval = min(60, 2 ** min(6, max(0, attempts - 1)))
-        db.execute("UPDATE jobs SET status='WAITING_FOR_QUOTA',retry_at=?,waiting_since=?,generation_spent=0 WHERE run_id=?",
-                   (now + interval, now, run_id))
+        changed = db.execute("UPDATE jobs SET status='WAITING_FOR_QUOTA',retry_at=?,waiting_since=?,generation_spent=0 WHERE run_id=? AND status='RUNNING'",
+                             (now + interval, now, run_id)).rowcount
+        if not changed:
+            return
         db.execute('INSERT INTO events (run_id,payload) VALUES (?,?)', (run_id, json.dumps({
             'stage': 'quota_wait', 'reason': 'WAITING_FOR_QUOTA', 'attempt': attempts,
             'waiting_since': now, 'next_probe_at': now + interval, 'recovery_at': None,
@@ -109,7 +118,9 @@ def wait_for_quota(path, run_id, now=None):
 
 def pause(path, run_id, reason, spent):
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("UPDATE jobs SET status='PAUSED',generation_spent=? WHERE run_id=?", (spent, run_id))
+        changed = db.execute("UPDATE jobs SET status='PAUSED',generation_spent=? WHERE run_id=? AND status='RUNNING'", (spent, run_id)).rowcount
+        if not changed:
+            return
         db.execute('INSERT INTO events (run_id,payload) VALUES (?,?)', (run_id, json.dumps({
             'stage': 'provider_paused', 'reason': reason, 'generation_seconds': spent,
         })))
@@ -194,9 +205,118 @@ def recover_interrupted(path):
     return interrupted
 
 
-def finish(path: Path, run_id: str) -> None:
+def finish(path: Path, run_id: str, status='COMPLETED') -> None:
+    if status not in TERMINAL_STATUSES:
+        raise ValueError('Invalid terminal status')
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("UPDATE jobs SET status='COMPLETED' WHERE run_id=?", (run_id,))
+        db.execute("UPDATE jobs SET status=? WHERE run_id=? AND status='RUNNING'", (status, run_id))
+
+
+def cancelled(path, run_id):
+    with closing(sqlite3.connect(path)) as db:
+        row = db.execute('SELECT s.cancel_requested_at FROM jobs j JOIN sessions s ON s.session_id=j.session_id WHERE j.run_id=?', (run_id,)).fetchone()
+        return bool(row and row[0])
+
+
+def request_cancel(path, session_id, reason='USER_CANCELLED'):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        session = db.execute('SELECT cancel_requested_at,cancel_reason FROM sessions WHERE session_id=?', (session_id,)).fetchone()
+        if session is None:
+            raise ValueError('Unknown session')
+        pending = []
+        for run_id, status, attempts, waiting_since in db.execute('SELECT run_id,status,attempts,waiting_since FROM jobs WHERE session_id=? ORDER BY position', (session_id,)).fetchall():
+            if status in TERMINAL_STATUSES:
+                continue
+            last = db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
+            if status == 'RUNNING' and last and json.loads(last[0]).get('stage') == 'completed':
+                db.execute("UPDATE jobs SET status='COMPLETED' WHERE run_id=?", (run_id,))
+            else:
+                pending.append((run_id, attempts, status, waiting_since))
+        if not pending:
+            return [] if session[0] else None
+        stamp = session[0] or datetime.now(timezone.utc).isoformat()
+        reason = session[1] or reason
+        db.execute('UPDATE sessions SET cancel_requested_at=?,cancel_reason=? WHERE session_id=?', (stamp, reason, session_id))
+        active = []
+        for run_id, attempts, old_status, waiting_since in pending:
+            if not session[0]:
+                db.execute('INSERT INTO events(run_id,payload) VALUES (?,?)', (run_id, json.dumps({'stage': 'cancellation_requested', 'reason': reason, 'at': stamp})))
+            if old_status == 'WAITING_FOR_QUOTA' and waiting_since is not None:
+                db.execute('INSERT INTO events(run_id,payload) VALUES (?,?)', (run_id, json.dumps({
+                    'stage': 'quota_wait_closed', 'wait_seconds': max(0, time() - waiting_since), 'reason': reason,
+                })))
+            if attempts == 0:
+                status = 'CANCELLED_BEFORE_START'
+                db.execute('INSERT INTO events(run_id,payload) VALUES (?,?)', (run_id, json.dumps({
+                    'stage': 'completed', 'status': status, 'reason': reason, 'cancelled_at': stamp,
+                    'metrics': {'D': 'UNKNOWN', 'F': 'UNKNOWN'},
+                })))
+                db.execute('UPDATE jobs SET status=? WHERE run_id=?', (status, run_id))
+            else:
+                db.execute("UPDATE jobs SET status='CANCEL_REQUESTED' WHERE run_id=?", (run_id,))
+                active.append(run_id)
+        if not active:
+            db.execute('UPDATE sessions SET cancel_finished_at=? WHERE session_id=?', (stamp, session_id))
+        return active
+
+
+def pending_cancellations(path):
+    with closing(sqlite3.connect(path)) as db:
+        return [row[0] for row in db.execute("SELECT run_id FROM jobs WHERE status='CANCEL_REQUESTED' ORDER BY position")]
+
+
+def record_cancel_event(path, run_id, event):
+    if event.get('stage') not in {'cancellation_stopped', 'cancellation_cleanup_failed'}:
+        raise ValueError('Invalid cancellation event')
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute("SELECT 1 FROM jobs WHERE run_id=? AND status='CANCEL_REQUESTED'", (run_id,)).fetchone()
+        if row:
+            db.execute('INSERT INTO events(run_id,payload) VALUES (?,?)',
+                       (run_id, json.dumps(event)))
+
+
+def record_cancel_stop(path, run_id, reason, stage='cancellation_stopped'):
+    record_cancel_event(path, run_id, {'stage': stage, 'reason': reason})
+
+
+def finalize_cancel(path, run_id, cleanup_seconds=0):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute("SELECT session_id FROM jobs WHERE run_id=? AND status='CANCEL_REQUESTED'", (run_id,)).fetchone()
+        if row is None:
+            return
+        events = [json.loads(event[0]) for event in db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id', (run_id,))]
+        stamp = datetime.now(timezone.utc).isoformat()
+        failed_cleanup = [event for event in events if event['stage'] == 'cancellation_cleanup_failed']
+        db.execute('INSERT INTO events(run_id,payload) VALUES (?,?)', (run_id, json.dumps({
+            'stage': 'completed', 'status': 'CANCELLED_DURING_EXECUTION', 'reason': 'USER_CANCELLED',
+            'metrics': preserved_metrics(events), 'cancelled_at': stamp,
+            'cleanup_seconds': cleanup_seconds + sum(event.get('cleanup_seconds', 0) for event in failed_cleanup),
+            'cleanup_attempts': len(failed_cleanup) + 1,
+        })))
+        db.execute("UPDATE jobs SET status='CANCELLED_DURING_EXECUTION' WHERE run_id=?", (run_id,))
+        remaining = db.execute("SELECT COUNT(*) FROM jobs WHERE session_id=? AND status NOT IN ('COMPLETED','CANCELLED_DURING_EXECUTION','CANCELLED_BEFORE_START')", (row[0],)).fetchone()[0]
+        if not remaining:
+            db.execute('UPDATE sessions SET cancel_finished_at=? WHERE session_id=?', (stamp, row[0]))
+
+
+def session_summary(path, session_id):
+    with closing(sqlite3.connect(path)) as db:
+        session = db.execute('SELECT cancel_requested_at,cancel_reason,cancel_finished_at FROM sessions WHERE session_id=?', (session_id,)).fetchone()
+        rows = db.execute('SELECT status,attempts FROM jobs WHERE session_id=?', (session_id,)).fetchall()
+    if session is None:
+        raise ValueError('Unknown session')
+    started = sum(attempts > 0 or status in {'COMPLETED', 'CANCELLED_DURING_EXECUTION'} for status, attempts in rows)
+    cancellation_seconds = ((datetime.fromisoformat(session[2]) - datetime.fromisoformat(session[0])).total_seconds()
+                            if session[0] and session[2] else None)
+    return {'planned': len(rows), 'started': started, 'completed': sum(status == 'COMPLETED' for status, _ in rows),
+            'terminal': sum(status in TERMINAL_STATUSES for status, _ in rows),
+            'cancelled_before_start': sum(status == 'CANCELLED_BEFORE_START' for status, _ in rows),
+            'cancelled_during_execution': sum(status == 'CANCELLED_DURING_EXECUTION' for status, _ in rows),
+            'intermediate_denominator': started or None, 'cancel_requested_at': session[0],
+            'cancel_reason': session[1], 'cancel_finished_at': session[2], 'cancellation_seconds': cancellation_seconds}
 
 
 def read_session(path: Path, session_id: str) -> list[dict]:
@@ -224,6 +344,7 @@ def history(path: Path) -> list[dict]:
             FROM events AS e WHERE NOT EXISTS (SELECT 1 FROM jobs AS j WHERE j.run_id=e.run_id)
             GROUP BY run_id ORDER BY MIN(id) DESC
         """).fetchall()
+        cancellations = {row[0]: row[1] for row in db.execute('SELECT session_id,cancel_requested_at FROM sessions')}
         for run_id, first, last in legacy:
             phases = dict(db.execute("SELECT id,payload FROM events WHERE id IN (?,?)", (first, last)))
             settings = json.loads(phases[first]).get("settings", {})
@@ -241,14 +362,19 @@ def history(path: Path) -> list[dict]:
     for session_id, group in grouped.items():
         group.reverse()
         first_id, settings, _, queued, _ = group[0]
-        selected = next((run_id for run_id, _, status, _, _ in group if status in {"RUNNING", 'WAITING_FOR_QUOTA', 'PAUSED'}), first_id)
+        selected = next((run_id for run_id, _, status, _, _ in group if status in {"RUNNING", 'WAITING_FOR_QUOTA', 'PAUSED', 'CANCEL_REQUESTED'}), first_id)
         requirements = list(dict.fromkeys(row[1].get("requirements", ["Full"])[0] for row in group))
         methods = list(dict.fromkeys(row[1].get("methods", ["A"])[0] for row in group))
         completed = sum(row[2] == "COMPLETED" for row in group)
+        terminal = sum(row[2] in TERMINAL_STATUSES for row in group)
         sessions.append({
             "id": session_id, "run_id": selected, "provider": queued.get("provider", "Mock"),
             "created_at": queued.get("created_at"), "completed": completed, "planned": len(group),
-            "status": "Completed" if completed == len(group) else
+            'terminal': terminal,
+            'cancelled_during_execution': sum(row[2] == 'CANCELLED_DURING_EXECUTION' for row in group),
+            'cancelled_before_start': sum(row[2] == 'CANCELLED_BEFORE_START' for row in group),
+            "status": 'Cancelled' if terminal == len(group) and cancellations.get(session_id) else
+                'Cancelling' if cancellations.get(session_id) else "Completed" if terminal == len(group) else
                 "Running" if any(row[2] == "RUNNING" for row in group) else
                 'Waiting for quota' if any(row[2] == 'WAITING_FOR_QUOTA' for row in group) else
                 'Paused' if any(row[2] == 'PAUSED' for row in group) else "Queued",

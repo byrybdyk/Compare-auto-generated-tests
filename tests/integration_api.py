@@ -31,7 +31,7 @@ class FixtureApiTests(unittest.TestCase):
     def test_success(self):
         events = self.run_fixture("success")
         self.assertEqual([event["stage"] for event in events],
-                         ["queued", "generation", "buggy", "phase_result", "completed"])
+                         ["queued", "generation", "artifact_saved", "buggy", "phase_result", "completed"])
         self.assertEqual(events[0]["provider"], "Mock")
         self.assertIn("assert score", events[2]["code"])
         self.assertEqual(events[-1]["buggy"]["status"], "PASS")

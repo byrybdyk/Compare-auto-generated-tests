@@ -3,6 +3,7 @@ import json
 import unittest
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 from http.client import IncompleteRead
@@ -40,6 +41,52 @@ class Transport:
 
 
 class OllamaProviderTests(unittest.TestCase):
+    def test_cold_cleanup_correlates_abort_to_the_cancelled_attempt(self):
+        provider = OllamaProvider()
+        transport = Transport()
+        original = transport.open
+        transport.open = lambda request, timeout: Response(b'{"models":[]}') if request.full_url.endswith('/ps') else original(request, timeout)
+        provider.opener = transport
+        def evidence(aborted):
+            return json.dumps({'schema': 1, 'version': '0.40.18', 'server_alive': True,
+                'runner_pids': [], 'idle_seconds': 1,
+                'observed_at': datetime.now(timezone.utc).isoformat(), 'load_aborted_at': aborted})
+        with patch('app.ollama_provider.Path.read_text', side_effect=lambda **_: evidence('2026-11-28T00:00:01+00:00')):
+            result = provider.confirm_idle(cancelled_after='2026-11-28T00:00:00+00:00')
+        self.assertEqual(result['verification'], 'native_load_abort_and_process_tree')
+        with patch('app.ollama_provider.Path.read_text', side_effect=lambda **_: evidence('2026-11-27T00:00:00+00:00')):
+            with self.assertRaises(GenerationFailure):
+                provider.confirm_idle(cancelled_after='2026-11-28T00:00:00+00:00')
+        self.assertFalse(any(url.endswith('/chat') for url, _, _ in transport.calls))
+
+    def test_cold_cleanup_never_loads_model_and_requires_fresh_host_evidence(self):
+        provider = OllamaProvider()
+        transport = Transport()
+        original = transport.open
+        transport.open = lambda request, timeout: Response(b'{"models":[]}') if request.full_url.endswith('/ps') else original(request, timeout)
+        provider.opener = transport
+        with patch('app.ollama_provider.Path.read_text', side_effect=FileNotFoundError):
+            with self.assertRaises(GenerationFailure):
+                provider.confirm_idle()
+        self.assertFalse(any(url.endswith('/chat') for url, _, _ in transport.calls))
+
+    def test_cleanup_does_not_accept_slot_recovery_beyond_admitted_five_seconds(self):
+        clock = [0.0]
+        provider = OllamaProvider()
+        transport = Transport()
+        original = transport.open
+        def slow_probe(request, timeout):
+            if request.full_url.endswith('/chat'):
+                clock[0] = 6.0
+                return Response(json.dumps({'model': MODEL, 'done': True}).encode())
+            return original(request, timeout)
+        transport.open = slow_probe
+        provider.opener = transport
+        with patch('app.ollama_provider.monotonic', lambda: clock[0]):
+            with self.assertRaises(GenerationFailure) as error:
+                provider.confirm_idle()
+        self.assertEqual(error.exception.code, 'CANCELLATION_UNCONFIRMED')
+
     def test_truncated_http_framing_is_a_typed_incomplete_response(self):
         class Truncated(Response):
             def readline(self, *_args):

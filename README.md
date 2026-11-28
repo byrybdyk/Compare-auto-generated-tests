@@ -178,3 +178,11 @@ To repeat the opt-in live A/C acceptance after login:
 ```powershell
 Get-Content tests/integration_codex.py -Raw | docker compose exec -T web python -B -
 ```
+# Session cancellation
+
+Cancel session persists intent and stops active generation/execution and queued
+runs. Partial reports/ZIP remain available. Start native Ollama with
+`checks/ollama/start.ps1` from the repository root: its read-only process observer
+is required to confirm cold-load cancellation. Missing or ambiguous cleanup
+evidence keeps the queue blocked; retry cancellation after restoring the observer.
+See [acceptance and limitations](checks/cancellation/report.md).

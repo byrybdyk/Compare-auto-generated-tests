@@ -8,12 +8,51 @@ import signal
 from uuid import uuid4
 from http.server import ThreadingHTTPServer
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from types import SimpleNamespace
 
 from wsl_admission_gateway import Handler, Job, parse_request, readiness_result
 
 
 class GatewayRequestTests(unittest.TestCase):
+    def test_precreation_cancellation_blocks_a_late_generation_request(self):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server.token = b'synthetic-local-token'
+        server.lock = threading.Lock()
+        server.job = None
+        server.command = ['not-a-process']
+        server.login_command = ['not-a-process-either']
+        server.cancelled_ids = set()
+        server.used_ids = set()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        identifier = uuid4().hex
+        base = f'http://127.0.0.1:{server.server_port}'
+        headers = {'Authorization': 'Bearer synthetic-local-token', 'Content-Type': 'application/json'}
+        try:
+            with urlopen(Request(base + f'/v1/generations/{identifier}/interrupt', data=b'{}', headers=headers), timeout=2) as response:
+                self.assertTrue(json.load(response)['accepted'])
+            request = Request(base + '/v1/generations', data=json.dumps({
+                'context': 'synthetic', 'requirements': 'synthetic', 'budget_ms': 1000, 'generation_id': identifier,
+            }).encode(), headers=headers)
+            with self.assertRaises(HTTPError) as error:
+                urlopen(request, timeout=2)
+            self.assertEqual(error.exception.code, 409)
+            self.assertEqual(json.load(error.exception)['code'], 'CANCELLED')
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_preallocated_generation_id_is_control_metadata_not_model_input(self):
+        identifier = uuid4().hex
+        parsed = parse_request(json.dumps({'context': 'synthetic', 'requirements': 'synthetic',
+                                           'budget_ms': 1000, 'generation_id': identifier}).encode())
+        job = Job(parsed, [sys.executable, '-c', 'import sys,json; d=json.loads(sys.stdin.readline()); assert "generation_id" not in d'])
+        self.assertEqual(job.id, identifier)
+        list(job.stream())
+        with job.lock:
+            self.assertTrue(job.lock.wait_for(lambda: job.finished, timeout=3))
+        self.assertEqual(job.process.returncode, 0)
+
     def test_lost_job_id_reconciles_only_the_owned_process_group(self):
         command = [sys.executable, '-c', 'import time; time.sleep(30)']
         owned = subprocess.Popen(command, start_new_session=True)

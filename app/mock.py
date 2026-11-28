@@ -1,6 +1,6 @@
 import json
 import sys
-from subprocess import TimeoutExpired, run
+import subprocess
 from time import monotonic
 
 _SCRIPT = """
@@ -18,6 +18,12 @@ elif scenario == "slow_execution":
     print("import time")
     print("print('slow started', flush=True)")
     print("time.sleep(30)")
+elif scenario == "slow_checks":
+    print("import time")
+    print("CHECK = {'id': 'slow', 'arguments': [1], 'preconditions': []}")
+    print("def oracle(value):")
+    print("    time.sleep(3)")
+    print("    return True")
 elif method == "C":
     print("from hypothesis import strategies as st")
     print("from youtube_dl.utils import match_str")
@@ -40,16 +46,26 @@ else:
 """
 
 
-def generate_mock(context: dict[str, str], budget: float, scenario: str, method: str = "A") -> tuple[str, float]:
+def generate_mock(context: dict[str, str], budget: float, scenario: str, method: str = "A", cancel=None) -> tuple[str, float]:
+    from app.llm_provider import GenerationFailure
     started = monotonic()
-    try:
-        result = run(
-            [sys.executable, "-I", "-c", _SCRIPT],
-            input=json.dumps([context, scenario, method]), text=True,
-            capture_output=True, timeout=budget, env={}, check=False,
-        )
-    except TimeoutExpired:
-        return "", budget
-    if result.returncode != 0:
-        return "assert (", monotonic() - started
-    return result.stdout, monotonic() - started
+    if cancel is not None and cancel.is_set():
+        raise GenerationFailure('CANCELLED')
+    with subprocess.Popen([sys.executable, '-I', '-c', _SCRIPT], text=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={}) as process:
+        payload = json.dumps([context, scenario, method])
+        while True:
+            left = budget - (monotonic() - started)
+            interrupted = cancel is not None and cancel.is_set()
+            if interrupted or left <= 0:
+                process.kill()
+                process.communicate()
+                if interrupted:
+                    raise GenerationFailure('CANCELLED')
+                return '', budget
+            try:
+                output, _ = process.communicate(input=payload, timeout=min(left, 0.05))
+                break
+            except subprocess.TimeoutExpired:
+                payload = None
+        return (output if process.returncode == 0 else 'assert ('), monotonic() - started

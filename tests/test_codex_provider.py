@@ -1,6 +1,7 @@
 import unittest
 import io
 import json
+import threading
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -8,6 +9,31 @@ from app.codex_provider import CodexProvider, GenerationFailure, consume_events
 
 
 class CodexProviderTests(unittest.TestCase):
+    def test_precancelled_generation_never_contacts_gateway(self):
+        provider = object.__new__(CodexProvider)
+        calls = []
+        provider.request = lambda *args: calls.append(args)
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaises(GenerationFailure) as error:
+            provider.generate({'buggy_code': 'synthetic', 'requirements': 'synthetic'}, 1, 'A', lambda _: None, cancel)
+        self.assertEqual(error.exception.code, 'CANCELLED')
+        self.assertEqual(calls, [])
+
+    def test_reserved_nonce_is_saved_before_request_and_excluded_from_model_text(self):
+        provider = object.__new__(CodexProvider)
+        events = []
+        def request(route, budget, data=None):
+            if route == '/v1/generations':
+                self.assertEqual(events[0]['type'], 'generation_reserved')
+                identifier = events[0]['id']
+                self.assertEqual(data['generation_id'], identifier)
+                self.assertNotIn(identifier, data['context'] + data['requirements'])
+                return io.BytesIO(json.dumps({'id': identifier}).encode())
+            return io.BytesIO(b'{"type":"started","model":"gpt-6.2-sol"}\n{"type":"completed","result":{"answer":"sample"}}\n')
+        provider.request = request
+        self.assertEqual(provider.generate({'buggy_code': 'synthetic', 'requirements': 'synthetic'}, 1, 'A', events.append)[0], 'sample')
+
     def test_interrupt_waits_for_process_finish_not_only_acceptance_or_terminal_event(self):
         provider = object.__new__(CodexProvider)
         identifier = uuid4().hex

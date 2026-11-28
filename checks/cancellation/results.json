@@ -1,0 +1,888 @@
+[
+  {
+    "boundary": "generation_session",
+    "session": {
+      "id": "3d5f4528b2834769a91d4aaf853fd5a3",
+      "runs": [
+        {
+          "id": "c3aa89b6ece2440fbb176d3eeba36107",
+          "number": 1,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "timeout",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_DURING_EXECUTION",
+          "attempts": 1,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        },
+        {
+          "id": "cc25ab27afbb4f4eb25877e338f06419",
+          "number": 2,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "timeout",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_BEFORE_START",
+          "attempts": 0,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        }
+      ],
+      "summary": {
+        "planned": 2,
+        "started": 1,
+        "completed": 0,
+        "terminal": 2,
+        "cancelled_before_start": 1,
+        "cancelled_during_execution": 1,
+        "intermediate_denominator": 1,
+        "cancel_requested_at": "2026-11-28T01:00:05.638097+00:00",
+        "cancel_reason": "USER_CANCELLED",
+        "cancel_finished_at": "2026-11-28T01:00:05.692858+00:00",
+        "cancellation_seconds": 0.054761
+      }
+    },
+    "records": [
+      {
+        "id": "c3aa89b6ece2440fbb176d3eeba36107",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "timeout",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:05.559164+00:00"
+          },
+          {
+            "stage": "context",
+            "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+            "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+          },
+          {
+            "stage": "generation",
+            "budget": 30.0
+          },
+          {
+            "stage": "attempt_started",
+            "attempt": 1,
+            "generation_budget": 30.0,
+            "carried_generation_seconds": 0.0
+          },
+          {
+            "stage": "generation_session",
+            "session_id": "33601189a0d940f6a48e02ba9ba4487d",
+            "transport_version": "Mock"
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:05.638097+00:00"
+          },
+          {
+            "stage": "generation_stopped",
+            "reason": "CANCELLED",
+            "generation_seconds": 0.06051329699403141,
+            "at": "2026-11-28T01:00:05.683245+00:00"
+          },
+          {
+            "stage": "cancellation_stopped",
+            "reason": "CANCELLED"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_DURING_EXECUTION",
+            "reason": "USER_CANCELLED",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "cancelled_at": "2026-11-28T01:00:05.692858+00:00",
+            "cleanup_seconds": 0.04473677699570544,
+            "cleanup_attempts": 1
+          }
+        ]
+      },
+      {
+        "id": "cc25ab27afbb4f4eb25877e338f06419",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "timeout",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:05.559164+00:00"
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:05.638097+00:00"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_BEFORE_START",
+            "reason": "USER_CANCELLED",
+            "cancelled_at": "2026-11-28T01:00:05.638097+00:00",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "boundary": "buggy",
+    "session": {
+      "id": "8c9835e03a7c4fb4a8d897929cb41ca9",
+      "runs": [
+        {
+          "id": "1f8ad1c4a02a49c3a378051f766501fc",
+          "number": 1,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "slow_checks",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_DURING_EXECUTION",
+          "attempts": 1,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        },
+        {
+          "id": "fffb1eb1259c47289daff40f6fc049d6",
+          "number": 2,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "slow_checks",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_BEFORE_START",
+          "attempts": 0,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        }
+      ],
+      "summary": {
+        "planned": 2,
+        "started": 1,
+        "completed": 0,
+        "terminal": 2,
+        "cancelled_before_start": 1,
+        "cancelled_during_execution": 1,
+        "intermediate_denominator": 1,
+        "cancel_requested_at": "2026-11-28T01:00:05.862196+00:00",
+        "cancel_reason": "USER_CANCELLED",
+        "cancel_finished_at": "2026-11-28T01:00:06.084710+00:00",
+        "cancellation_seconds": 0.222514
+      }
+    },
+    "records": [
+      {
+        "id": "1f8ad1c4a02a49c3a378051f766501fc",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "slow_checks",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:05.713704+00:00"
+          },
+          {
+            "stage": "context",
+            "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+            "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+          },
+          {
+            "stage": "generation",
+            "budget": 30.0
+          },
+          {
+            "stage": "attempt_started",
+            "attempt": 1,
+            "generation_budget": 30.0,
+            "carried_generation_seconds": 0.0
+          },
+          {
+            "stage": "generation_session",
+            "session_id": "e56a8c8026954be1bdada330a669459e",
+            "transport_version": "Mock"
+          },
+          {
+            "stage": "check",
+            "check": {
+              "id": "slow",
+              "arguments": [
+                1
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "artifact_saved",
+            "code": "import time\nCHECK = {'id': 'slow', 'arguments': [1], 'preconditions': []}\ndef oracle(value):\n    time.sleep(3)\n    return True\n",
+            "artifact_sha256": "a54855e0779cba7ffe4dbbb6226074b382c4a87dff5849daf6eef6d2d0807566",
+            "generation_seconds": 0.017540933011332527
+          },
+          {
+            "stage": "buggy",
+            "budget": 29.982459066988667,
+            "code": "import time\nCHECK = {'id': 'slow', 'arguments': [1], 'preconditions': []}\ndef oracle(value):\n    time.sleep(3)\n    return True\n",
+            "generation_seconds": 0.017540933011332527
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:05.862196+00:00"
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 29.982459066988667,
+            "artifact_sha256": "a54855e0779cba7ffe4dbbb6226074b382c4a87dff5849daf6eef6d2d0807566",
+            "arguments": [
+              1
+            ],
+            "result": {
+              "status": "CANCELLED",
+              "logs": "",
+              "duration": 0,
+              "candidates": [],
+              "completed_checks": 0
+            }
+          },
+          {
+            "stage": "cancellation_stopped",
+            "reason": "CANCELLED"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_DURING_EXECUTION",
+            "reason": "USER_CANCELLED",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "cancelled_at": "2026-11-28T01:00:06.084710+00:00",
+            "cleanup_seconds": 0.21545935799076688,
+            "cleanup_attempts": 1
+          }
+        ]
+      },
+      {
+        "id": "fffb1eb1259c47289daff40f6fc049d6",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "slow_checks",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:05.713704+00:00"
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:05.862196+00:00"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_BEFORE_START",
+            "reason": "USER_CANCELLED",
+            "cancelled_at": "2026-11-28T01:00:05.862196+00:00",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "boundary": "fixed",
+    "session": {
+      "id": "b42b011ee6f34d6ab254e2bd3c7e6c88",
+      "runs": [
+        {
+          "id": "1684601520b443afa6c12385e811c456",
+          "number": 1,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "slow_checks",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_DURING_EXECUTION",
+          "attempts": 1,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        },
+        {
+          "id": "0537da28f33c48bb814c00a833eef2cc",
+          "number": 2,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "slow_checks",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_BEFORE_START",
+          "attempts": 0,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        }
+      ],
+      "summary": {
+        "planned": 2,
+        "started": 1,
+        "completed": 0,
+        "terminal": 2,
+        "cancelled_before_start": 1,
+        "cancelled_during_execution": 1,
+        "intermediate_denominator": 1,
+        "cancel_requested_at": "2026-11-28T01:00:09.775905+00:00",
+        "cancel_reason": "USER_CANCELLED",
+        "cancel_finished_at": "2026-11-28T01:00:10.005147+00:00",
+        "cancellation_seconds": 0.229242
+      }
+    },
+    "records": [
+      {
+        "id": "1684601520b443afa6c12385e811c456",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "slow_checks",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:06.112088+00:00"
+          },
+          {
+            "stage": "context",
+            "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+            "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+          },
+          {
+            "stage": "generation",
+            "budget": 30.0
+          },
+          {
+            "stage": "attempt_started",
+            "attempt": 1,
+            "generation_budget": 30.0,
+            "carried_generation_seconds": 0.0
+          },
+          {
+            "stage": "generation_session",
+            "session_id": "8a54949cebf045318bad85afcd49aef3",
+            "transport_version": "Mock"
+          },
+          {
+            "stage": "check",
+            "check": {
+              "id": "slow",
+              "arguments": [
+                1
+              ],
+              "preconditions": []
+            }
+          },
+          {
+            "stage": "artifact_saved",
+            "code": "import time\nCHECK = {'id': 'slow', 'arguments': [1], 'preconditions': []}\ndef oracle(value):\n    time.sleep(3)\n    return True\n",
+            "artifact_sha256": "a54855e0779cba7ffe4dbbb6226074b382c4a87dff5849daf6eef6d2d0807566",
+            "generation_seconds": 0.01856724800018128
+          },
+          {
+            "stage": "buggy",
+            "budget": 29.98143275199982,
+            "code": "import time\nCHECK = {'id': 'slow', 'arguments': [1], 'preconditions': []}\ndef oracle(value):\n    time.sleep(3)\n    return True\n",
+            "generation_seconds": 0.01856724800018128
+          },
+          {
+            "stage": "phase_result",
+            "revision": "buggy",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 29.98143275199982,
+            "artifact_sha256": "a54855e0779cba7ffe4dbbb6226074b382c4a87dff5849daf6eef6d2d0807566",
+            "arguments": [
+              1
+            ],
+            "result": {
+              "candidates": [],
+              "completed_checks": 0,
+              "status": "PASS",
+              "stop_reason": "COMPLETED",
+              "duration": 3.3948661829927005,
+              "container": "compare-v01-d33f1b27d42a43f78afd6a5eee36ccc6",
+              "logs": "Pilot check passed.\n",
+              "stdout": "Pilot check passed.\n",
+              "stderr": "",
+              "exit_code": 0
+            }
+          },
+          {
+            "stage": "fixed",
+            "budget": 29.98143275199982,
+            "artifact_sha256": "a54855e0779cba7ffe4dbbb6226074b382c4a87dff5849daf6eef6d2d0807566"
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:09.775905+00:00"
+          },
+          {
+            "stage": "phase_result",
+            "revision": "fixed",
+            "phase": "evaluate",
+            "method": "A",
+            "budget": 29.98143275199982,
+            "artifact_sha256": "a54855e0779cba7ffe4dbbb6226074b382c4a87dff5849daf6eef6d2d0807566",
+            "arguments": [
+              1
+            ],
+            "result": {
+              "status": "CANCELLED",
+              "logs": "",
+              "duration": 0,
+              "candidates": [],
+              "completed_checks": 0
+            }
+          },
+          {
+            "stage": "cancellation_stopped",
+            "reason": "CANCELLED"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_DURING_EXECUTION",
+            "reason": "USER_CANCELLED",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "cancelled_at": "2026-11-28T01:00:10.005147+00:00",
+            "cleanup_seconds": 0.2214290150004672,
+            "cleanup_attempts": 1
+          }
+        ]
+      },
+      {
+        "id": "0537da28f33c48bb814c00a833eef2cc",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "slow_checks",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:06.112088+00:00"
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:09.775905+00:00"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_BEFORE_START",
+            "reason": "USER_CANCELLED",
+            "cancelled_at": "2026-11-28T01:00:09.775905+00:00",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "boundary": "quota_wait",
+    "session": {
+      "id": "d274aab54505457da547b73df9a944a9",
+      "runs": [
+        {
+          "id": "2aedff2ff27e4188990e47120efe7a28",
+          "number": 1,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "quota_recover",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_DURING_EXECUTION",
+          "attempts": 1,
+          "next_probe_at": 1795827611.1635897,
+          "generation_spent": 0.0
+        },
+        {
+          "id": "3a5f633aa2644b868b3ffdaa7369d5a4",
+          "number": 2,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "quota_recover",
+            "budget": 30.0,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_BEFORE_START",
+          "attempts": 0,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        }
+      ],
+      "summary": {
+        "planned": 2,
+        "started": 1,
+        "completed": 0,
+        "terminal": 2,
+        "cancelled_before_start": 1,
+        "cancelled_during_execution": 1,
+        "intermediate_denominator": 1,
+        "cancel_requested_at": "2026-11-28T01:00:10.185788+00:00",
+        "cancel_reason": "USER_CANCELLED",
+        "cancel_finished_at": "2026-11-28T01:00:10.216186+00:00",
+        "cancellation_seconds": 0.030398
+      }
+    },
+    "records": [
+      {
+        "id": "2aedff2ff27e4188990e47120efe7a28",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "quota_recover",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:10.031044+00:00"
+          },
+          {
+            "stage": "context",
+            "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+            "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+          },
+          {
+            "stage": "generation",
+            "budget": 30.0
+          },
+          {
+            "stage": "attempt_started",
+            "attempt": 1,
+            "generation_budget": 30.0,
+            "carried_generation_seconds": 0.0
+          },
+          {
+            "stage": "generation_session",
+            "session_id": "e95b028c99054b908f3131cbfb2249c2",
+            "transport_version": "Mock"
+          },
+          {
+            "stage": "generation_event",
+            "event": {
+              "type": "delta",
+              "text": "discarded synthetic partial response"
+            }
+          },
+          {
+            "stage": "generation_stopped",
+            "reason": "WAITING_FOR_QUOTA",
+            "generation_seconds": 0.011964352990617044,
+            "at": "2026-11-28T01:00:10.159595+00:00"
+          },
+          {
+            "stage": "quota_wait",
+            "reason": "WAITING_FOR_QUOTA",
+            "attempt": 1,
+            "waiting_since": 1795827610.1635897,
+            "next_probe_at": 1795827611.1635897,
+            "recovery_at": null,
+            "interval_seconds": 1
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:10.185788+00:00"
+          },
+          {
+            "stage": "quota_wait_closed",
+            "wait_seconds": 0.02235555648803711,
+            "reason": "USER_CANCELLED"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_DURING_EXECUTION",
+            "reason": "USER_CANCELLED",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            },
+            "cancelled_at": "2026-11-28T01:00:10.216186+00:00",
+            "cleanup_seconds": 0.023370936993160285,
+            "cleanup_attempts": 1
+          }
+        ]
+      },
+      {
+        "id": "3a5f633aa2644b868b3ffdaa7369d5a4",
+        "events": [
+          {
+            "stage": "queued",
+            "provider": "Mock",
+            "settings": {
+              "provider": "Mock",
+              "provenance": {},
+              "defect": "youtube-dl-1",
+              "scenario": "quota_recover",
+              "budget": 30.0,
+              "requirements": [
+                "Full"
+              ],
+              "repeats": 1,
+              "methods": [
+                "A"
+              ]
+            },
+            "created_at": "2026-11-28T01:00:10.031044+00:00"
+          },
+          {
+            "stage": "cancellation_requested",
+            "reason": "USER_CANCELLED",
+            "at": "2026-11-28T01:00:10.185788+00:00"
+          },
+          {
+            "stage": "completed",
+            "status": "CANCELLED_BEFORE_START",
+            "reason": "USER_CANCELLED",
+            "cancelled_at": "2026-11-28T01:00:10.185788+00:00",
+            "metrics": {
+              "D": "UNKNOWN",
+              "F": "UNKNOWN"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "boundary": "before_start",
+    "session": {
+      "id": "53c50c611fa14865a238e1811b19a300",
+      "runs": [
+        {
+          "id": "627fc2eee9ce46778ca970cffec70a34",
+          "number": 1,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "success",
+            "budget": 120,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_BEFORE_START",
+          "attempts": 0,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        },
+        {
+          "id": "9861a8fa802e410f852edf382b8d35e5",
+          "number": 2,
+          "settings": {
+            "provider": "Mock",
+            "provenance": {},
+            "defect": "youtube-dl-1",
+            "scenario": "success",
+            "budget": 120,
+            "requirements": [
+              "Full"
+            ],
+            "repeats": 1,
+            "methods": [
+              "A"
+            ]
+          },
+          "status": "CANCELLED_BEFORE_START",
+          "attempts": 0,
+          "next_probe_at": null,
+          "generation_spent": 0.0
+        }
+      ],
+      "summary": {
+        "planned": 2,
+        "started": 0,
+        "completed": 0,
+        "terminal": 2,
+        "cancelled_before_start": 2,
+        "cancelled_during_execution": 0,
+        "intermediate_denominator": null,
+        "cancel_requested_at": "2026-11-28T01:00:10.331849+00:00",
+        "cancel_reason": "USER_CANCELLED",
+        "cancel_finished_at": "2026-11-28T01:00:10.331849+00:00",
+        "cancellation_seconds": 0.0
+      }
+    }
+  }
+]

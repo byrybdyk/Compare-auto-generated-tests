@@ -8,4 +8,10 @@ $env:OLLAMA_NO_CLOUD = '1'
 if (!(Test-Path $env:OLLAMA_MODELS)) {
     New-Item -ItemType Directory -Path $env:OLLAMA_MODELS | Out-Null
 }
-& ./.local/ollama-v0.40.18/bin/ollama.exe serve
+$serverLog = Join-Path (Get-Location) '.local/ollama-v0.40.18/server.err.log'
+$server = Start-Process -FilePath './.local/ollama-v0.40.18/bin/ollama.exe' -ArgumentList 'serve' -WindowStyle Hidden -PassThru -RedirectStandardError $serverLog -RedirectStandardOutput './.local/ollama-v0.40.18/server.out.log'
+try {
+    & "$PSScriptRoot/observe.ps1" -ServerProcessId $server.Id -ServerLog $serverLog
+} finally {
+    if (!$server.HasExited) { Stop-Process -Id $server.Id }
+}

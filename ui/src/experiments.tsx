@@ -16,7 +16,10 @@ export type SessionSummary = {
   provider: string;
   created_at: string | null;
   completed: number;
-  status: "Queued" | "Running" | "Completed" | "Waiting for quota" | "Paused";
+  status: "Queued" | "Running" | "Completed" | "Waiting for quota" | "Paused" | "Cancelled" | "Cancelling";
+  terminal?: number;
+  cancelled_during_execution?: number;
+  cancelled_before_start?: number;
   planned: number;
   settings: Settings;
   legacy: boolean;
@@ -43,7 +46,7 @@ export function ExperimentHistory({view}: {view: "experiments" | "monitor" | "re
         if (controller.signal.aborted) return;
         setSessions(entries);
         setLoaded(true);
-        if (entries.some(entry => entry.completed < entry.planned)) {
+        if (entries.some(entry => (entry.terminal ?? entry.completed) < entry.planned)) {
           timer = setTimeout(refresh, 700);
         }
       } catch (failure) {
@@ -57,14 +60,14 @@ export function ExperimentHistory({view}: {view: "experiments" | "monitor" | "re
     };
   }, []);
 
-  const visible = sessions.filter(session => view === "reports" ? session.completed === session.planned
-    : view === "monitor" ? session.completed < session.planned : true);
+  const visible = sessions.filter(session => view === "reports" ? (session.terminal ?? session.completed) === session.planned
+    : view === "monitor" ? (session.terminal ?? session.completed) < session.planned : true);
   if (error) return <p role="alert">{error}</p>;
   if (!loaded) return <p role="status">Loading experiments</p>;
   if (!visible.length) return <p>No experiments to show.</p>;
   return <div className="history-list">
     {visible.map(session => {
-      const finished = session.completed === session.planned;
+      const finished = (session.terminal ?? session.completed) === session.planned;
       const params = new URLSearchParams({view: finished ? "reports" : "monitor", run: session.run_id});
       if (!session.legacy) params.set("session", session.id);
       return <article key={session.id}>
@@ -73,6 +76,9 @@ export function ExperimentHistory({view}: {view: "experiments" | "monitor" | "re
         <p>{session.provider} / {session.settings.methods.join(", ")} / {session.settings.requirements.join(", ")}</p>
         {session.created_at && <time dateTime={session.created_at}>{new Date(session.created_at).toLocaleString()}</time>}
         <p>{session.status} / {session.completed} of {session.planned} runs completed</p>
+        {!!(session.cancelled_during_execution || session.cancelled_before_start) && <p>
+          Cancelled during execution {session.cancelled_during_execution ?? 0}; before start {session.cancelled_before_start ?? 0}
+        </p>}
         {session.metrics.length > 0 && <p>Run outcomes: {session.metrics.map(({D, F}) => `D ${D} / F ${F}`).join("; ")}</p>}
         <div className="actions">
           <a href={`?${params}`}>{finished ? "Open report" : "Open monitor"}</a>

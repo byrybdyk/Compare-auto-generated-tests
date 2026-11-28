@@ -68,8 +68,10 @@ def parse_request(raw):
         return result
 
     data = json.loads(raw, object_pairs_hook=unique_pairs)
-    if not isinstance(data, dict) or set(data) != FIELDS:
+    if not isinstance(data, dict) or not FIELDS <= set(data) or set(data) - FIELDS - {'generation_id'}:
         raise ValueError("Invalid request fields")
+    if 'generation_id' in data and (not isinstance(data['generation_id'], str) or not re.fullmatch('[a-f0-9]{32}', data['generation_id'])):
+        raise ValueError('Invalid generation identifier')
     for key in ("context", "requirements"):
         if not isinstance(data[key], str) or not data[key].strip():
             raise ValueError("Expected non-empty text")
@@ -81,7 +83,8 @@ def parse_request(raw):
 
 class Job:
     def __init__(self, request, command):
-        self.id = uuid.uuid4().hex
+        request = dict(request)
+        self.id = request.pop('generation_id', uuid.uuid4().hex)
         self.events = []
         self.lock = threading.Condition()
         self.finished = False
@@ -169,11 +172,14 @@ class Job:
 
     def cancel(self):
         with self.lock:
-            if self.finished or self.terminal or not self.started:
+            if self.finished or self.terminal:
                 return False
             if self.cancelled:
                 return True
             self.cancelled = True
+            if not self.started:
+                self.stop()
+                return True
         try:
             self.process.stdin.write('{"cancel":true}\n')
             self.process.stdin.flush()
@@ -206,6 +212,8 @@ class Gateway(ThreadingHTTPServer):
         self.readiness = threading.Lock()
         self.job = None
         self.reconciling_groups = {}
+        self.cancelled_ids = set()
+        self.used_ids = set()
 
     def process_request_thread(self, request, client_address):
         try:
@@ -329,6 +337,12 @@ class Handler(BaseHTTPRequestHandler):
             self.start_job({"budget_ms": 300000}, self.server.login_command)
             return
         if self.path != "/v1/generations":
+            match = re.fullmatch(r'/v1/generations/([a-f0-9]{32})/interrupt', self.path)
+            if match:
+                with self.server.lock:
+                    if not hasattr(self.server, 'cancelled_ids'):
+                        self.server.cancelled_ids = set()
+                    self.server.cancelled_ids.add(match[1])
             if self.reconcile_unknown('interrupt', stop=True):
                 return
             job = self.job_at("interrupt")
@@ -348,6 +362,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def start_job(self, request, command):
         with self.server.lock:
+            identifier = request.get('generation_id')
+            if identifier in self.server.cancelled_ids:
+                self.reply(409, {'code': 'CANCELLED'})
+                return
+            if identifier in self.server.used_ids:
+                self.reply(409, {'code': 'DUPLICATE_GENERATION'})
+                return
             if self.server.job and not self.server.job.finished:
                 self.reply(409, {"code": "BUSY"})
                 return
@@ -357,6 +378,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(503, {"code": "SERVICE_UNAVAILABLE"})
                 return
             self.server.job = job
+            self.server.used_ids.add(job.id)
         self.reply(201, {"id": job.id})
 
 

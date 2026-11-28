@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {writeFile, stat} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const base = process.env.BENCHMARK_URL || 'http://127.0.0.1:8000';
+const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER || 'msedge'});
+try {
+  const page = await browser.newPage();
+  await page.goto(base);
+  await page.getByLabel('Mock scenario', {exact: true}).selectOption('timeout');
+  await page.getByLabel('Independent runs').fill('2');
+  await page.getByRole('button', {name: 'Run BugsInPy pilot'}).click();
+  await page.getByRole('heading', {name: 'generation_session', exact: true}).waitFor();
+  await page.getByRole('button', {name: 'Cancel session', exact: true}).click();
+  await page.getByRole('button', {name: /CANCELLED_DURING_EXECUTION/}).waitFor();
+  await page.getByRole('button', {name: /CANCELLED_BEFORE_START/}).waitFor();
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', {name: 'Download session ZIP', exact: true}).click();
+  assert((await stat(await (await download).path())).size > 0);
+  const firstId = new URL(page.url()).searchParams.get('session');
+  await page.reload();
+  await page.getByRole('button', {name: /CANCELLED_DURING_EXECUTION/}).waitFor();
+  const first = await (await page.request.get(`${base}/api/sessions/${firstId}`)).json();
+  const blocker = await (await page.request.post(`${base}/api/runs`, {data: {scenario: 'unknown_error'}})).json();
+  let blocked;
+  const pauseDeadline = Date.now() + 30_000;
+  do {
+    blocked = await (await page.request.get(`${base}/api/runs/${blocker.id}`)).json();
+    if (blocked.events.at(-1).stage !== 'provider_paused') await page.waitForTimeout(50);
+  } while (blocked.events.at(-1).stage !== 'provider_paused' && Date.now() < pauseDeadline);
+  assert.equal(blocked.events.at(-1).stage, 'provider_paused');
+  await page.goto(base);
+  await page.getByRole('button', {name: 'Run BugsInPy pilot'}).click();
+  await page.getByRole('button', {name: 'Cancel session', exact: true}).click();
+  await page.getByRole('button', {name: /CANCELLED_BEFORE_START/}).waitFor();
+  await page.getByText(/Intermediate denominator N\/A/).waitFor();
+  const secondId = new URL(page.url()).searchParams.get('session');
+  const second = await (await page.request.get(`${base}/api/sessions/${secondId}`)).json();
+  assert.equal(second.summary.started, 0);
+  await page.request.post(`${base}/api/sessions/${blocker.session_id}/cancel`, {headers: {'X-Benchmark-Intent': 'cancel-session'}});
+  await writeFile('checks/cancellation/ui-results.json', JSON.stringify({first, second}, null, 2));
+  console.log('Session cancellation, partial ZIP, reload and zero-start N/A UI passed');
+} finally { await browser.close(); }

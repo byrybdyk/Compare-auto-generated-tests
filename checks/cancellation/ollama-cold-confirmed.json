@@ -1,0 +1,141 @@
+{
+  "id": "e619c358d12a4928a9e5d55f372263f1",
+  "events": [
+    {
+      "stage": "queued",
+      "provider": "Ollama",
+      "settings": {
+        "provider": "Ollama",
+        "provenance": {
+          "provider": "Ollama",
+          "model": "qwen2.5-coder:3b",
+          "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+          "quantization": "Q4_K_M",
+          "parameters": {
+            "seed": 42,
+            "temperature": 0,
+            "num_ctx": 4096,
+            "num_predict": 1024
+          },
+          "ollama_version": "0.40.18",
+          "prompt_version": "ollama-ac-3",
+          "schema_version": "answer-2-required-definitions",
+          "protocol_version": "0.1",
+          "provider_implementation_sha256": "96149c41447bd0c6beeb287230c6111d5c9a07a38d1cf072ad63d2e1ac955aff",
+          "admitted_environment": {
+            "os": "Windows 11 Pro 10.0.26300.9974 x64",
+            "driver": "NVIDIA 610.88",
+            "gpu": "RTX 2060 6144 MiB",
+            "mode": "native CUDA automatic offload, 3b fully on GPU in pilot"
+          }
+        },
+        "defect": "youtube-dl-1",
+        "scenario": "success",
+        "budget": 120,
+        "requirements": [
+          "Full"
+        ],
+        "repeats": 1,
+        "methods": [
+          "C"
+        ]
+      },
+      "created_at": "2026-11-28T01:01:49.684590+00:00"
+    },
+    {
+      "stage": "context",
+      "buggy_code": "def parse_filesize(s):\n    if s is None:\n        return None\n\n    # The lower-case forms are of course incorrect and unofficial,\n    # but we support those too\n    _UNIT_TABLE = {\n        'B': 1,\n        'b': 1,\n        'bytes': 1,\n        'KiB': 1024,\n        'KB': 1000,\n        'kB': 1024,\n        'Kb': 1000,\n        'kb': 1000,\n        'kilobytes': 1000,\n        'kibibytes': 1024,\n        'MiB': 1024 ** 2,\n        'MB': 1000 ** 2,\n        'mB': 1024 ** 2,\n        'Mb': 1000 ** 2,\n        'mb': 1000 ** 2,\n        'megabytes': 1000 ** 2,\n        'mebibytes': 1024 ** 2,\n        'GiB': 1024 ** 3,\n        'GB': 1000 ** 3,\n        'gB': 1024 ** 3,\n        'Gb': 1000 ** 3,\n        'gb': 1000 ** 3,\n        'gigabytes': 1000 ** 3,\n        'gibibytes': 1024 ** 3,\n        'TiB': 1024 ** 4,\n        'TB': 1000 ** 4,\n        'tB': 1024 ** 4,\n        'Tb': 1000 ** 4,\n        'tb': 1000 ** 4,\n        'terabytes': 1000 ** 4,\n        'tebibytes': 1024 ** 4,\n        'PiB': 1024 ** 5,\n        'PB': 1000 ** 5,\n        'pB': 1024 ** 5,\n        'Pb': 1000 ** 5,\n        'pb': 1000 ** 5,\n        'petabytes': 1000 ** 5,\n        'pebibytes': 1024 ** 5,\n        'EiB': 1024 ** 6,\n        'EB': 1000 ** 6,\n        'eB': 1024 ** 6,\n        'Eb': 1000 ** 6,\n        'eb': 1000 ** 6,\n        'exabytes': 1000 ** 6,\n        'exbibytes': 1024 ** 6,\n        'ZiB': 1024 ** 7,\n        'ZB': 1000 ** 7,\n        'zB': 1024 ** 7,\n        'Zb': 1000 ** 7,\n        'zb': 1000 ** 7,\n        'zettabytes': 1000 ** 7,\n        'zebibytes': 1024 ** 7,\n        'YiB': 1024 ** 8,\n        'YB': 1000 ** 8,\n        'yB': 1024 ** 8,\n        'Yb': 1000 ** 8,\n        'yb': 1000 ** 8,\n        'yottabytes': 1000 ** 8,\n        'yobibytes': 1024 ** 8,\n    }\n\n    return lookup_unit_table(_UNIT_TABLE, s)\n\n\ndef _match_one(filter_part, dct):\n    COMPARISON_OPERATORS = {\n        '<': operator.lt,\n        '<=': operator.le,\n        '>': operator.gt,\n        '>=': operator.ge,\n        '=': operator.eq,\n        '!=': operator.ne,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<key>[a-z_]+)\n        \\s*(?P<op>%s)(?P<none_inclusive>\\s*\\?)?\\s*\n        (?:\n            (?P<intval>[0-9.]+(?:[kKmMgGtTpPeEzZyY]i?[Bb]?)?)|\n            (?P<quote>[\"\\'])(?P<quotedstrval>(?:\\\\.|(?!(?P=quote)|\\\\).)+?)(?P=quote)|\n            (?P<strval>(?![0-9.])[a-z0-9A-Z]*)\n        )\n        \\s*$\n        ''' % '|'.join(map(re.escape, COMPARISON_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = COMPARISON_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        if (m.group('quotedstrval') is not None or\n            m.group('strval') is not None or\n            actual_value is not None and m.group('intval') is not None and\n                isinstance(actual_value, compat_str)):\n            if m.group('op') not in ('=', '!='):\n                raise ValueError(\n                    'Operator %s does not support string values!' % m.group('op'))\n            comparison_value = m.group('quotedstrval') or m.group('strval') or m.group('intval')\n            quote = m.group('quote')\n            if quote is not None:\n                comparison_value = comparison_value.replace(r'\\%s' % quote, quote)\n        else:\n            try:\n                comparison_value = int(m.group('intval'))\n            except ValueError:\n                comparison_value = parse_filesize(m.group('intval'))\n                if comparison_value is None:\n                    comparison_value = parse_filesize(m.group('intval') + 'B')\n                if comparison_value is None:\n                    raise ValueError(\n                        'Invalid integer value %r in filter part %r' % (\n                            m.group('intval'), filter_part))\n        if actual_value is None:\n            return m.group('none_inclusive')\n        return op(actual_value, comparison_value)\n\n    UNARY_OPERATORS = {\n        '': lambda v: v is not None,\n        '!': lambda v: v is None,\n    }\n    operator_rex = re.compile(r'''(?x)\\s*\n        (?P<op>%s)\\s*(?P<key>[a-z_]+)\n        \\s*$\n        ''' % '|'.join(map(re.escape, UNARY_OPERATORS.keys())))\n    m = operator_rex.search(filter_part)\n    if m:\n        op = UNARY_OPERATORS[m.group('op')]\n        actual_value = dct.get(m.group('key'))\n        return op(actual_value)\n\n    raise ValueError('Invalid filter part %r' % filter_part)\n\n\ndef match_str(filter_str, dct):\n    \"\"\" Filter a dictionary with a simple string syntax. Returns True (=passes filter) or false \"\"\"\n\n    return all(\n        _match_one(filter_part, dct) for filter_part in filter_str.split('&'))\n",
+      "requirements": "Apply a filter expression to a metadata dictionary and return a boolean.\n\nEvaluate calls to match_str(filter_str, dct) according to\nthe following contract. The input is a string and a dictionary of scalar\nmetadata values. A filter is a conjunction of clauses separated by\nampersands. Whitespace around operators and clauses is allowed. All\nclauses must match for the function to return true.\n\nA clause can compare a field with a number or string. Numeric comparisons\nsupport <, <=, >, >=, = and !=. Strings support = and !=, and quotes may\ndelimit values. A question mark after a comparison operator permits missing\nor null field values. Numeric literals can use supported file-size units.\n\nA bare field name tests a Boolean value directly and otherwise tests whether\na non-null value is present. Prefixing the name with ! negates that predicate.\nInvalid filter syntax raises ValueError. Use comparable types for relational\noperators. Calls require no files, services, or other external setup.\n"
+    },
+    {
+      "stage": "generation",
+      "budget": 120
+    },
+    {
+      "stage": "attempt_started",
+      "attempt": 1,
+      "generation_budget": 120,
+      "carried_generation_seconds": 0
+    },
+    {
+      "stage": "generation_session",
+      "session_id": "c8b6d158130e4a8d8799592e3d50e075",
+      "transport_version": "Ollama"
+    },
+    {
+      "stage": "generation_event",
+      "event": {
+        "type": "started",
+        "model": "qwen2.5-coder:3b",
+        "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+        "prompt_sha256": "09ca5c92ebe7b865df49f0b318ae1ab2a400ca4041ac4b5e80d3b17eacd37ed0",
+        "prompt": "Return a JSON object whose answer field contains complete Python source. Generate a test artifact for the supplied function and requirements. No Markdown or tools. Do not implement the target. Python 3.7 syntax. The answer MUST include every definition in this template, replacing comments with real code and adapting arguments to the function:\nfrom youtube_dl.utils import match_str\nCHECK = {'id': 'generated', 'arguments': [], 'preconditions': []}\ndef oracle(*arguments):\n    # call match_str with arguments and compare with requirements; return bool\ndef strategy():\n    from hypothesis import strategies as st\n    # return a strategy producing JSON-compatible argument LISTS for oracle\nCHECK arguments must remain []. Include both def oracle and def strategy. \nPublic signature: match_str(filter_str, dct). filter_str is a string and dct is a dictionary. oracle must accept these TWO arguments. Use simple single-quoted Python strings and dict literals. CHECK arguments is a list of actual values, never a string containing source code. strategy must produce exactly TWO arguments with these types. Use st.tuples(a_string_strategy, a_dictionary_strategy).map(list), not a variable-length list. Include the match_str import. Keep Python source below 30 lines. No unittest, pytest, mocks, patching, classes or extra tests. Use exactly: from youtube_dl.utils import match_str. Return only the import, CHECK, oracle and (for C) strategy definitions.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "type": "string",
+              "pattern": "^from youtube_dl\\.utils import match_str\\nCHECK = [\\s\\S]+\\ndef oracle\\([\\s\\S]+\\ndef strategy\\(\\):[\\s\\S]+$"
+            }
+          },
+          "required": [
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        "parameters": {
+          "seed": 42,
+          "temperature": 0,
+          "num_ctx": 4096,
+          "num_predict": 1024
+        }
+      }
+    },
+    {
+      "stage": "cancellation_requested",
+      "reason": "USER_CANCELLED",
+      "at": "2026-11-28T01:01:50.515312+00:00"
+    },
+    {
+      "stage": "generation_stopped",
+      "reason": "CANCELLED",
+      "generation_seconds": 0.7204129690071568,
+      "at": "2026-11-28T01:01:50.523050+00:00"
+    },
+    {
+      "stage": "cancellation_stopped",
+      "reason": "CANCELLED"
+    },
+    {
+      "stage": "provider_cleanup_probe",
+      "purpose": "technical_cleanup_only",
+      "model": "qwen2.5-coder:3b",
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "seconds": 1.1596608229883714,
+      "slot_released": true,
+      "verification": "native_load_abort_and_process_tree",
+      "host_evidence": {
+        "version": "0.40.18",
+        "idle_seconds": 1.0830282,
+        "load_aborted_at": "2026-11-28T01:01:50.7560000+00:00",
+        "server_pid": 36548,
+        "schema": 1,
+        "runner_pids": [],
+        "observed_at": "2026-11-28T01:01:51.7138776+00:00",
+        "server_alive": true
+      }
+    },
+    {
+      "stage": "completed",
+      "status": "CANCELLED_DURING_EXECUTION",
+      "reason": "USER_CANCELLED",
+      "metrics": {
+        "D": "UNKNOWN",
+        "F": "UNKNOWN"
+      },
+      "cancelled_at": "2026-11-28T01:01:51.762971+00:00",
+      "cleanup_seconds": 1.2407286879897583,
+      "cleanup_attempts": 1
+    }
+  ]
+}

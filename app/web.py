@@ -32,6 +32,8 @@ from app import ollama_provider
 
 DATABASE = Path("/data/runs.sqlite")
 ACTIVE_GENERATIONS: dict[str, threading.Event] = {}
+CANCELLATIONS: dict[str, asyncio.Task] = {}
+ACTIVE_RUN_WORK: set[str] = set()
 
 
 def ollama_provenance():
@@ -51,7 +53,7 @@ class RunSettings(BaseModel, extra="forbid"):
     provenance: dict = Field(default_factory=dict)
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout", "fixed_false_positive", "quota_recover",
-                      "network_error", "authorization_error", "unknown_error", "incomplete", "local_unavailable", "slow_execution"] = "success"
+                      "network_error", "authorization_error", "unknown_error", "incomplete", "local_unavailable", "slow_execution", "slow_checks"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
     requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
     repeats: int = Field(default=1, ge=1)
@@ -70,6 +72,8 @@ class RunSettings(BaseModel, extra="forbid"):
             raise ValueError("Real providers require the BugsInPy pilot and no Mock scenario")
         if self.scenario == 'slow_execution' and self.defect != 'score-fixture':
             raise ValueError('Slow execution is a controlled fixture only')
+        if self.scenario == 'slow_checks' and (self.defect != 'youtube-dl-1' or self.methods != ['A']):
+            raise ValueError('Slow checks is a controlled Method A pilot fixture')
         if self.defect == "score-fixture" and (self.requirements != ["Full"] or self.repeats != 1 or self.methods != ["A"]):
             raise ValueError("The controlled fixture uses one Full run")
         return self
@@ -85,23 +89,26 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
     check = None
     evaluations: dict[str, int] = {}
 
-    def invoke(context: dict[str, str], budget: float) -> tuple[str, float]:
+    def require_active():
+        if run_queue.cancelled(DATABASE, run_id):
+            raise GenerationFailure('CANCELLED')
+
+    require_active()
+
+    def invoke(context: dict[str, str], budget: float, cancel) -> tuple[str, float]:
         nonlocal check
         if settings.defect == "youtube-dl-1" or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
-            save(run_id, {"stage": "generation_session", "session_id": uuid4().hex})
+            save(run_id, {"stage": "generation_session", "session_id": uuid4().hex,
+                          'at': datetime.now(timezone.utc).isoformat(),
+                          'transport_version': 'codex-nonce-1' if settings.provider == 'Codex' else settings.provider})
         publish_generation = lambda event: save(run_id, {"stage": "generation_event", "event": event})
         if settings.provider == 'Ollama':
             if settings.provenance != ollama_provenance():
                 raise GenerationFailure('MODEL_MISMATCH')
-            cancel = threading.Event()
-            ACTIVE_GENERATIONS[run_id] = cancel
-            try:
-                code, used = OllamaProvider().generate(context, budget, settings.methods[0], publish_generation, cancel)
-            finally:
-                ACTIVE_GENERATIONS.pop(run_id, None)
+            code, used = OllamaProvider().generate(context, budget, settings.methods[0], publish_generation, cancel)
         else:
             provider: LLMProvider = CodexProvider() if settings.provider == "Codex" else MockProvider(settings.scenario, run_queue.attempt_count(DATABASE, run_id))
-            code, used = provider.generate(context, budget, settings.methods[0], publish_generation)
+            code, used = provider.generate(context, budget, settings.methods[0], publish_generation, cancel)
         if settings.defect == "youtube-dl-1" and used < budget:
             try:
                 check = read_check(code)
@@ -111,15 +118,23 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         return code, used
 
     def generate(context, budget):
+        require_active()
         carried = run_queue.generation_spent(DATABASE, run_id)
         started = monotonic()
+        cancel = threading.Event()
+        ACTIVE_GENERATIONS[run_id] = cancel
+        if run_queue.cancelled(DATABASE, run_id):
+            cancel.set()
         if settings.defect == 'youtube-dl-1' or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
             save(run_id, {'stage': 'attempt_started', 'attempt': run_queue.attempt_count(DATABASE, run_id),
                           'generation_budget': max(0, budget - carried), 'carried_generation_seconds': carried})
         try:
             if carried >= budget:
                 raise GenerationFailure('BUDGET_EXHAUSTED')
-            code, used = invoke(context, budget - carried)
+            code, used = invoke(context, budget - carried, cancel)
+            save(run_id, {'stage': 'artifact_saved', 'code': code, 'artifact_sha256': sha256(code.encode()).hexdigest(),
+                          'generation_seconds': used + carried})
+            require_active()
             return code, used + carried
         except GenerationFailure as error:
             error.generation_seconds = carried + monotonic() - started
@@ -127,11 +142,14 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                           'generation_seconds': error.generation_seconds,
                           'at': datetime.now(timezone.utc).isoformat()})
             raise
+        finally:
+            ACTIVE_GENERATIONS.pop(run_id, None)
 
     def execute(
         revision: str, code: str, digest: str, budget: float,
         phase: str = "evaluate", arguments: list | None = None,
     ) -> Event:
+        require_active()
         if phase == 'evaluate':
             evaluations[revision] = evaluations.get(revision, 0) + 1
         recorded_phase = 'recheck' if phase == 'evaluate' and evaluations[revision] > 1 else phase
@@ -152,6 +170,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                           'method': settings.methods[0], 'budget': budget,
                           'artifact_sha256': digest, 'arguments': arguments if arguments is not None else
                           check.get('arguments') if check else None, 'result': result})
+            require_active()
             return result
         try:
             with urlopen(request, timeout=budget + 10) as response:
@@ -173,6 +192,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         return retain_phase({**failure, "candidates": findings, "streamed": True} if streaming else failure)
 
     def publish(event: Event) -> None:
+        require_active()
         if check is not None and event["stage"] in {"finding", "counterexample", "exploration_finding", "recheck"}:
             event = {**event, "check": check}
         save(run_id, event)
@@ -213,9 +233,19 @@ async def process_queue() -> None:
             await asyncio.sleep(0.1)
             continue
         run_id, configuration = job
+        terminal_status = 'COMPLETED'
+        ACTIVE_RUN_WORK.add(run_id)
+        def tracked_run():
+            try:
+                run_fixture(run_id, RunSettings.model_validate(configuration))
+            finally:
+                ACTIVE_RUN_WORK.discard(run_id)
         try:
-            await asyncio.to_thread(run_fixture, run_id, RunSettings.model_validate(configuration))
+            await asyncio.to_thread(tracked_run)
         except GenerationFailure as error:
+            if run_queue.cancelled(DATABASE, run_id):
+                await queue_operation(run_queue.record_cancel_stop, DATABASE, run_id, error.code)
+                continue
             if error.code == 'WAITING_FOR_QUOTA':
                 await queue_operation(run_queue.wait_for_quota, DATABASE, run_id)
                 continue
@@ -227,33 +257,30 @@ async def process_queue() -> None:
                 continue
             await queue_operation(save, run_id, {
                 "stage": "completed", "reason": "QUOTA_EXHAUSTED" if error.code == "WAITING_FOR_QUOTA" else error.code,
+                'status': 'CANCELLED_DURING_EXECUTION' if error.code == 'CANCELLED' else 'COMPLETED',
                 "metrics": {"D": 0 if error.code in {"BUDGET_EXHAUSTED", "INVALID_RESULT"} else "UNKNOWN", "F": "UNKNOWN"},
             })
+            if error.code == 'CANCELLED':
+                terminal_status = 'CANCELLED_DURING_EXECUTION'
         except Exception:
+            if run_queue.cancelled(DATABASE, run_id):
+                await queue_operation(run_queue.record_cancel_stop, DATABASE, run_id, 'INFRASTRUCTURE_ERROR')
+                continue
             await queue_operation(save, run_id, {"stage": "completed", "reason": "INFRASTRUCTURE_ERROR"})
-        await queue_operation(run_queue.finish, DATABASE, run_id)
+        await queue_operation(run_queue.finish, DATABASE, run_id, terminal_status)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    for run_id in run_queue.pending_cancellations(DATABASE):
+        await cleanup_cancelled_run(run_id)
     for run_id in run_queue.running_ids(DATABASE):
         events = read(run_id)['events']
         if events and events[-1]['stage'] == 'completed':
             continue
         recovery_started = monotonic()
         save(run_id, {'stage': 'recovery_started', 'at': datetime.now(timezone.utc).isoformat()})
-        if events and events[0].get('provider') == 'Codex' and not any(
-                event.get('event', {}).get('type') == 'completed' for event in events):
-            created = [event['event']['id'] for event in events
-                       if event.get('event', {}).get('type') == 'generation_created']
-            if created:
-                await asyncio.to_thread(CodexProvider().interrupt_generation, created[-1])
-            elif any(event['stage'] == 'generation_session' for event in events) and not any('code' in event for event in events):
-                try:
-                    await asyncio.to_thread(CodexProvider().interrupt_generation, run_id)
-                except GenerationFailure as error:
-                    raise RuntimeError('Cannot reconcile Codex creation; wait for its deadline or restart the protected gateway before recovery') from error
-        await asyncio.to_thread(interrupt_runner, run_id)
+        await stop_run_resources(run_id)
         save(run_id, {'stage': 'recovery_cleanup', 'recovery_seconds': monotonic() - recovery_started})
     run_queue.recover_interrupted(DATABASE)
     worker = asyncio.create_task(process_queue())
@@ -278,6 +305,84 @@ def interrupt_runner(run_id):
         raise RuntimeError('Runner did not confirm interruption')
 
 
+async def stop_run_resources(run_id):
+    started = monotonic()
+    cancel = ACTIVE_GENERATIONS.get(run_id)
+    if cancel:
+        cancel.set()
+    events = read(run_id)['events']
+    last_session = max((index for index, event in enumerate(events) if event['stage'] == 'generation_session'), default=0)
+    attempt = events[last_session:]
+    if events[0].get('provider') == 'Codex':
+        identifiers = [event['event']['id'] for event in attempt
+                       if event.get('event', {}).get('type') in {'generation_created', 'generation_reserved'}]
+        if identifiers:
+            await asyncio.to_thread(CodexProvider().interrupt_generation, identifiers[-1])
+        elif attempt and attempt[0].get('transport_version') != 'codex-nonce-1' and any(event['stage'] == 'generation_session' for event in attempt):
+            await asyncio.to_thread(CodexProvider().interrupt_generation, run_id)
+    await asyncio.to_thread(interrupt_runner, run_id)
+    deadline = monotonic() + 12
+    while run_id in ACTIVE_GENERATIONS or run_id in ACTIVE_RUN_WORK:
+        if monotonic() >= deadline:
+            raise RuntimeError('Generation cleanup is unconfirmed')
+        await asyncio.sleep(0.02)
+    if (events[0].get('provider') == 'Ollama' and any(event.get('event', {}).get('type') == 'started' for event in attempt)
+            and not any(event.get('event', {}).get('type') == 'completed' for event in attempt)):
+        requested = next((event['at'] for event in events if event['stage'] == 'cancellation_requested'), attempt[0].get('at') if attempt else None)
+        probe = await asyncio.to_thread(OllamaProvider().confirm_idle, cancelled_after=requested)
+        save(run_id, {'stage': 'provider_cleanup_probe', **probe})
+    return monotonic() - started
+
+
+async def cleanup_cancelled_run(run_id):
+    for attempt in range(3):
+        pending = await queue_operation(run_queue.pending_cancellations, DATABASE)
+        if run_id not in pending:
+            return True
+        started = monotonic()
+        try:
+            elapsed = await stop_run_resources(run_id)
+            await queue_operation(run_queue.finalize_cancel, DATABASE, run_id, elapsed)
+            return True
+        except Exception as error:
+            await queue_operation(run_queue.record_cancel_event, DATABASE, run_id, {
+                'stage': 'cancellation_cleanup_failed', 'reason': 'CLEANUP_UNCONFIRMED',
+                'cleanup_seconds': monotonic() - started,
+                'provider_code': getattr(error.__cause__, 'code', getattr(error, 'code', 'INFRASTRUCTURE_ERROR')),
+            })
+            if not isinstance(error, GenerationFailure) or error.code != 'CANCELLATION_UNCONFIRMED' or attempt == 2:
+                return False
+            await asyncio.sleep(0.5 * 2 ** attempt)
+    return False
+
+
+async def cancel_session_resources(session_id, identifiers):
+    try:
+        for run_id in identifiers:
+            await cleanup_cancelled_run(run_id)
+    finally:
+        if CANCELLATIONS.get(session_id) is asyncio.current_task():
+            CANCELLATIONS.pop(session_id, None)
+
+
+@app.post('/api/sessions/{session_id}/cancel', status_code=202)
+async def cancel_session(session_id: str, x_benchmark_intent: str = Header(default='')):
+    if x_benchmark_intent != 'cancel-session':
+        raise HTTPException(status_code=403, detail='CANCEL_INTENT_REQUIRED')
+    if session_id in CANCELLATIONS:
+        return {'status': 'cancellation_requested'}
+    try:
+        identifiers = await queue_operation(run_queue.request_cancel, DATABASE, session_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail='Unknown session') from error
+    if identifiers is None:
+        raise HTTPException(status_code=409, detail='SESSION_ALREADY_COMPLETED')
+    if session_id in CANCELLATIONS:
+        return {'status': 'cancellation_requested'}
+    CANCELLATIONS[session_id] = asyncio.create_task(cancel_session_resources(session_id, identifiers))
+    return {'status': 'cancellation_requested'}
+
+
 @app.get("/api/providers/codex")
 def codex_status():
     try:
@@ -298,15 +403,14 @@ def ollama_status():
 
 
 @app.post('/api/runs/{run_id}/cancel-generation', status_code=202)
-def cancel_generation(run_id: str, x_benchmark_intent: str = Header(default='')):
+async def cancel_generation(run_id: str, x_benchmark_intent: str = Header(default='')):
     if x_benchmark_intent != 'cancel-generation':
         raise HTTPException(status_code=403, detail='CANCEL_INTENT_REQUIRED')
-    cancel = ACTIVE_GENERATIONS.get(run_id)
-    if cancel is None:
+    if run_id not in ACTIVE_GENERATIONS:
         raise HTTPException(status_code=409, detail='NO_ACTIVE_OLLAMA_GENERATION')
-    cancel.set()
-    save(run_id, {'stage': 'cancellation_requested', 'at': datetime.now(timezone.utc).isoformat()})
-    return {'status': 'cancellation_requested'}
+    with sqlite3.connect(DATABASE) as db:
+        session_id = db.execute('SELECT session_id FROM jobs WHERE run_id=?', (run_id,)).fetchone()[0]
+    return await cancel_session(session_id, 'cancel-session')
 
 
 @app.post('/api/runs/{run_id}/resume-generation', status_code=202)
@@ -359,7 +463,27 @@ def session(session_id: str):
     runs = run_queue.read_session(DATABASE, session_id)
     if not runs:
         raise HTTPException(status_code=404, detail="Unknown session")
-    return {"id": session_id, "runs": runs}
+    return {"id": session_id, "runs": runs, 'summary': run_queue.session_summary(DATABASE, session_id)}
+
+
+@app.get('/api/sessions/{session_id}/export')
+def export_session(session_id: str):
+    data = session(session_id)
+    records = [read(run['id']) for run in data['runs']]
+    archive = io.BytesIO()
+    with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
+        bundle.writestr('manifest.json', json.dumps({'format_version': 1, 'application_version': '0.1',
+            'protocol_version': '0.1', 'session_id': session_id, 'summary': data['summary'],
+            'scientific': data['runs'][0]['settings'].get('provider', 'Mock') != 'Mock'}))
+        bundle.writestr('session.json', json.dumps(data))
+        for record in records:
+            prefix = 'runs/' + record['id'] + '/'
+            bundle.writestr(prefix + 'events.json', json.dumps(record['events']))
+            for index, event in enumerate(record['events']):
+                if 'code' in event:
+                    bundle.writestr(prefix + f'artifacts/{index}.py', event['code'])
+    return Response(archive.getvalue(), media_type='application/zip',
+                    headers={'Content-Disposition': f'attachment; filename="{session_id}.zip"'})
 
 
 @app.get("/api/runs/{run_id}")

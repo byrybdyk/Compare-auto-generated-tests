@@ -14,7 +14,7 @@ class LLMProvider(Protocol):
     def readiness(self): ...
 
     def generate(self, context: dict[str, str], budget: float, method: str,
-                 publish: Callable[[dict], None]) -> tuple[str, float]: ...
+                 publish: Callable[[dict], None], cancel=None) -> tuple[str, float]: ...
 
 
 class MockProvider:
@@ -25,8 +25,10 @@ class MockProvider:
     def readiness(self):
         return {'status': 'ready', 'model': 'Mock'}
 
-    def generate(self, context, budget, method, publish):
+    def generate(self, context, budget, method, publish, cancel=None):
         from app.mock import generate_mock
+        if cancel is not None and cancel.is_set():
+            raise GenerationFailure('CANCELLED')
         if self.scenario == 'quota_recover' and self.attempt <= 2:
             publish({'type': 'delta', 'text': 'discarded synthetic partial response'})
             raise GenerationFailure('WAITING_FOR_QUOTA')
@@ -35,4 +37,4 @@ class MockProvider:
                     'local_unavailable': 'SERVICE_UNAVAILABLE'}
         if self.scenario in failures and self.attempt == 1:
             raise GenerationFailure(failures[self.scenario])
-        return generate_mock(context, budget, 'success' if self.scenario == 'quota_recover' or self.scenario in failures else self.scenario, method)
+        return generate_mock(context, budget, 'success' if self.scenario == 'quota_recover' or self.scenario in failures else self.scenario, method, cancel)

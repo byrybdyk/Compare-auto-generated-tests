@@ -1,5 +1,16 @@
 # v0.1 development progress
 
+## #12 session cancellation
+
+Durable whole-session cancellation stops generation, owned Runner work and
+queued runs, preserves known outcomes and partial ZIPs, and survives SIGKILL.
+Terminal statuses are separate from D/F; unstarted runs are excluded and zero
+started is N/A. Native cold cancellation requires correlated official abort
+and fresh read-only Windows process evidence; warm cancellation uses a bounded
+slot probe. Ambiguous cleanup stays pending. 53 unit tests, 9 gateway tests,
+API phase boundaries, browser and real Ollama checks passed. See
+[acceptance](checks/cancellation/report.md). Next: #13, then #15/#16.
+
 ## #11 crash recovery
 
 WAITING/PAUSED state survives restart; interrupted RUNNING work gets no

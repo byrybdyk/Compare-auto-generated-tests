@@ -3,6 +3,9 @@
 import json
 import os
 import ssl
+import socket
+import threading
+from http.client import HTTPSConnection, HTTPException
 from collections.abc import Callable, Iterable
 from math import ceil
 from pathlib import Path
@@ -10,7 +13,7 @@ from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.llm_provider import GenerationFailure
 
@@ -19,6 +22,7 @@ ERRORS = {
     "AUTH_REQUIRED", "BUDGET_EXHAUSTED", "INCOMPLETE_RESPONSE", "INVALID_RESULT",
     "ISOLATION_VIOLATION", "MODEL_MISMATCH", "PROVIDER_ERROR", "PROVIDER_UNAVAILABLE",
     "RESULT_TOO_LARGE", "SERVICE_UNAVAILABLE", "WAITING_FOR_QUOTA",
+    'CANCELLED',
 }
 METHOD_PROMPTS = {
     "A": (
@@ -43,6 +47,21 @@ PILOT_PROMPT = (
 class RejectRedirects(HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
         return None
+
+
+class InterruptibleHTTPS(HTTPSHandler):
+    def __init__(self, owner, context):
+        super().__init__(context=context)
+        self.owner = owner
+
+    def https_open(self, request):
+        def connect(*args, **kwargs):
+            connection = HTTPSConnection(*args, **kwargs)
+            self.owner.connection = connection
+            return connection
+        response = self.do_open(connect, request, context=self._context)
+        self.owner.stream_socket = response.fp.raw._sock
+        return response
 
 
 def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None]) -> str:
@@ -79,7 +98,8 @@ def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None]) -> s
 class CodexProvider:
     def __init__(self, path: str | None = None):
         try:
-            config = json.loads(Path(path or os.environ["CODEX_GATEWAY_CONFIG"]).read_text(encoding="utf-8"))
+            self.config_path = path or os.environ['CODEX_GATEWAY_CONFIG']
+            config = json.loads(Path(self.config_path).read_text(encoding="utf-8"))
             base = urlsplit(config["url"])
             if base.scheme != "https" or not base.hostname or base.username or base.password or any(
                 (base.path not in {"", "/"}, base.query, base.fragment)
@@ -93,9 +113,13 @@ class CodexProvider:
             tls.load_verify_locations(cadata=config["certificate"])
         except (KeyError, TypeError, ValueError, OSError) as exc:
             raise GenerationFailure("SERVICE_UNAVAILABLE") from exc
-        self.opener = build_opener(ProxyHandler({}), HTTPSHandler(context=tls), RejectRedirects())
+        self.connection = None
+        self.stream_socket = None
+        self.opener = build_opener(ProxyHandler({}), InterruptibleHTTPS(self, tls), RejectRedirects())
 
     def request(self, route, budget, data=None):
+        self.connection = None
+        self.stream_socket = None
         request = Request(
             self.base + route, data=None if data is None else json.dumps(data).encode(),
             headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"},
@@ -110,7 +134,7 @@ class CodexProvider:
                 except ValueError:
                     code = None
             raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "SERVICE_UNAVAILABLE") from exc
-        except (URLError, OSError) as exc:
+        except (URLError, OSError, HTTPException) as exc:
             raise GenerationFailure("SERVICE_UNAVAILABLE") from exc
 
     def readiness(self):
@@ -137,6 +161,12 @@ class CodexProvider:
         if UUID(identifier).hex != identifier:
             raise GenerationFailure('INCOMPLETE_RESPONSE')
         deadline = monotonic() + 10
+        cancellation_requested = False
+        try:
+            with self.request(f'/v1/generations/{identifier}/interrupt', 2, {}) as response:
+                cancellation_requested = json.load(response).get('accepted') is True
+        except GenerationFailure:
+            pass
         while monotonic() < deadline:
             with self.request(f'/v1/generations/{identifier}/state', min(2, deadline - monotonic())) as response:
                 state = json.load(response)
@@ -145,43 +175,69 @@ class CodexProvider:
                 raise GenerationFailure('INCOMPLETE_RESPONSE')
             if state['finished']:
                 return
-            if state['started'] and not state['terminal']:
+            if state['started'] and not state['terminal'] and not cancellation_requested:
                 try:
-                    with self.request(f'/v1/generations/{identifier}/interrupt', min(2, deadline - monotonic()), {}):
-                        pass
+                    with self.request(f'/v1/generations/{identifier}/interrupt', max(0.001, min(2, deadline - monotonic())), {}) as response:
+                        cancellation_requested = json.load(response).get('accepted') is True
                 except GenerationFailure:
                     pass
             sleep(0.05)
         raise GenerationFailure('PROVIDER_UNAVAILABLE')
 
-    def generate(self, context, budget, method, publish):
+    def close_stream(self):
+        connection = getattr(self, 'connection', None)
+        active_socket = getattr(self, 'stream_socket', None) or (connection.sock if connection else None)
+        if active_socket:
+            try:
+                active_socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        if connection:
+            connection.close()
+
+    def generate(self, context, budget, method, publish, cancel=None):
         start = monotonic()
         deadline = start + budget
-        identifier = None
+        identifier = uuid4().hex
+        sent = False
+        finished = threading.Event()
 
         def remaining():
+            if cancel is not None and cancel.is_set():
+                raise GenerationFailure('CANCELLED')
             left = deadline - monotonic()
             if left <= 0:
                 raise GenerationFailure("BUDGET_EXHAUSTED")
             return left
 
+        def guard():
+            while not finished.wait(0.02):
+                if (cancel is not None and cancel.is_set()) or monotonic() >= deadline:
+                    self.close_stream()
+        watcher = threading.Thread(target=guard, daemon=True)
+        watcher.start()
+
         try:
+            remaining()
+            publish({'type': 'generation_reserved', 'id': identifier})
+            sent = True
             with self.request("/v1/generations", remaining(), {
+                'generation_id': identifier,
                 "context": context["buggy_code"],
                 "requirements": PILOT_PROMPT + "\n\n" + METHOD_PROMPTS[method] + "\n\n" + context["requirements"],
                 "budget_ms": max(100, ceil(remaining() * 1000)),
             }) as response:
-                identifier = generation_id(response)
-            publish({'type': 'generation_created', 'id': identifier})
+                if generation_id(response) != identifier:
+                    raise GenerationFailure('INCOMPLETE_RESPONSE')
             with self.request(f"/v1/generations/{identifier}/events", remaining()) as stream:
                 def in_budget(event):
                     remaining()
                     publish(event)
                 code = consume_events(stream, in_budget)
-        except TimeoutError as exc:
-            raise GenerationFailure("BUDGET_EXHAUSTED") from exc
-        except GenerationFailure as exc:
-            if exc.code == "BUDGET_EXHAUSTED" or monotonic() >= deadline:
+        except (GenerationFailure, TimeoutError, OSError, HTTPException) as exc:
+            if cancel is not None and cancel.is_set():
+                raise GenerationFailure('CANCELLED') from exc
+            if isinstance(exc, TimeoutError) or getattr(exc, 'code', None) == "BUDGET_EXHAUSTED" or monotonic() >= deadline:
                 if identifier:
                     try:
                         with self.request(f"/v1/generations/{identifier}/interrupt", 1, {}):
@@ -189,7 +245,19 @@ class CodexProvider:
                     except GenerationFailure:
                         pass
                 raise GenerationFailure("BUDGET_EXHAUSTED") from exc
-            raise
+            if isinstance(exc, GenerationFailure):
+                raise
+            raise GenerationFailure('INCOMPLETE_RESPONSE') from exc
+        finally:
+            finished.set()
+            self.close_stream()
+            watcher.join(timeout=0.1)
+            if sent and cancel is not None and cancel.is_set():
+                try:
+                    CodexProvider(self.config_path).interrupt_generation(identifier)
+                except (GenerationFailure, OSError) as exc:
+                    raise GenerationFailure('CANCELLATION_UNCONFIRMED') from exc
+        remaining()
         return code, monotonic() - start
 
 

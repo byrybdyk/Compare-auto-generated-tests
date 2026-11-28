@@ -6,7 +6,9 @@ import socket
 import threading
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
-from time import monotonic
+from time import monotonic, sleep
+from datetime import datetime, timezone
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPHandler, ProxyHandler, Request, build_opener
 
@@ -118,6 +120,68 @@ class OllamaProvider:
                 if not failure:
                     failure.append('CANCELLED' if cancel is not None and cancel.is_set() else 'BUDGET_EXHAUSTED')
                 self.interrupt()
+
+    def confirm_idle(self, budget=5, cancelled_after=None):
+        """Verify cleanup without starting a cold loader; excluded from attempts/G."""
+        budget = min(5, budget)
+        started = monotonic()
+        started_at = datetime.now(timezone.utc)
+        finished = threading.Event()
+        expired = []
+        deadline = started + budget
+        watcher = threading.Thread(target=self.watch, args=(finished, deadline, None, expired), daemon=True)
+        watcher.start()
+        try:
+            self.readiness(max(0.001, deadline - monotonic()))
+            with self.request('/api/ps', max(0.001, deadline - monotonic())) as response:
+                loaded = json.loads(response.read(65537))
+            if loaded == {'models': []}:
+                # /api/ps omits activeLoading. Only a fresh native process observation
+                # can confirm an empty process tree; API absence alone is insufficient.
+                while True:
+                    try:
+                        evidence = json.loads(Path('/ollama-observer/status.json').read_text(encoding='utf-8-sig'))
+                    except (OSError, ValueError):
+                        # Docker Desktop can transiently return ENODATA while the
+                        # Windows publisher atomically replaces the snapshot.
+                        if expired or monotonic() >= deadline:
+                            raise GenerationFailure('CANCELLATION_UNCONFIRMED')
+                        sleep(0.05)
+                        continue
+                    observed_at = datetime.fromisoformat(evidence['observed_at'])
+                    if observed_at >= started_at and evidence.get('idle_seconds', 0) >= 0.75:
+                        break
+                    if monotonic() >= deadline:
+                        raise GenerationFailure('CANCELLATION_UNCONFIRMED')
+                    sleep(0.05)
+                age = (datetime.now(timezone.utc) - datetime.fromisoformat(evidence['observed_at'])).total_seconds()
+                observed_at = datetime.fromisoformat(evidence['observed_at'])
+                if (evidence.get('schema') != 1 or evidence.get('version') != VERSION
+                        or evidence.get('server_alive') is not True or evidence.get('runner_pids') != []
+                        or not 0 <= age <= 2 or observed_at < started_at or evidence.get('idle_seconds', 0) < 0.75):
+                    raise GenerationFailure('CANCELLATION_UNCONFIRMED')
+                if (cancelled_after is None or not evidence.get('load_aborted_at')
+                        or datetime.fromisoformat(evidence['load_aborted_at']) < datetime.fromisoformat(cancelled_after)
+                        or expired or monotonic() >= deadline):
+                    raise GenerationFailure('CANCELLATION_UNCONFIRMED')
+                return {'purpose': 'technical_cleanup_only', 'model': MODEL, 'digest': DIGEST,
+                        'seconds': monotonic() - started, 'slot_released': True,
+                        'verification': 'native_load_abort_and_process_tree', 'host_evidence': evidence}
+            with self.request('/api/chat', max(0.001, deadline - monotonic()), {
+                'model': MODEL, 'messages': [{'role': 'user', 'content': 'Reply OK.'}],
+                'stream': False, 'options': {**OPTIONS, 'num_predict': 1},
+            }) as response:
+                result = json.loads(response.read(65537))
+            if expired or monotonic() >= deadline or result.get('model') != MODEL or result.get('done') is not True:
+                raise GenerationFailure('CANCELLATION_UNCONFIRMED')
+            return {'purpose': 'technical_cleanup_only', 'model': MODEL, 'digest': DIGEST,
+                    'num_predict': 1, 'seconds': monotonic() - started, 'slot_released': True}
+        except (GenerationFailure, OSError, ValueError, TypeError, KeyError, HTTPException) as error:
+            raise GenerationFailure('CANCELLATION_UNCONFIRMED') from error
+        finally:
+            finished.set()
+            self.interrupt()
+            watcher.join(timeout=0.1)
 
     def generate(self, context, budget, method, publish, cancel=None):
         start = monotonic()

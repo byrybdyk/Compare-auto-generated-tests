@@ -33,8 +33,13 @@ type RunSummary = {
   id: string;
   number: number;
   settings: {requirements: string[]; methods?: string[]};
-  status: "QUEUED" | "RUNNING" | "COMPLETED" | "WAITING_FOR_QUOTA" | "PAUSED";
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "WAITING_FOR_QUOTA" | "PAUSED" | "CANCEL_REQUESTED" | "CANCELLED_DURING_EXECUTION" | "CANCELLED_BEFORE_START";
 };
+
+type SessionSummary = {planned: number; started: number; completed: number; terminal: number;
+  cancelled_before_start: number; cancelled_during_execution: number; intermediate_denominator: number | null;
+  cancel_requested_at: string | null; cancel_finished_at: string | null; cancel_reason: string | null;
+  cancellation_seconds?: number | null};
 
 const views = {experiments: "Experiments", new: "New Experiment", monitor: "Live Monitor", reports: "Reports"} as const;
 type View = keyof typeof views;
@@ -58,6 +63,7 @@ function App() {
   const copyDefect = copied?.defect;
   const [sessionId, setSessionId] = useState(() => new URLSearchParams(location.search).get("session"));
   const [runs, setRuns] = useState<RunSummary[]>([]);
+  const [sessionSummary, setSessionSummary] = useState<SessionSummary>();
   const [budget, setBudget] = useState(120);
   const [repeats, setRepeats] = useState(1);
   const [method, setMethod] = useState("A");
@@ -70,8 +76,6 @@ function App() {
   const [events, setEvents] = useState<Event[]>([]);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
-  const activeGenerationEvents = events.slice(events.reduce((latest, event, index) =>
-    event.stage === "generation_session" || event.stage === "attempt_started" ? index : latest, 0));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -129,10 +133,11 @@ function App() {
       try {
         const response = await fetch(`/api/sessions/${sessionId}`, {signal: controller.signal});
         if (!response.ok) throw new Error("Could not read session.");
-        const data: {runs: RunSummary[]} = await response.json();
+        const data: {runs: RunSummary[]; summary?: SessionSummary} = await response.json();
         if (controller.signal.aborted) return;
         setRuns(data.runs);
-        if (data.runs.some(run => run.status !== "COMPLETED")) timer = setTimeout(pollSession, 300);
+        setSessionSummary(data.summary);
+        if (data.runs.some(run => !["COMPLETED", "CANCELLED_DURING_EXECUTION", "CANCELLED_BEFORE_START"].includes(run.status))) timer = setTimeout(pollSession, 300);
       } catch (failure) {
         if (!controller.signal.aborted) setError(String(failure));
       }
@@ -170,6 +175,7 @@ function App() {
       if (!response.ok) throw new Error("Could not start run.");
       const data: {id: string; session_id: string} = await response.json();
       setRuns([]);
+      setSessionSummary(undefined);
       setSessionId(data.session_id);
       selectRun(data.id, data.session_id, "monitor");
     } catch (failure) {
@@ -285,6 +291,22 @@ function App() {
       <ExperimentHistory view={view} />}
     {(view === "reports" || view === "monitor") && id && <>
     {runs.length > 0 && <section aria-label="Run queue">
+      {sessionSummary && <>
+        <p>Started {sessionSummary.started} / {sessionSummary.planned}; completed {sessionSummary.completed};
+          cancelled during execution {sessionSummary.cancelled_during_execution}; before start {sessionSummary.cancelled_before_start}.
+          Intermediate denominator {sessionSummary.intermediate_denominator ?? "N/A"}.</p>
+        {sessionSummary.cancel_requested_at && <p>
+          {sessionSummary.cancel_finished_at ? "Cancelled" : "Cancellation requested"}: {sessionSummary.cancel_reason} at {sessionSummary.cancel_requested_at}
+          {sessionSummary.cancellation_seconds != null && `; cleanup ${sessionSummary.cancellation_seconds.toFixed(3)} s`}
+        </p>}
+        {sessionSummary.terminal < sessionSummary.planned && <button type="button" onClick={async () => {
+          const response = await fetch(`/api/sessions/${sessionId}/cancel`, {
+            method: "POST", headers: {"X-Benchmark-Intent": "cancel-session"},
+          });
+          if (!response.ok) setError("Could not cancel session.");
+        }}>{sessionSummary.cancel_requested_at ? "Retry cancellation cleanup" : "Cancel session"}</button>}
+        <a href={`/api/sessions/${sessionId}/export`}>Download session ZIP</a>
+      </>}
       <p>{runs.find(run => run.status === "RUNNING")?.number
         ? `Running ${runs.find(run => run.status === "RUNNING")?.number} of ${runs.length}`
         : `${runs.filter(run => run.status === "COMPLETED").length} of ${runs.length} completed`}</p>
@@ -306,15 +328,6 @@ function App() {
         Model {events[0].settings.provenance.model} / digest {events[0].settings.provenance.digest}
         {" / "}{events[0].settings.provenance.prompt_version}
       </p>}
-      {events[0]?.provider === "Ollama" && events.at(-1)?.stage !== "completed" &&
-        activeGenerationEvents.some(event => event.event?.type === "started") &&
-        !activeGenerationEvents.some(event => event.event?.type === "completed" || event.stage === "generation_stopped") &&
-        <button type="button" onClick={async () => {
-          const response = await fetch(`/api/runs/${id}/cancel-generation`, {
-            method: "POST", headers: {"X-Benchmark-Intent": "cancel-generation"},
-          });
-          if (!response.ok) setError("No active Ollama generation to cancel.");
-        }}>Cancel generation</button>}
       {events.map((event, index) => <article key={index}>
         <h2>{event.stage}</h2>
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}
@@ -330,7 +343,7 @@ function App() {
         {event.attempt !== undefined && <p>Attempt {event.attempt}</p>}
         {event.generation_budget !== undefined && <p>Generation budget {event.generation_budget.toFixed(3)} s</p>}
         {event.generation_seconds !== undefined && <p>Generation used {event.generation_seconds.toFixed(3)} s</p>}
-        {event.waiting_since !== undefined && <p>Quota wait {Math.max(0, events.slice(index + 1).find(next => next.stage === "quota_probe")?.wait_seconds ?? Date.now() / 1000 - event.waiting_since).toFixed(1)} s.
+        {event.waiting_since !== undefined && <p>Quota wait {Math.max(0, events.slice(index + 1).find(next => next.stage === "quota_probe" || next.stage === "quota_wait_closed")?.wait_seconds ?? Date.now() / 1000 - event.waiting_since).toFixed(1)} s.
           Recovery time unknown. Next check {new Date((event.next_probe_at ?? 0) * 1000).toLocaleTimeString()}.</p>}
         {event.buggy && <><p>Buggy {event.buggy.status}</p><pre>{event.buggy.logs}</pre></>}
         {event.fixed && !event.replays && <><p>Fixed {event.fixed.status}</p><pre>{event.fixed.logs}</pre></>}
