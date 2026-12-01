@@ -9,10 +9,18 @@ from urllib.error import HTTPError
 from http.client import IncompleteRead
 from unittest.mock import patch
 
-from app.ollama_provider import DIGEST, MODEL, OllamaProvider
+from app.ollama_provider import DIGEST, MODEL, OllamaConfiguration, OllamaProvider
 from app.codex_provider import GenerationFailure
 
-CODE = "from youtube_dl.utils import match_str\nCHECK = {'id': 'sample', 'arguments': [2], 'preconditions': []}\ndef oracle(value):\n    return value + 1 > value\n"
+CONTEXT = {'buggy_code': 'def identity(value): return value', 'requirements': 'Return the supplied value.',
+           'interface': {'module': 'fixture', 'name': 'identity', 'signature': '(value)'}}
+A_RESULT = {'checks': [{'id': 'case', 'args': [2], 'kwargs': {}, 'preconditions': [], 'oracle': 'check'}],
+            'source': 'from fixture import identity\ndef check(value): return identity(value) == value\n'}
+C_RESULT = {'checks': [{'id': 'property', 'preconditions': [], 'oracle': 'check', 'strategy': 'strategy'}],
+            'source': 'from fixture import identity\ndef check(value): return identity(value) == value\n'
+                      'def strategy():\n'
+                      '    from hypothesis import strategies as st\n'
+                      '    return st.integers().map(lambda n: {"args": [n], "kwargs": {}})\n'}
 
 
 class Response(io.BytesIO):
@@ -20,8 +28,10 @@ class Response(io.BytesIO):
 
 
 class Transport:
-    def __init__(self):
+    def __init__(self, result=A_RESULT):
         self.calls = []
+        self.result = result
+        self.loaded = True
 
     def open(self, request, timeout):
         body = json.loads(request.data) if request.data else None
@@ -31,9 +41,15 @@ class Transport:
             return Response(b'{"version":"0.40.18"}')
         if route == 'tags':
             return Response(json.dumps({'models': [{'name': MODEL, 'digest': DIGEST}]}).encode())
+        if route == 'generate':
+            self.loaded = False
+            return Response(b'{"done":true,"done_reason":"unload"}')
         if route == 'ps':
+            if not self.loaded:
+                return Response(b'{"models":[]}')
             return Response(json.dumps({'models': [{'name': MODEL, 'digest': DIGEST, 'context_length': 4096, 'size_vram': 2163568803}]}).encode())
-        text = json.dumps({'answer': CODE})
+        self.loaded = True
+        text = json.dumps(self.result)
         events = [{'model': MODEL, 'message': {'content': text[:13]}, 'done': False},
                   {'model': MODEL, 'message': {'content': text[13:]}, 'done': False},
                   {'model': MODEL, 'message': {'content': ''}, 'done': True, 'done_reason': 'stop'}]
@@ -41,6 +57,28 @@ class Transport:
 
 
 class OllamaProviderTests(unittest.TestCase):
+    def test_explicit_context_and_output_limits_reach_chat_and_validate_runtime(self):
+        context = 8192
+        provider = OllamaProvider(OllamaConfiguration(MODEL, DIGEST, context, 2048))
+        transport = Transport()
+        original = transport.open
+
+        def runtime(request, timeout):
+            response = original(request, timeout)
+            if request.full_url.endswith('/ps') and transport.loaded:
+                body = json.loads(response.read())
+                body['models'][0]['context_length'] = context
+                return Response(json.dumps(body).encode())
+            return response
+
+        transport.open = runtime
+        provider.opener = transport
+        events = []
+        provider.generate(CONTEXT, 3, 'A', events.append)
+        request = next(event['body'] for event in events if event['type'] == 'request')
+        self.assertEqual((request['options']['num_ctx'], request['options']['num_predict']), (8192, 2048))
+        self.assertEqual(events[-1]['runtime']['context_length'], 8192)
+
     def test_container_restarted_after_client_stopped_is_cleanup_proof_without_reload(self):
         provider = OllamaProvider()
         transport = Transport()
@@ -137,7 +175,7 @@ class OllamaProviderTests(unittest.TestCase):
         transport.open = lambda request, timeout: Truncated() if request.full_url.endswith('/chat') else original(request, timeout)
         provider.opener = transport
         with self.assertRaises(GenerationFailure) as error:
-            provider.generate({'buggy_code': 'x', 'requirements': 'y'}, 1, 'A', lambda _: None)
+            provider.generate(CONTEXT, 1, 'A', lambda _: None)
         self.assertEqual(error.exception.code, 'INCOMPLETE_RESPONSE')
 
     def test_resource_pressure_is_not_a_recoverable_quota(self):
@@ -147,7 +185,7 @@ class OllamaProviderTests(unittest.TestCase):
                 raise HTTPError(request.full_url, 429, 'busy', {}, io.BytesIO(b'{"error":"busy"}'))
         provider.opener = Busy()
         with self.assertRaises(GenerationFailure) as error:
-            provider.generate({'buggy_code': 'x', 'requirements': 'y'}, 1, 'A', lambda _: None)
+            provider.generate(CONTEXT, 1, 'A', lambda _: None)
         self.assertEqual(error.exception.code, 'RESOURCE_EXHAUSTED')
 
     def test_malformed_readiness_is_a_typed_failure(self):
@@ -173,7 +211,7 @@ class OllamaProviderTests(unittest.TestCase):
         provider.opener = transport
         with patch('app.ollama_provider.monotonic', lambda: clock[0]):
             with self.assertRaises(GenerationFailure) as error:
-                provider.generate({'buggy_code': 'x', 'requirements': 'y'}, 1, 'A', lambda _: None)
+                provider.generate(CONTEXT, 1, 'A', lambda _: None)
         self.assertEqual(error.exception.code, 'BUDGET_EXHAUSTED')
         self.assertFalse(any(url.endswith('/chat') for url, _, _ in transport.calls))
 
@@ -184,7 +222,9 @@ class OllamaProviderTests(unittest.TestCase):
             def log_message(self, *_args):
                 pass
             def do_GET(self):
-                body = {'version': '0.40.18'} if self.path.endswith('version') else {'models': [{'name': MODEL, 'digest': DIGEST}]}
+                body = {'version': '0.40.18'} if self.path.endswith('version') else {
+                    'models': [] if self.path.endswith('/ps') else [{'name': MODEL, 'digest': DIGEST}]
+                }
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode())
@@ -192,6 +232,9 @@ class OllamaProviderTests(unittest.TestCase):
                 self.rfile.read(int(self.headers['Content-Length']))
                 self.send_response(200)
                 self.end_headers()
+                if self.path.endswith('/generate'):
+                    self.wfile.write(b'{"done":true,"done_reason":"unload"}')
+                    return
                 self.wfile.flush()
                 connected.set()
                 self.connection.settimeout(2)
@@ -210,7 +253,7 @@ class OllamaProviderTests(unittest.TestCase):
             with patch('app.ollama_provider.ORIGIN', f'http://127.0.0.1:{server.server_port}'):
                 start = time.monotonic()
                 with self.assertRaises(GenerationFailure) as error:
-                    OllamaProvider().generate({'buggy_code': 'x', 'requirements': 'y'}, 3, 'A', lambda _: None, cancel)
+                    OllamaProvider().generate(CONTEXT, 3, 'A', lambda _: None, cancel)
                 self.assertEqual(error.exception.code, 'CANCELLED')
                 self.assertLess(time.monotonic() - start, 0.5)
                 self.assertTrue(disconnected.wait(0.5))
@@ -229,14 +272,16 @@ class OllamaProviderTests(unittest.TestCase):
         provider = OllamaProvider()
         provider.opener = transport
         with self.assertRaises(GenerationFailure) as error:
-            provider.generate({'buggy_code': 'x', 'requirements': 'y'}, 1, 'A', lambda _: None)
+            provider.generate(CONTEXT, 1, 'A', lambda _: None)
         self.assertEqual(error.exception.code, 'MODEL_MISMATCH')
         self.assertFalse(any(url.endswith('/chat') for url, _, _ in transport.calls))
 
     def test_rejects_incomplete_stream_and_invalid_artifact(self):
         for stream, reason in [
             (b'{"model":"qwen2.5-coder:3b","message":{"content":"{}"},"done":false}\n', 'INCOMPLETE_RESPONSE'),
-            (json.dumps({'model': MODEL, 'message': {'content': '{"answer":"pass"}'}, 'done': True, 'done_reason': 'stop'}).encode(), 'INVALID_RESULT'),
+            (json.dumps({'model': MODEL, 'message': {'content': '{"answer":"pass"}'}, 'done': True, 'done_reason': 'stop'}).encode(), 'ARTIFACT_CONTRACT'),
+            (json.dumps({'model': MODEL, 'message': {'content': json.dumps(A_RESULT)}, 'done': True,
+                         'done_reason': 'length'}).encode(), 'OUTPUT_LIMIT_EXCEEDED'),
         ]:
             with self.subTest(reason=reason):
                 provider = OllamaProvider()
@@ -245,7 +290,7 @@ class OllamaProviderTests(unittest.TestCase):
                 transport.open = lambda request, timeout: Response(stream) if request.full_url.endswith('/chat') else original(request, timeout)
                 provider.opener = transport
                 with self.assertRaises(GenerationFailure) as error:
-                    provider.generate({'buggy_code': 'x', 'requirements': 'y'}, 1, 'A', lambda _: None)
+                    provider.generate(CONTEXT, 1, 'A', lambda _: None)
                 self.assertEqual(error.exception.code, reason)
 
     def test_precancelled_request_never_contacts_service(self):
@@ -255,7 +300,7 @@ class OllamaProviderTests(unittest.TestCase):
         provider = OllamaProvider()
         provider.opener = Transport()
         with self.assertRaises(GenerationFailure) as error:
-            provider.generate({'buggy_code': 'x', 'requirements': 'y'}, 1, 'A', lambda _: None, cancel)
+            provider.generate(CONTEXT, 1, 'A', lambda _: None, cancel)
         self.assertEqual(error.exception.code, 'CANCELLED')
         self.assertEqual(provider.opener.calls, [])
 
@@ -264,17 +309,58 @@ class OllamaProviderTests(unittest.TestCase):
         provider = OllamaProvider()
         provider.opener = transport
         events = []
-        code, used = provider.generate({'buggy_code': 'synthetic', 'requirements': 'adds one'}, 2, 'A', events.append)
-        self.assertEqual(code, CODE)
+        code, used = provider.generate(CONTEXT, 2, 'A', events.append)
+        self.assertTrue(code.endswith(A_RESULT['source']))
         self.assertGreaterEqual(used, 0)
-        self.assertEqual([e['type'] for e in events], ['started', 'delta', 'delta', 'completed'])
+        self.assertEqual([e['type'] for e in events], ['started', 'request', 'delta', 'delta', 'response_terminal', 'completed'])
         body = next(body for url, body, _ in transport.calls if url.endswith('/chat'))
+        self.assertEqual([url.rsplit('/', 1)[-1] for url, _, _ in transport.calls],
+                         ['version', 'tags', 'generate', 'ps', 'chat', 'ps'])
+        self.assertEqual(transport.calls[2][1], {'model': MODEL, 'keep_alive': 0})
+        self.assertTrue(events[0]['cache_reset']['model_unloaded'])
         self.assertEqual(body['model'], MODEL)
         self.assertNotIn('tools', body)
-        self.assertIn('pattern', body['format']['properties']['answer'])
+        self.assertEqual(body['format']['required'], ['checks', 'source'])
         self.assertEqual(len(body['messages']), 2)
-        self.assertIn('synthetic', body['messages'][1]['content'])
+        self.assertEqual(json.loads(body['messages'][1]['content']), CONTEXT)
         self.assertEqual(events[0]['prompt'], body['messages'][0]['content'])
+        self.assertEqual(events[-1]['result'], A_RESULT)
+
+    def test_generation_waits_for_the_model_to_unload(self):
+        provider = OllamaProvider()
+        transport = Transport()
+        original = transport.open
+        def loaded_once(request, timeout):
+            if request.full_url.endswith('/ps') and not transport.loaded:
+                transport.loaded = True
+                try:
+                    return original(request, timeout)
+                finally:
+                    transport.loaded = False
+            return original(request, timeout)
+        transport.open = loaded_once
+        provider.opener = transport
+        with self.assertRaises(GenerationFailure) as error:
+            provider.generate(CONTEXT, 0.3, 'A', lambda _: None)
+        self.assertEqual(error.exception.code, 'BUDGET_EXHAUSTED')
+        self.assertFalse(any(url.endswith('/chat') for url, _, _ in transport.calls))
+
+    def test_a_rejects_statements_and_an_oracle_using_the_target_as_its_own_reference(self):
+        for oracle in ('def check(value):\n    if', 'def check(value): return identity(value)'):
+            with self.subTest(oracle=oracle):
+                provider = OllamaProvider()
+                provider.opener = Transport({**A_RESULT, 'source': 'from fixture import identity\n' + oracle})
+                with self.assertRaises(GenerationFailure) as error:
+                    provider.generate(CONTEXT, 2, 'A', lambda _: None)
+                self.assertEqual(error.exception.code, 'ARTIFACT_CONTRACT')
+
+    def test_c_keeps_python_source_and_explains_hypothesis_dictionary_arguments(self):
+        provider = OllamaProvider()
+        provider.opener = Transport(C_RESULT)
+        events = []
+        code, _ = provider.generate(CONTEXT, 2, 'C', events.append)
+        self.assertTrue(code.endswith(C_RESULT['source']))
+        self.assertIn('def strategy()', events[0]['prompt'])
 
 
 if __name__ == '__main__':

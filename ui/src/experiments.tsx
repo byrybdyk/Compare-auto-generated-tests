@@ -5,6 +5,9 @@ export type Settings = {
   scenario?: string;
   provider?: "Mock" | "Codex" | "Ollama";
   budget?: number;
+  master_seed?: number;
+  queue_order?: 'sequential' | 'randomized';
+  generation_profile?: 'technical' | 'pilot' | 'experiment';
   repeats: number;
   requirements: string[];
   methods: string[];
@@ -82,7 +85,7 @@ export function ExperimentHistory({view}: {view: "experiments" | "monitor" | "re
         {session.metrics.length > 0 && <p>Run outcomes: {session.metrics.map(({D, F}) => `D ${D} / F ${F}`).join("; ")}</p>}
         <div className="actions">
           <a href={`?${params}`}>{finished ? "Open report" : "Open monitor"}</a>
-          <a href={`?view=new&copy=${session.id}`}>Copy settings</a>
+          {session.settings.provider !== "Codex" && <a href={`?view=new&copy=${session.id}`}>Copy settings</a>}
         </div>
       </article>;
     })}

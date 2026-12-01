@@ -10,11 +10,40 @@ def run(defect, d, f, *, status='COMPLETED', provider='Ollama', attempts=1):
 
 
 class ReportingTests(unittest.TestCase):
+    def test_configurations_of_the_same_model_are_not_pooled(self):
+        rows = [run('a', 1, 0), run('b', 0, 'UNKNOWN')]
+        for item, configuration in zip(rows, ['ctx4096', 'ctx8192']):
+            item['settings']['provenance'] = {
+                'protocol_version': 'generation-2', 'configuration_id': configuration,
+                'model': 'same-model', 'digest': 'same-digest',
+            }
+        groups = build_report(rows)['scientific_groups']
+        self.assertEqual([group['configuration_id'] for group in groups], ['ctx4096', 'ctx8192'])
+
+    def test_groups_separate_historical_protocols_and_exclude_pilots(self):
+        historical = run('old', 1, 0)
+        modern = run('new', 0, 'UNKNOWN')
+        pilot = run('pilot', 1, 1)
+        for record in (modern, pilot):
+            record['settings']['provenance'] = {'protocol_version': 'generation-2',
+                                                'classification_version': 'execution-2'}
+        pilot['settings']['generation_profile'] = 'pilot'
+        report = build_report([historical, modern, pilot])
+        self.assertEqual(len(report['descriptive_groups']), 3)
+        self.assertEqual([group['protocol_version'] for group in report['scientific_groups']], ['0.1', 'generation-2'])
     def test_missing_historical_timing_is_na_and_retained_g_is_not_zero(self):
         record = run('one', 1, 0)
         self.assertIsNone(build_report([record])['runs'][0]['generation_seconds'])
+        self.assertIsNone(build_report([record])['runs'][0]['elapsed_seconds'])
         record['events'].insert(0, {'stage': 'buggy', 'generation_seconds': 1.87})
         self.assertEqual(build_report([record])['runs'][0]['generation_seconds'], 1.87)
+
+    def test_elapsed_time_uses_run_boundaries_including_overhead(self):
+        record = run('one', 1, 0)
+        record['events'].insert(0, {'stage': 'queued', 'created_at': '2026-12-01T10:00:00+00:00'})
+        record['events'].insert(1, {'stage': 'generation', 'at': '2026-12-01T10:00:05+00:00'})
+        record['events'][-1]['at'] = '2026-12-01T10:00:18.250+00:00'
+        self.assertEqual(build_report([record])['runs'][0]['elapsed_seconds'], 13.25)
 
     def test_generation_time_does_not_count_carried_time_or_duplicate_attempt_twice(self):
         record = run('one', 1, 0)

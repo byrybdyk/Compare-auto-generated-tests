@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -24,14 +24,20 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import run_queue
 from app.check_artifact import read_check
-from app.codex_provider import MODEL, CodexProvider, GenerationFailure
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.method_c import run_search_pair
-from app.llm_provider import LLMProvider, MockProvider
+from app.llm_provider import GenerationFailure, MockProvider
 from app.ollama_provider import OllamaProvider, MODEL as OLLAMA_MODEL, DIGEST, VERSION, OPTIONS
-from app import ollama_provider
+from app import codex_provider, ollama_provider
+from app.codex_provider import CodexProvider, MODEL as CODEX_MODEL
 from app.reporting import build_report, VERSION as METRICS_VERSION
+from app.pilot_targets import TARGETS
+from app import protocol_v2
+from app import protocol_v2
+from app.protocol_v2 import ARTIFACT_VERSION, CLASSIFICATION_VERSION, PROMPT_VERSION, VERSION as GENERATION_PROTOCOL
+from app.seed_plan import VERSION as SEED_VERSION
+from app.versioned_run import run_versioned
 
 DATABASE = Path("/data/runs.sqlite")
 ACTIVE_GENERATIONS: dict[str, threading.Event] = {}
@@ -39,16 +45,32 @@ CANCELLATIONS: dict[str, asyncio.Task] = {}
 ACTIVE_RUN_WORK: set[str] = set()
 
 
-def ollama_provenance():
+EXPERIMENT_TEMPERATURE = 0.2
+
+
+def ollama_provenance(profile='experiment'):
     try:
         environment = json.loads(Path('/ollama-state/environment.json').read_text())
     except (OSError, ValueError):
         environment = {'os': 'not observed', 'gpu': 'not observed', 'driver': 'not observed', 'mode': 'GPU service unavailable'}
+    parameters = {'temperature': 0 if profile == 'technical' else EXPERIMENT_TEMPERATURE,
+                  'num_ctx': OPTIONS['num_ctx'], 'num_predict': OPTIONS['num_predict']}
+    configuration_id = protocol_v2.content_hash({
+        'model': OLLAMA_MODEL, 'digest': DIGEST, 'ollama_version': VERSION,
+        'prompt_version': PROMPT_VERSION, 'schema_version': ARTIFACT_VERSION, 'parameters': parameters,
+    })
     return {
         'provider': 'Ollama', 'model': OLLAMA_MODEL, 'digest': DIGEST,
-        'quantization': 'Q4_K_M', 'parameters': dict(OPTIONS), 'ollama_version': VERSION,
-        'prompt_version': 'ollama-ac-3', 'schema_version': 'answer-2-required-definitions', 'protocol_version': '0.1',
+        'quantization': 'Q4_K_M', 'parameters': parameters, 'configuration_id': configuration_id,
+        'ollama_version': VERSION,
+        'prompt_version': PROMPT_VERSION, 'schema_version': ARTIFACT_VERSION, 'protocol_version': GENERATION_PROTOCOL,
+        'classification_version': CLASSIFICATION_VERSION, 'seed_plan_version': SEED_VERSION,
+        'prompt_cache_policy': 'unload-confirmed-before-generation',
         'provider_implementation_sha256': sha256(Path(ollama_provider.__file__).read_bytes()).hexdigest(),
+        'artifact_implementation_sha256': sha256(Path(protocol_v2.__file__).read_bytes()).hexdigest(),
+        'evaluator_sha256': sha256(Path('/reproducibility/evaluator_v2.py').read_bytes()).hexdigest(),
+        'artifact_implementation_sha256': sha256(Path(protocol_v2.__file__).read_bytes()).hexdigest(),
+        'evaluator_sha256': sha256(Path('/reproducibility/evaluator_v2.py').read_bytes()).hexdigest(),
         'admitted_environment': environment,
         'deployment': {'runtime': 'Docker Compose Linux/amd64', 'image': ollama_provider.IMAGE,
             'route': ollama_provider.ORIGIN, 'models': 'E:/Ollama/models',
@@ -57,8 +79,22 @@ def ollama_provenance():
     }
 
 
+def codex_provenance(profile):
+    return {
+        'provider': 'Codex', 'model': CODEX_MODEL, 'profile': profile,
+        'protocol_version': protocol_v2.TYPED_PROTOCOL, 'prompt_version': protocol_v2.TYPED_PROMPT,
+        'artifact_schema_version': protocol_v2.TYPED_ARTIFACT, 'classification_version': protocol_v2.TYPED_EXECUTION,
+        'argument_wire_sha256': sha256(Path('/reproducibility/argument_wire.py').read_bytes()).hexdigest(),
+        'seed_plan_version': SEED_VERSION, 'parameters': {'transport': 'WSL2 App Server stdio via HTTPS',
+            'model': CODEX_MODEL, 'thread': 'fresh ephemeral', 'output': 'JSON in structured answer'},
+        'provider_implementation_sha256': sha256(Path(codex_provider.__file__).read_bytes()).hexdigest(),
+        'artifact_implementation_sha256': sha256(Path(protocol_v2.__file__).read_bytes()).hexdigest(),
+        'evaluator_sha256': sha256(Path('/reproducibility/evaluator_v2.py').read_bytes()).hexdigest(),
+    }
+
+
 class RunSettings(BaseModel, extra="forbid"):
-    provider: Literal["Mock", "Codex", "Ollama"] = "Mock"
+    provider: Literal["Mock", "Ollama", "Codex"] = "Mock"
     provenance: dict = Field(default_factory=dict)
     defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout", "fixed_false_positive", "quota_recover",
@@ -67,6 +103,13 @@ class RunSettings(BaseModel, extra="forbid"):
     requirements: list[Literal["Full", "Short"]] = Field(default_factory=lambda: ["Full"], min_length=1, max_length=2)
     repeats: int = Field(default=1, ge=1)
     methods: list[Literal["A", "C"]] = Field(default_factory=lambda: ["A"], min_length=1, max_length=2)
+    master_seed: int = Field(default=42, ge=0, le=2**31 - 1)
+    queue_order: Literal['sequential', 'randomized'] = 'sequential'
+    generation_profile: Literal['technical', 'pilot', 'experiment'] = 'experiment'
+    seeds: dict[str, int] = Field(default_factory=dict)
+    repeat_index: int | None = None
+    planned_position: int | None = None
+    actual_position: int | None = None
 
     @field_validator("requirements", "methods")
     @classmethod
@@ -89,6 +132,8 @@ class RunSettings(BaseModel, extra="forbid"):
 
 
 def save(run_id: str, event: Event) -> None:
+    if event['stage'] in {'generation', 'completed'}:
+        event = {**event, 'at': datetime.now(timezone.utc).isoformat()}
     with sqlite3.connect(DATABASE) as db:
         db.execute("INSERT INTO events (run_id, payload) VALUES (?, ?)",
                    (run_id, json.dumps(event)))
@@ -97,6 +142,8 @@ def save(run_id: str, event: Event) -> None:
 def run_fixture(run_id: str, settings: RunSettings) -> None:
     check = None
     evaluations: dict[str, int] = {}
+    protocol = settings.provenance.get('protocol_version')
+    versioned = protocol in protocol_v2.SUPPORTED_PROTOCOLS
 
     def require_active():
         if run_queue.cancelled(DATABASE, run_id):
@@ -109,16 +156,27 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         if settings.defect == "youtube-dl-1" or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
             save(run_id, {"stage": "generation_session", "session_id": uuid4().hex,
                           'at': datetime.now(timezone.utc).isoformat(),
-                          'transport_version': 'codex-nonce-1' if settings.provider == 'Codex' else settings.provider})
+                          'transport_version': settings.provider})
         publish_generation = lambda event: save(run_id, {"stage": "generation_event", "event": event})
         if settings.provider == 'Ollama':
-            if settings.provenance != ollama_provenance():
+            if not versioned:
+                raise GenerationFailure('LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME')
+            if settings.provenance != ollama_provenance(settings.generation_profile):
                 raise GenerationFailure('MODEL_MISMATCH')
-            code, used = OllamaProvider().generate(context, budget, settings.methods[0], publish_generation, cancel)
+            code, used = OllamaProvider().generate(
+                context, budget, settings.methods[0], publish_generation, cancel,
+                seed=settings.seeds['llm'], temperature=settings.provenance['parameters']['temperature'])
+        elif settings.provider == 'Codex':
+            if not versioned:
+                raise GenerationFailure('LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME')
+            if settings.provenance != codex_provenance(settings.generation_profile):
+                raise GenerationFailure('MODEL_MISMATCH')
+            code, used = CodexProvider().generate(
+                context, budget, settings.methods[0], publish_generation, cancel, protocol=protocol)
         else:
-            provider: LLMProvider = CodexProvider() if settings.provider == "Codex" else MockProvider(settings.scenario, run_queue.attempt_count(DATABASE, run_id))
+            provider = MockProvider(settings.scenario, run_queue.attempt_count(DATABASE, run_id))
             code, used = provider.generate(context, budget, settings.methods[0], publish_generation, cancel)
-        if settings.defect == "youtube-dl-1" and used < budget:
+        if not versioned and settings.defect == "youtube-dl-1" and used < budget:
             try:
                 check = read_check(code)
             except ValueError:
@@ -156,7 +214,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
 
     def execute(
         revision: str, code: str, digest: str, budget: float,
-        phase: str = "evaluate", arguments: list | None = None,
+        phase: str = "evaluate", arguments: list | dict | None = None,
     ) -> Event:
         require_active()
         if phase == 'evaluate':
@@ -170,15 +228,20 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                 "run_id": run_id, "defect": settings.defect, "revision": revision,
                 "environment": "python-3.7" if settings.defect == "youtube-dl-1" else "python-3.12",
                 "code": code, "budget": budget, "artifact_sha256": digest,
-                "phase": phase, "arguments": arguments,
+                "phase": phase, "arguments": arguments if not versioned else None,
+                **({'protocol': protocol, 'selection': arguments,
+                    'hypothesis_seed': settings.seeds['hypothesis_search' if revision == 'buggy'
+                                                      else 'hypothesis_explore']} if versioned else {}),
             }).encode(),
             headers={"Content-Type": "application/json"},
         )
         def retain_phase(result):
             save(run_id, {'stage': 'phase_result', 'revision': revision, 'phase': recorded_phase,
                           'method': settings.methods[0], 'budget': budget,
-                          'artifact_sha256': digest, 'arguments': arguments if arguments is not None else
-                          check.get('arguments') if check else None, 'result': result})
+                          'artifact_sha256': digest, 'arguments': (
+                              arguments.get('input', {}).get('args') if isinstance(arguments, dict)
+                              else arguments if arguments is not None else check.get('arguments') if check else None),
+                          **({'selection': arguments} if versioned else {}), 'result': result})
             require_active()
             return result
         try:
@@ -189,12 +252,17 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                     update = json.loads(line)
                     if "result" in update:
                         return retain_phase({**update["result"], "candidates": findings, "streamed": True})
-                    arguments = update["arguments"]
-                    findings.append(arguments)
+                    candidate = update["arguments"]
+                    findings.append(candidate)
                     publish({"stage": "counterexample" if phase == "search" else "exploration_finding",
-                             "arguments": arguments,
+                             "arguments": candidate['input']['args'] if versioned else candidate,
+                             **({**candidate, 'case_id': candidate['id']} if versioned else {}),
                              "artifact_sha256": digest, "reason": "ORACLE_REJECTED",
                              "detected_at": datetime.now(timezone.utc).isoformat()})
+        except HTTPError as error:
+            if versioned and error.code == 422:
+                return retain_phase({'status': 'ARTIFACT_CONTRACT', 'completed_checks': 0,
+                                     'logs': error.read(4096).decode(errors='replace')})
         except (URLError, TimeoutError, ValueError):
             pass
         failure = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
@@ -209,8 +277,13 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
     if settings.defect == "youtube-dl-1":
         buggy_code = Path("/pilot/buggy-context.txt").read_text(encoding="utf-8")
         requirements = (Path("/pilot") / f"{settings.requirements[0].lower()}.txt").read_text(encoding="utf-8")
-        publish({"stage": "context", "buggy_code": buggy_code, "requirements": requirements})
-        if settings.methods == ["C"]:
+        context = {"buggy_code": buggy_code, "requirements": requirements}
+        if versioned:
+            context['interface'] = TARGETS[settings.defect]
+        publish({"stage": "context", **context})
+        if versioned:
+            run_versioned(settings.methods[0], context, settings.budget, generate, execute, publish, protocol=protocol)
+        elif settings.methods == ["C"]:
             def execute_phase(phase, code, digest, budget, arguments):
                 revision = "fixed" if phase in {"replay", "explore", "explore_recheck"} else "buggy"
                 return execute(revision, code, digest, budget, phase, arguments)
@@ -261,13 +334,16 @@ async def process_queue() -> None:
             if error.code in {'AUTH_REQUIRED', 'NETWORK_ERROR', 'UNKNOWN_PROVIDER_ERROR',
                               'SERVICE_UNAVAILABLE', 'PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_HTTP_ERROR',
                               'MODEL_MISSING', 'MODEL_MISMATCH', 'VERSION_MISMATCH', 'RESOURCE_EXHAUSTED',
-                              'RUNTIME_MISMATCH', 'INVALID_READINESS'}:
+                              'RUNTIME_MISMATCH', 'INVALID_READINESS', 'CACHE_RESET_UNCONFIRMED',
+                              'LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME'}:
                 await queue_operation(run_queue.pause, DATABASE, run_id, error.code, error.generation_seconds)
                 continue
             await queue_operation(save, run_id, {
                 "stage": "completed", "reason": "QUOTA_EXHAUSTED" if error.code == "WAITING_FOR_QUOTA" else error.code,
                 'status': 'CANCELLED_DURING_EXECUTION' if error.code == 'CANCELLED' else 'COMPLETED',
-                "metrics": {"D": 0 if error.code in {"BUDGET_EXHAUSTED", "INVALID_RESULT"} else "UNKNOWN", "F": "UNKNOWN"},
+                "metrics": {"D": 0 if error.code in {"BUDGET_EXHAUSTED", "INVALID_RESULT", "OUTPUT_LIMIT_EXCEEDED",
+                                                    "RESULT_TOO_LARGE", "ARTIFACT_CONTRACT"} else "UNKNOWN",
+                            "F": "UNKNOWN"},
             })
             if error.code == 'CANCELLED':
                 terminal_status = 'CANCELLED_DURING_EXECUTION'
@@ -292,6 +368,9 @@ async def lifespan(_app: FastAPI):
         await stop_run_resources(run_id)
         save(run_id, {'stage': 'recovery_cleanup', 'recovery_seconds': monotonic() - recovery_started})
     run_queue.recover_interrupted(DATABASE)
+    for session_id in run_queue.unfinished_codex_sessions(DATABASE):
+        run_ids = run_queue.request_cancel(DATABASE, session_id, 'PROVIDER_OUT_OF_SCOPE')
+        await cancel_session_resources(session_id, run_ids or [])
     worker = asyncio.create_task(process_queue())
     _app.state.queue_worker = worker
     try:
@@ -319,16 +398,6 @@ async def stop_run_resources(run_id):
     cancel = ACTIVE_GENERATIONS.get(run_id)
     if cancel:
         cancel.set()
-    events = read(run_id)['events']
-    last_session = max((index for index, event in enumerate(events) if event['stage'] == 'generation_session'), default=0)
-    attempt = events[last_session:]
-    if events[0].get('provider') == 'Codex':
-        identifiers = [event['event']['id'] for event in attempt
-                       if event.get('event', {}).get('type') in {'generation_created', 'generation_reserved'}]
-        if identifiers:
-            await asyncio.to_thread(CodexProvider().interrupt_generation, identifiers[-1])
-        elif attempt and attempt[0].get('transport_version') != 'codex-nonce-1' and any(event['stage'] == 'generation_session' for event in attempt):
-            await asyncio.to_thread(CodexProvider().interrupt_generation, run_id)
     await asyncio.to_thread(interrupt_runner, run_id)
     deadline = monotonic() + 12
     while run_id in ACTIVE_GENERATIONS or run_id in ACTIVE_RUN_WORK:
@@ -340,7 +409,7 @@ async def stop_run_resources(run_id):
     current_events = read(run_id)['events']
     current_session = max((index for index, event in enumerate(current_events) if event['stage'] == 'generation_session'), default=0)
     current_attempt = current_events[current_session:]
-    if (events[0].get('provider') == 'Ollama' and any(event.get('event', {}).get('type') == 'started' for event in current_attempt)
+    if (current_events[0].get('provider') == 'Ollama' and any(event.get('event', {}).get('type') == 'started' for event in current_attempt)
             and not any(event.get('event', {}).get('type') == 'completed' for event in current_attempt)):
         # A replacement namespace after Provider returned cannot contain its
         # request, even if restart destroyed the original abort log.
@@ -350,6 +419,11 @@ async def stop_run_resources(run_id):
         probe = await asyncio.to_thread(OllamaProvider().confirm_idle, cancelled_after=requested,
                                        previous_instance=original, request_stopped_at=stopped)
         save(run_id, {'stage': 'provider_cleanup_probe', **probe})
+    if current_events[0].get('provider') == 'Codex':
+        reservation = next((event['event']['id'] for event in current_attempt
+                            if event.get('event', {}).get('type') == 'generation_reserved'), None)
+        if reservation and not any(event.get('event', {}).get('type') == 'completed' for event in current_attempt):
+            await asyncio.to_thread(lambda: CodexProvider().interrupt_generation(reservation))
     return monotonic() - started
 
 
@@ -407,8 +481,20 @@ def codex_status():
     try:
         CodexProvider().readiness()
     except GenerationFailure as error:
-        return {"ready": False, "model": MODEL, "reason": error.code}
-    return {"ready": True, "model": MODEL}
+        return {"ready": False, "model": CODEX_MODEL, "reason": error.code}
+    return {"ready": True, "model": CODEX_MODEL}
+
+
+@app.post("/api/providers/codex/login")
+def codex_login(x_benchmark_intent: str = Header(default="")):
+    if x_benchmark_intent != "chatgpt-device-login":
+        raise HTTPException(status_code=403, detail="LOGIN_INTENT_REQUIRED")
+    try:
+        data = CodexProvider().begin_login()
+    except GenerationFailure as error:
+        raise HTTPException(status_code=503, detail=error.code) from error
+    return Response(json.dumps(data), media_type="application/json",
+                    headers={"Cache-Control": "no-store"})
 
 
 @app.get('/api/providers/ollama')
@@ -441,24 +527,17 @@ def resume_generation(run_id: str, x_benchmark_intent: str = Header(default=''))
     return {'status': 'queued_with_remaining_budget'}
 
 
-@app.post("/api/providers/codex/login")
-def codex_login(x_benchmark_intent: str = Header(default="")):
-    if x_benchmark_intent != "chatgpt-device-login":
-        raise HTTPException(status_code=403, detail="LOGIN_INTENT_REQUIRED")
-    try:
-        data = CodexProvider().begin_login()
-    except GenerationFailure as error:
-        raise HTTPException(status_code=503, detail=error.code) from error
-    return Response(json.dumps(data), media_type="application/json",
-                    headers={"Cache-Control": "no-store"})
-
-
 @app.post("/api/runs", status_code=202)
 def start(settings: RunSettings):
     if app.state.queue_worker.done():
         raise HTTPException(status_code=503, detail="Queue worker unavailable")
     configuration = settings.model_dump()
-    configuration['provenance'] = ollama_provenance() if settings.provider == 'Ollama' else {}
+    if settings.provider == 'Codex':
+        configuration['provenance'] = codex_provenance(settings.generation_profile)
+    elif settings.provider == 'Ollama':
+        configuration['provenance'] = ollama_provenance(settings.generation_profile)
+    else:
+        configuration['provenance'] = {}
     session_id, ids = run_queue.enqueue(DATABASE, configuration)
     return {"id": ids[0], "session_id": session_id, "run_ids": ids}
 
@@ -521,6 +600,8 @@ def session_report(session_id: str):
 @app.get('/api/sessions/{session_id}/export')
 def export_session(session_id: str):
     primary, report = report_snapshot(session_id)
+    protocols = sorted({row['protocol_version'] for row in report['runs']})
+    protocol = protocols[0] if len(protocols) == 1 else 'mixed'
     files = {}
     def add_json(name, value):
         files[name] = json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2).encode()
@@ -529,10 +610,10 @@ def export_session(session_id: str):
     add_json('metrics.json', report)
     table = io.StringIO(newline='')
     writer = csv.writer(table)
-    writer.writerow(['run_id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started', 'D', 'F', 'attempts', 'generation_seconds', 'phase_seconds', 'quota_interruptions', 'quota_wait_seconds'])
+    writer.writerow(['run_id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started', 'D', 'F', 'attempts', 'generation_seconds', 'phase_seconds', 'elapsed_seconds', 'quota_interruptions', 'quota_wait_seconds'])
     for row in report['runs']:
         writer.writerow([row[key] for key in ['id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started']] +
-                        [row['metrics']['D'], row['metrics']['F'], row['attempts'], row['generation_seconds'], row['phase_seconds'], row['quota']['interruptions'], row['quota']['wait_seconds']])
+                        [row['metrics']['D'], row['metrics']['F'], row['attempts'], row['generation_seconds'], row['phase_seconds'], row['elapsed_seconds'], row['quota']['interruptions'], row['quota']['wait_seconds']])
         prefix = 'runs/' + row['id'] + '/'
         add_json(prefix + 'events.json', row['events'])
         for index, event in enumerate(row['events']):
@@ -541,7 +622,7 @@ def export_session(session_id: str):
     files['runs.csv'] = table.getvalue().encode()
     # Standalone standard-library analysis of saved primary data. It never
     # imports or executes generated test artifacts or contacts a provider.
-    for name in ['reporting', 'run_queue', 'method_a']:
+    for name in ['reporting', 'run_queue', 'method_a', 'protocol_v2', 'argument_wire']:
         files[f'analysis/app/{name}.py'] = Path(__file__).with_name(name + '.py').read_bytes()
     for path in Path(__file__).parent.glob('*.py'):
         files['source/app/' + path.name] = path.read_bytes()
@@ -552,14 +633,14 @@ def export_session(session_id: str):
     for path in Path('/reproducibility').glob('*'):
         if path.is_file():
             files['environment/' + path.name] = path.read_bytes()
-    add_json('versions.json', {'application': '0.1', 'protocol': '0.1', 'metrics': METRICS_VERSION,
+    add_json('versions.json', {'application': '0.1', 'protocol': protocol, 'metrics': METRICS_VERSION,
         'python': platform.python_version(), 'analysis_runtime': 'Python >=3.10, standard library only',
         'source_sha256': {path.name: sha256(path.read_bytes()).hexdigest() for path in Path(__file__).parent.glob('*.py')},
         'provenance': {row['id']: row['settings'].get('provenance', {}) for row in report['runs']}})
     archive = io.BytesIO()
     with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
         bundle.writestr('manifest.json', json.dumps({'format_version': 2, 'application_version': '0.1',
-            'protocol_version': '0.1', 'metrics_version': METRICS_VERSION, 'session_id': session_id,
+            'protocol_version': protocol, 'metrics_version': METRICS_VERSION, 'session_id': session_id,
             'summary': primary['summary'], 'scientific': bool(report['scientific_groups']),
             'intermediate': report['intermediate'], 'analysis': 'python recompute.py',
             'files': {name: sha256(content).hexdigest() for name, content in files.items()}}))
@@ -630,7 +711,8 @@ def export(run_id: str):
     provider = events[0].get("provider", "Mock")
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps({
-            "format_version": 1, "application_version": "0.1", "protocol_version": "0.1",
+            "format_version": 1, "application_version": "0.1",
+            "protocol_version": events[0].get('settings', {}).get('provenance', {}).get('protocol_version', '0.1'),
             "run_id": run_id, "provider": provider, "scientific": provider != "Mock",
             "provenance": events[0].get('settings', {}).get('provenance', {}),
         }))

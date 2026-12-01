@@ -2,7 +2,6 @@
 !Dockerfile
 !compose.yaml
 !docs/experiment-decisions.md
-!checks/codex/check.mjs
 !checks/ollama-container/serve.sh
 !app/**
 !runner/**

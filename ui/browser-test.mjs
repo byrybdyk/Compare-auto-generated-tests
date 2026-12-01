@@ -7,6 +7,8 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage();
   await page.goto(process.env.BENCHMARK_URL || "http://127.0.0.1:8000");
+  assert.deepEqual(await page.locator("#provider option").evaluateAll(options =>
+    options.map(option => option.value)), ["Mock", "Ollama"]);
   await page.getByLabel("Independent runs").fill("2");
   await page.getByLabel("Requirements", {exact: true}).selectOption("Both");
   await page.getByText(/Planned runs: 4. Measured time at most 960 seconds/).waitFor();

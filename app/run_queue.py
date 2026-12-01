@@ -1,4 +1,5 @@
 import json
+from app.protocol_v2 import CLASSIFICATION_VERSION, SUPPORTED_PROTOCOLS, TYPED_EXECUTION, TYPED_PROTOCOL
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -48,16 +49,23 @@ def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
     session = uuid4().hex
     created = datetime.now(timezone.utc).isoformat()
     plan = plan_runs(settings["requirements"], settings["repeats"], settings["budget"], settings["methods"])
+    planned = plan["runs"]
+    if settings.get('provenance', {}).get('protocol_version') in SUPPORTED_PROTOCOLS:
+        from app.seed_plan import materialize
+        planned = materialize(planned, settings['defect'], settings['master_seed'], settings['queue_order'])
     ids = []
     with closing(sqlite3.connect(path)) as db, db:
         db.execute('INSERT INTO sessions(session_id) VALUES (?)', (session,))
-        for item in plan["runs"]:
+        for item in planned:
             run_id = uuid4().hex
             ids.append(run_id)
             configuration = {
                 **settings, "requirements": [item["requirements"]],
                 "methods": [item["method"]], "repeats": 1,
             }
+            if 'seeds' in item:
+                configuration.update(seeds=item['seeds'], repeat_index=item['repeat'],
+                                     planned_position=item['planned_position'], actual_position=item['number'])
             db.execute(
                 "INSERT INTO jobs (session_id,run_id,number,settings) VALUES (?,?,?,?)",
                 (session, run_id, item["number"], json.dumps(configuration)),
@@ -142,6 +150,38 @@ def running_ids(path):
 def preserved_metrics(events):
     from app.method_a import pair_metrics
     metrics = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
+    typed = any(event.get('settings', {}).get('provenance', {}).get('protocol_version') == TYPED_PROTOCOL
+                or event.get('classification_version') == TYPED_EXECUTION for event in events)
+    if any(event.get('settings', {}).get('provenance', {}).get('protocol_version') in SUPPORTED_PROTOCOLS
+           or event.get('classification_version') in (CLASSIFICATION_VERSION, TYPED_EXECUTION) for event in events):
+        reliable_buggy = set()
+        observed_fixed_failures = set()
+        for event in events:
+            checkpoint = event.get('outcomes', event.get('metrics', {}))
+            for name in metrics:
+                value = checkpoint.get(name)
+                if value in {0, 1} and metrics[name] != 1:
+                    metrics[name] = value
+            if event['stage'] == 'recheck' and 'input' in event:
+                key = (event.get('artifact_sha256'), event['case_id'], json.dumps(event['input'], sort_keys=not typed))
+                if event['revision'] == 'buggy' and event['reproduction'] in {'REPRODUCED', 'NOT_RECHECKED'}:
+                    reliable_buggy.add(key)
+                if event['revision'] == 'fixed' and event['reproduction'] in {'REPRODUCED', 'NOT_RECHECKED'}:
+                    metrics['F'] = 1
+            if event['stage'] == 'phase_result' and event.get('revision') == 'fixed':
+                result = event.get('result', {})
+                for case in result.get('case_results', []):
+                    if 'input' not in case:
+                        continue
+                    key = (event.get('artifact_sha256'), case['id'], json.dumps(case['input'], sort_keys=not typed))
+                    if case.get('status') == 'PASS' and key in reliable_buggy and event['phase'] in {'evaluate', 'replay'}:
+                        metrics['D'] = 1
+                    if case.get('status') == 'FAIL':
+                        if event['phase'] == 'explore_recheck' or (
+                                key in observed_fixed_failures and event['phase'] in {'replay', 'recheck'}):
+                            metrics['F'] = 1
+                        observed_fixed_failures.add(key)
+        return metrics
     buggy_fail, unstable, fixed_fail = set(), set(), set()
     pair = {'buggy': [], 'fixed': []}
     checkpoints = []
@@ -203,6 +243,16 @@ def recover_interrupted(path):
                 })))
             db.execute("UPDATE jobs SET status='COMPLETED' WHERE run_id=?", (run_id,))
     return interrupted
+
+
+def unfinished_codex_sessions(path: Path) -> list[str]:
+    with closing(sqlite3.connect(path)) as db:
+        return [row[0] for row in db.execute("""
+            SELECT DISTINCT session_id FROM jobs
+            WHERE status IN ('QUEUED', 'PAUSED', 'WAITING_FOR_QUOTA')
+              AND json_extract(settings, '$.provider') = 'Codex'
+              AND COALESCE(json_extract(settings, '$.provenance.protocol_version'), '') NOT IN ('generation-2', 'generation-3')
+        """)]
 
 
 def finish(path: Path, run_id: str, status='COMPLETED') -> None:
@@ -284,14 +334,17 @@ def record_cancel_stop(path, run_id, reason, stage='cancellation_stopped'):
 def finalize_cancel(path, run_id, cleanup_seconds=0):
     with closing(sqlite3.connect(path)) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute("SELECT session_id FROM jobs WHERE run_id=? AND status='CANCEL_REQUESTED'", (run_id,)).fetchone()
+        row = db.execute("""
+            SELECT j.session_id, s.cancel_reason FROM jobs j JOIN sessions s ON s.session_id=j.session_id
+            WHERE j.run_id=? AND j.status='CANCEL_REQUESTED'
+        """, (run_id,)).fetchone()
         if row is None:
             return
         events = [json.loads(event[0]) for event in db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id', (run_id,))]
         stamp = datetime.now(timezone.utc).isoformat()
         failed_cleanup = [event for event in events if event['stage'] == 'cancellation_cleanup_failed']
         db.execute('INSERT INTO events(run_id,payload) VALUES (?,?)', (run_id, json.dumps({
-            'stage': 'completed', 'status': 'CANCELLED_DURING_EXECUTION', 'reason': 'USER_CANCELLED',
+            'stage': 'completed', 'status': 'CANCELLED_DURING_EXECUTION', 'reason': row[1],
             'metrics': preserved_metrics(events), 'cancelled_at': stamp,
             'cleanup_seconds': cleanup_seconds + sum(event.get('cleanup_seconds', 0) for event in failed_cleanup),
             'cleanup_attempts': len(failed_cleanup) + 1,

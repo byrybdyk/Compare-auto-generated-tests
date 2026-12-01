@@ -3,6 +3,7 @@ import json
 import os
 import time
 import unittest
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -10,6 +11,18 @@ BASE = os.environ.get("BENCHMARK_URL", "http://127.0.0.1:8000")
 
 
 class FixtureApiTests(unittest.TestCase):
+    def test_removed_codex_cannot_be_submitted_or_authorized(self):
+        requests = [
+            (Request(f"{BASE}/api/runs", data=b'{"provider":"Codex","defect":"youtube-dl-1"}',
+                     headers={"Content-Type": "application/json"}), 422),
+            (Request(f"{BASE}/api/providers/codex"), 404),
+            (Request(f"{BASE}/api/providers/codex/login", method="POST"), 405),
+        ]
+        for request, status in requests:
+            with self.subTest(path=request.full_url), self.assertRaises(HTTPError) as response:
+                urlopen(request, timeout=5)
+            self.assertEqual(response.exception.code, status)
+
     def run_fixture(self, scenario, defect="score-fixture", method="A"):
         request = Request(
             f"{BASE}/api/runs",

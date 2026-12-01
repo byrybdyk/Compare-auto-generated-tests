@@ -334,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize():
             return
         if self.path == "/v1/login":
-            self.start_job({"budget_ms": 300000}, self.server.login_command)
+            self.start_job({"budget_ms": 300000}, self.server.login_command, login=True)
             return
         if self.path != "/v1/generations":
             match = re.fullmatch(r'/v1/generations/([a-f0-9]{32})/interrupt', self.path)
@@ -360,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.start_job(request, self.server.command)
 
-    def start_job(self, request, command):
+    def start_job(self, request, command, *, login=False):
         with self.server.lock:
             identifier = request.get('generation_id')
             if identifier in self.server.cancelled_ids:
@@ -370,13 +370,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(409, {'code': 'DUPLICATE_GENERATION'})
                 return
             if self.server.job and not self.server.job.finished:
-                self.reply(409, {"code": "BUSY"})
+                if login and self.server.job.is_login and not self.server.job.terminal:
+                    self.reply(200, {"id": self.server.job.id})
+                else:
+                    self.reply(409, {"code": "BUSY"})
                 return
             try:
                 job = Job(request, command)
             except OSError:
                 self.reply(503, {"code": "SERVICE_UNAVAILABLE"})
                 return
+            job.is_login = login
             self.server.job = job
             self.server.used_ids.add(job.id)
         self.reply(201, {"id": job.id})

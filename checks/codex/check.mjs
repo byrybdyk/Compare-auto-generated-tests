@@ -231,16 +231,15 @@ async function runChecks() {
   if (authenticated) {
     if ((gatewayTurn || gatewayReady) && account.result.account?.type !== "chatgpt") {
       publish({type: "error", code: "AUTH_REQUIRED"});
-      process.exitCode = 1;
+      return;
     }
     assert.equal(account.result.account?.type, "chatgpt");
     server.stdin.write(JSON.stringify({id: 5, method: "model/list", params: {}}) + "\n");
     const catalog = await replyTo(5);
-    assert.ok(Array.isArray(catalog.result?.data) && catalog.result.data.length > 0,
-      "Model catalog must contain entries");
-    if (gatewayReady && !catalog.result.data.some(entry => entry.model === model)) {
+    assert.ok(Array.isArray(catalog.result?.data), "Model catalog must be an array");
+    if ((gatewayReady || gatewayTurn) && !catalog.result.data.some(entry => entry.model === model)) {
       publish({type: "error", code: "MODEL_MISMATCH"});
-      process.exitCode = 1;
+      return;
     }
     assert.ok(catalog.result.data.some(entry => entry.model === model),
       `Required model ${model} is missing from the ChatGPT catalog`);

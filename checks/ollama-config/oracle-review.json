@@ -1,0 +1,14 @@
+{
+  "3d4d2f48b970464a8199d1cbdd651f35": {
+    "substantive": false,
+    "reason": "The strategy passes a single timestamp where an interval is required. The oracle returns false for the documented ValueError, so the completed verdicts do not check the intended empty-rules behavior."
+  },
+  "38e42ff74f7444bcbdf0b14465212277": {
+    "substantive": true,
+    "reason": "The invalid-interval case checks the documented ValueError independently. The batch is still ineligible because another case passes a keyword-only option as a positional argument."
+  },
+  "6284032dc6f948ba938d9d70a712138d": {
+    "substantive": false,
+    "reason": "The empty-cart expectation is independently written in the source, but the strategy produces a list instead of the args/kwargs object. No oracle was called."
+  }
+}

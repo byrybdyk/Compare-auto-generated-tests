@@ -48,6 +48,5 @@ try {
   assert(executed.has('A') && executed.has('C'), 'Both methods must reach the isolated pair; no D/F success criterion');
   await page.reload();
   await page.getByRole('heading', {name: 'Descriptive results', exact: true}).waitFor();
-  assert((await (await page.request.get(`${base}/api/providers/codex`)).json()).ready);
-  console.log('Actual container Ollama A/C Full/Short UI, report, persistence and saved Codex readiness passed');
+  console.log('Actual container Ollama A/C Full/Short UI, report and persistence passed');
 } finally { await browser.close(); }

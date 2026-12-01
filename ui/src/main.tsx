@@ -52,12 +52,11 @@ function currentView(): View {
 }
 
 function App() {
-  const [provider, setProvider] = useState<"Mock" | "Codex" | "Ollama">("Mock");
-  const [providerStatus, setProviderStatus] = useState("");
-  const [scenario, setScenario] = useState("success");
-  const [codexLoginRequired, setCodexLoginRequired] = useState(false);
+  const [provider, setProvider] = useState<"Mock" | "Ollama" | "Codex">("Mock");
   const [codexLogin, setCodexLogin] = useState<{url: string; user_code: string}>();
   const [startingCodexLogin, setStartingCodexLogin] = useState(false);
+  const [providerStatus, setProviderStatus] = useState("");
+  const [scenario, setScenario] = useState("success");
   const [view, setView] = useState<View>(currentView);
   const [theme, setTheme] = useState(() => localStorage.getItem("benchmark-theme") === "dark" ? "dark" : "light");
   const [copied, setCopied] = useState<Settings>();
@@ -67,12 +66,16 @@ function App() {
   const [sessionSummary, setSessionSummary] = useState<SessionSummary>();
   const [budget, setBudget] = useState(120);
   const [repeats, setRepeats] = useState(1);
+  const [masterSeed, setMasterSeed] = useState(42);
+  const [queueOrder, setQueueOrder] = useState<'sequential' | 'randomized'>('sequential');
+  const [profile, setProfile] = useState<'technical' | 'pilot' | 'experiment'>('experiment');
   const [method, setMethod] = useState("A");
   const methods = method === "Both" ? copied?.methods.length === 2 ? copied.methods : ["A", "C"] : [method];
   const [requirements, setRequirements] = useState("Full");
   const variants = requirements === "Both" ? copied?.requirements.length === 2 ? copied.requirements : ["Full", "Short"] : [requirements];
   const runCount = repeats * variants.length * methods.length;
-  const valid = Number.isInteger(repeats) && repeats >= 1 && Number.isFinite(budget) && budget > 0;
+  const valid = Number.isInteger(repeats) && repeats >= 1 && Number.isFinite(budget) && budget > 0
+    && (provider === 'Mock' || (Number.isInteger(masterSeed) && masterSeed >= 0 && masterSeed <= 2147483647));
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
   const [events, setEvents] = useState<Event[]>([]);
   const [reconnecting, setReconnecting] = useState(false);
@@ -93,6 +96,10 @@ function App() {
       const settings = history.find(item => item.id === copy)?.settings;
       if (!settings) throw new Error("Could not find those experiment settings.");
       setBudget(settings.budget ?? 120);
+      setMasterSeed(settings.master_seed ?? 42);
+      setQueueOrder(settings.queue_order ?? 'sequential');
+      setProfile(settings.generation_profile ?? 'experiment');
+      if (settings.provider === "Codex") throw new Error("Archived Codex settings cannot be copied.");
       setProvider(settings.provider ?? "Mock");
       setScenario(settings.scenario ?? "success");
       setRepeats(settings.repeats);
@@ -202,6 +209,7 @@ function App() {
         body: JSON.stringify(defect === "score-fixture"
           ? {defect, budget: copied?.budget, scenario}
           : {defect, budget, repeats, requirements: variants, methods, provider,
+             ...(provider !== 'Mock' ? {master_seed: masterSeed, queue_order: queueOrder, generation_profile: profile} : {}),
              scenario: provider === "Mock" ? scenario : undefined}),
       });
       if (!response.ok) throw new Error("Could not start run.");
@@ -238,11 +246,10 @@ function App() {
       <select id="provider" value={provider}
         onChange={event => {
           setProvider(event.target.value === "Codex" ? "Codex" : event.target.value === "Ollama" ? "Ollama" : "Mock");
-          setProviderStatus("");
-          setCodexLoginRequired(false);
           setCodexLogin(undefined);
+          setProviderStatus("");
         }}>
-        <option>Mock</option><option value="Ollama">Ollama (recommended)</option><option>Codex</option>
+        <option>Mock</option><option value="Ollama">Ollama</option><option>Codex</option>
       </select>
       {provider === "Mock" && <><label htmlFor="mock-scenario">Mock scenario</label><select id="mock-scenario" value={scenario} onChange={event => setScenario(event.target.value)}>
         <option value="success">Success</option><option value="quota_recover">Quota recovers</option>
@@ -251,6 +258,20 @@ function App() {
         <option value="local_unavailable">Local service unavailable</option><option value="timeout">Timeout</option>
         <option value="invalid">Invalid generation</option><option value="fixed_false_positive">Fixed false positive</option>
       </select></>}
+      {provider !== "Mock" && <>
+        <label>Master seed <input type="number" min="0" max="2147483647" step="1" value={masterSeed}
+          onChange={event => setMasterSeed(event.target.valueAsNumber)} /></label>
+        <label>Queue order <select value={queueOrder}
+          onChange={event => setQueueOrder(event.target.value === 'randomized' ? 'randomized' : 'sequential')}>
+          <option value="sequential">Sequential</option><option value="randomized">Randomized</option>
+        </select></label>
+        <label>Generation profile <select value={profile}
+          onChange={event => setProfile(event.target.value === 'technical' || event.target.value === 'pilot'
+            ? event.target.value : 'experiment')}>
+          <option value="experiment">Experiment</option><option value="pilot">Pilot</option>
+          <option value="technical">Deterministic technical check</option>
+        </select></label>
+      </>}
       {provider === "Ollama" && <>
         <p>qwen2.5-coder:3b / Q4_K_M / context 4096</p>
         <button type="button" onClick={async () => {
@@ -270,7 +291,6 @@ function App() {
             const response = await fetch("/api/providers/codex");
             if (!response.ok) throw new Error();
             const status = await response.json();
-            setCodexLoginRequired(status.reason === "AUTH_REQUIRED");
             if (status.ready) setCodexLogin(undefined);
             setProviderStatus(status.ready ? "Ready" : status.reason === "AUTH_REQUIRED"
               ? "Sign in to ChatGPT in the WSL Generation Service." : status.reason === "MODEL_MISMATCH"
@@ -280,7 +300,7 @@ function App() {
           }
         }}>Check Codex connection</button>
         {providerStatus && <p role="status">{providerStatus}</p>}
-        {codexLoginRequired && !codexLogin && <button type="button" disabled={startingCodexLogin} onClick={async () => {
+        {!codexLogin && <button type="button" disabled={startingCodexLogin} onClick={async () => {
           setStartingCodexLogin(true);
           try {
             const response = await fetch("/api/providers/codex/login", {
@@ -322,6 +342,7 @@ function App() {
     {(view === "experiments" || ((view === "reports" || view === "monitor") && !id)) &&
       <ExperimentHistory view={view} />}
     {(view === "reports" || view === "monitor") && id && <>
+    {sessionId && <p><strong>Experiment ID</strong> <code className="session-id">{sessionId}</code></p>}
     {runs.length > 0 && <section aria-label="Run queue">
       {sessionSummary && <>
         <p>Started {sessionSummary.started} / {sessionSummary.planned}; completed {sessionSummary.completed};
@@ -347,7 +368,7 @@ function App() {
           Run {run.number} / {run.settings.methods?.[0] ?? "A"} / {run.settings.requirements[0]} / {run.status}
         </button>
       </li>)}</ol>
-      {sessionId && <SessionReport sessionId={sessionId} />}
+      {sessionId && <SessionReport sessionId={sessionId} selectedRunId={id} />}
     </section>}
 
     <section aria-live="polite">

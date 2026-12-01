@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from hashlib import sha256
+from pathlib import Path
 from time import monotonic
 from typing import Literal
 from uuid import uuid4
@@ -12,6 +13,9 @@ from pydantic import BaseModel, Field
 
 from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE
+from app.argument_wire import decode_call
+from app.protocol_v2 import SUPPORTED_PROTOCOLS, TYPED_ARTIFACT, TYPED_PROTOCOL, argument_pair, read_artifact
+from runner.check_trace import CheckTrace
 
 app = FastAPI()
 PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
@@ -86,7 +90,7 @@ print("Pilot check passed.")
 
 class TestJob(BaseModel, extra="forbid"):
     run_id: str = Field(pattern=r"^[a-f0-9]{32}$")
-    defect: Literal["score-fixture", "youtube-dl-1"]
+    defect: Literal["score-fixture", "youtube-dl-1", "synthetic-protocol", "synthetic-admission", "synthetic-typed"]
     revision: Literal["buggy", "fixed"]
     environment: Literal["python-3.12", "python-3.7"]
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
@@ -94,6 +98,9 @@ class TestJob(BaseModel, extra="forbid"):
     budget: float = Field(gt=0, allow_inf_nan=False)
     phase: Literal["evaluate", "search", "recheck", "replay", "explore", "explore_recheck"] = "evaluate"
     arguments: list | None = None
+    protocol: Literal['generation-2', 'generation-3'] | None = None
+    selection: dict | None = None
+    hypothesis_seed: int = 0
 
 
 class RunControl(BaseModel, extra='forbid'):
@@ -152,14 +159,20 @@ async def collect_output(
     stream: asyncio.StreamReader, output: bytearray,
     candidate: Callable[[list], None] | None = None,
     check_completed: Callable[[], None] | None = None,
+    protocol_event: Callable[[dict], None] | None = None,
 ) -> None:
     pending = b""
     while chunk := await stream.read(8192):
         output.extend(chunk[:max(0, LOG_LIMIT - len(output))])
-        if candidate is not None:
+        if candidate is not None or protocol_event is not None:
             lines = (pending + chunk).split(b"\n")
-            pending = lines.pop()[-LOG_LIMIT:]
+            tail = lines.pop()
+            pending = tail if protocol_event is not None and tail.startswith(b'BENCHMARK ') else tail[-LOG_LIMIT:]
             for line in lines:
+                if protocol_event is not None:
+                    if line.startswith(b'BENCHMARK '):
+                        protocol_event(json.loads(line.removeprefix(b'BENCHMARK ')))
+                    continue
                 if line == b"CHECK_COMPLETED" and check_completed is not None:
                     check_completed()
                 if line.startswith(b"COUNTEREXAMPLE "):
@@ -189,6 +202,9 @@ async def submit_search(job: TestJob):
         async def run_search():
             try:
                 result = await execute(job, lambda args: queue.put_nowait({"arguments": args}))
+            except HTTPException as error:
+                status = 'ARTIFACT_CONTRACT' if error.status_code == 422 else 'INFRASTRUCTURE_ERROR'
+                result = {'status': status, 'stop_reason': status, 'detail': error.detail, 'completed_checks': 0}
             except Exception:
                 result = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
             queue.put_nowait({"result": result})
@@ -224,13 +240,14 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
     candidates: dict[str, list] = {}
     completed_checks = 0
     searching = job.phase in {"search", "explore"}
+    trace = None
 
     def count_completed() -> None:
         nonlocal completed_checks
         completed_checks += 1
 
     def remember(arguments: list) -> None:
-        key = json.dumps(arguments, sort_keys=True)
+        key = json.dumps(arguments, sort_keys=job.protocol != TYPED_PROTOCOL)
         if key not in candidates:
             candidates[key] = arguments
             if on_candidate is not None:
@@ -241,17 +258,69 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         image = PYTHON_IMAGE
         program = BUGGY_CODE + job.code
         command = ["-"]
-    elif job.defect == "youtube-dl-1" and job.environment == "python-3.7":
-        image = f"compare-v01-evaluation:{job.revision}"
+    elif (job.defect == "youtube-dl-1" or job.defect in {'synthetic-protocol', 'synthetic-admission', 'synthetic-typed'}
+          and job.protocol in SUPPORTED_PROTOCOLS) and job.environment == "python-3.7":
+        image_tag = {'youtube-dl-1': '', 'synthetic-protocol': 'synthetic-',
+                     'synthetic-admission': 'admission-', 'synthetic-typed': 'typed-'}[job.defect] + job.revision
+        image = f"compare-v01-evaluation:{image_tag}"
         program = job.code
-        try:
-            check = read_check(program)
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
-        arguments = check["arguments"] if job.phase in {"evaluate", "search", "explore"} else job.arguments
-        if arguments is None:
-            raise HTTPException(status_code=422, detail="Replay requires arguments")
-        command = ["-c", PILOT_EVALUATOR, json.dumps(arguments), job.phase]
+        if job.protocol in SUPPORTED_PROTOCOLS:
+            try:
+                manifest = read_artifact(program)
+                typed = job.protocol == TYPED_PROTOCOL
+                if typed != (manifest['version'] == TYPED_ARTIFACT):
+                    raise ValueError('Artifact and execution protocol differ')
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from error
+            trace = CheckTrace(len(manifest['checks']) if manifest['method'] == 'A' and job.phase == 'evaluate' else 0)
+            phases = {'evaluate', 'recheck'} if manifest['method'] == 'A' else {
+                'search', 'explore', 'replay', 'recheck', 'explore_recheck',
+            }
+            selection_required = job.phase in {'replay', 'recheck', 'explore_recheck'}
+            selection = job.selection
+            revisions = {'search': 'buggy', 'replay': 'fixed', 'explore': 'fixed', 'explore_recheck': 'fixed'}
+            try:
+                if (job.phase not in phases or selection_required != (selection is not None)
+                        or revisions.get(job.phase, job.revision) != job.revision or job.arguments is not None):
+                    raise ValueError('Incompatible method, phase, revision or selection')
+                if selection is not None:
+                    if set(selection) != {'id', 'input'}:
+                        raise ValueError('Invalid check selection')
+                    check = next((check for check in manifest['checks'] if check['id'] == selection['id']), None)
+                    if not check:
+                        raise ValueError('Unknown check ID')
+                    if typed:
+                        decode_call(selection['input'])
+                        selected_input = selection['input']
+                    else:
+                        selected_input = argument_pair(selection['input'])
+                    if manifest['method'] == 'A':
+                        original = {key: check[key] for key in ('args', 'kwargs')}
+                        same = (json.dumps(selected_input) == json.dumps(original) if typed else selected_input == original)
+                        if not same:
+                            raise ValueError('A recheck differs from the original case')
+            except (TypeError, ValueError) as error:
+                raise HTTPException(status_code=422, detail=str(error)) from error
+            configuration = {'phase': job.phase, 'selection': selection, 'seed': job.hypothesis_seed,
+                             'manifest': manifest}
+            evaluator = Path(__file__).with_name('evaluator_v2.py').read_text(encoding='utf-8')
+            if typed:
+                wire = Path(__file__).resolve().parents[1] / 'app' / 'argument_wire.py'
+                evaluator = wire.read_text(encoding='utf-8') + '\n' + evaluator
+            if typed:
+                program = json.dumps(configuration) + '\n' + program
+                command = ["-c", evaluator]
+            else:
+                command = ["-c", evaluator, json.dumps(configuration)]
+        else:
+            try:
+                check = read_check(program)
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from error
+            arguments = check["arguments"] if job.phase in {"evaluate", "search", "explore"} else job.arguments
+            if arguments is None:
+                raise HTTPException(status_code=422, detail="Replay requires arguments")
+            command = ["-c", PILOT_EVALUATOR, json.dumps(arguments), job.phase]
     else:
         raise HTTPException(status_code=422, detail="Unsupported evaluation environment")
     name = f"compare-v01-{uuid4().hex}"
@@ -284,6 +353,20 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
     process = None
     drain = None
     execution_finished = False
+
+    def observe(event):
+        trace.observe(event, searching)
+        if searching and event['type'] == 'result' and event['status'] == 'FAIL':
+            finding = {'id': event['id'], 'input': event['input']}
+            if job.protocol == TYPED_PROTOCOL:
+                check = next(check for check in manifest['checks'] if check['id'] == event['id'])
+                identity = json.dumps(finding, separators=(',', ':'), allow_nan=False)
+                finding.update(counterexample_id=sha256((job.run_id + job.phase + identity).encode()).hexdigest(),
+                               seed=job.hypothesis_seed, artifact_sha256=job.artifact_sha256,
+                               preconditions=check['preconditions'], oracle=check['oracle'],
+                               reason='ORACLE_REJECTED', reproduction='NOT_RECHECKED')
+            remember(finding)
+
     try:
         if job.run_id in INTERRUPTED:
             return {'status': 'CANCELLED', 'logs': '', 'duration': 0, 'candidates': [], 'completed_checks': 0}
@@ -294,7 +377,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         )
         assert process.stdin is not None and process.stdout is not None and process.stderr is not None
         drain = asyncio.gather(
-            collect_output(process.stdout, output, remember if searching else None, count_completed),
+            collect_output(process.stdout, output, remember if searching else None, count_completed,
+                           observe if trace is not None else None),
             collect_output(process.stderr, errors),
         )
         async with asyncio.timeout_at(deadline):
@@ -322,7 +406,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
             outcome, reason = "INFRASTRUCTURE_ERROR", "PROCESS_TERMINATED"
         else:
             outcome, reason = ("PASS", "COMPLETED") if status == 0 else ("FAIL", "NONZERO_EXIT")
-            if job.defect == "youtube-dl-1" and status not in {0, 10}:
+            if job.defect != "score-fixture" and status not in {0, 10}:
                 outcome, reason = "INCOMPATIBLE", "EXECUTION_ERROR"
     except TimeoutError:
         if execution_finished:
@@ -356,5 +440,9 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
     stderr = errors.decode("utf-8", errors="replace")
     if job.run_id in INTERRUPTED and (status is None or status >= 128):
         outcome, reason = 'CANCELLED', 'CANCELLED'
-    return {"candidates": list(candidates.values()), "completed_checks": completed_checks, "status": outcome, "stop_reason": reason, "duration": duration,
-            "container": name, "logs": stdout + stderr, "stdout": stdout, "stderr": stderr, "exit_code": status}
+    result = {"candidates": list(candidates.values()), "completed_checks": completed_checks, "status": outcome,
+              "stop_reason": reason, "duration": duration, "container": name, "logs": stdout + stderr,
+              "stdout": stdout, "stderr": stderr, "exit_code": status}
+    if trace is not None:
+        result.update(trace.summarize(outcome, reason, result['candidates']))
+    return result

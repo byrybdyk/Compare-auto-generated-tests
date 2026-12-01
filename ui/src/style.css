@@ -61,6 +61,18 @@ pre {
 .actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; }
 .preview .actions { margin-top: .75rem; }
 .session-id { overflow-wrap: anywhere; font-family: monospace; }
+.report-run, .report-requirements-comparison { background: var(--surface); border: 1px solid var(--border); border-radius: .45rem; margin-block: .65rem; }
+.report-run > summary, .report-requirements-comparison > summary { cursor: pointer; font-weight: 650; padding: .8rem 1rem; }
+.report-run-body { border-top: 1px solid var(--border); padding: 1rem; }
+.report-review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+.report-review-grid > section { min-width: 0; }
+.report-requirements { white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-timing { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .75rem; margin-top: 0; }
+.report-timing dt { font-size: .85rem; }
+.report-timing dd { margin: .25rem 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.report-inputs, .report-phases { padding-inline-start: 1.25rem; }
+.report-phases li { margin-block: .45rem; }
+.report-phases summary { cursor: pointer; }
 @media (max-width: 42rem) {
   .layout { display: block; }
   aside { position: static; min-height: auto; border-inline-end: 0; border-bottom: 1px solid var(--border); }

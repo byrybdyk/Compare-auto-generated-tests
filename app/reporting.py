@@ -1,5 +1,7 @@
 """Descriptive protocol v0.1 aggregation from retained primary events only."""
+from app.protocol_v2 import SUPPORTED_PROTOCOLS
 from collections import defaultdict
+from datetime import datetime
 from statistics import mean
 
 from app.run_queue import preserved_metrics
@@ -56,6 +58,10 @@ def build_report(records, now=None):
         admitted = next((event['event'] for event in events if event.get('event', {}).get('type') == 'started'), {})
         phases = [event for event in events if event['stage'] == 'phase_result']
         terminal = next((event for event in reversed(events) if event['stage'] == 'completed'), {})
+        start = next((event['at'] for event in events if event['stage'] == 'generation' and 'at' in event), None)
+        end = terminal.get('at') or terminal.get('cancelled_at') or terminal.get('recovered_at')
+        elapsed = (max(0, (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds())
+                   if start is not None and end is not None else None)
         started = record.get('attempts', 0) > 0 or record['status'] in {'COMPLETED', 'CANCELLED_DURING_EXECUTION'}
         metrics = preserved_metrics(events)
         metrics = {name: value if value in (0, 1) else 'UNKNOWN' for name, value in metrics.items()}
@@ -68,6 +74,18 @@ def build_report(records, now=None):
         generation = (sum(attempt['elapsed_seconds'] for attempt in timings) if timings else
                       max(legacy_generation) if legacy_generation else 0 if not started else None)
         durations = [event['result']['duration'] for event in phases if 'duration' in event.get('result', {})]
+        counts = defaultdict(int)
+        for phase in phases:
+            for name, value in phase.get('result', {}).get('counters', {}).items():
+                if name == 'generated_cases':
+                    counts[name] = max(counts[name], value)
+                else:
+                    counts[name] += value
+        if provenance.get('protocol_version') in SUPPORTED_PROTOCOLS and settings['methods'][0] == 'A':
+            for event in events:
+                data = event.get('event', {})
+                if data.get('type') == 'completed' and isinstance(data.get('result', {}).get('checks'), list):
+                    counts['generated_cases'] = len(data['result']['checks'])
         timing_source = 'phase_result' if phases else 'not_recorded'
         if not phases and 'buggy' in terminal:
             phases = [{'stage': 'legacy_terminal_results', **terminal}] + [event for event in events if 'recheck' in event['stage']]
@@ -81,6 +99,9 @@ def build_report(records, now=None):
         row = {'id': record['id'], 'number': record.get('number'), 'status': record['status'],
                'started': started, 'provider': settings.get('provider', 'Mock'),
                'model': provenance.get('model', admitted.get('model')), 'digest': provenance.get('digest', admitted.get('digest')),
+               'protocol_version': provenance.get('protocol_version', '0.1'),
+               'classification_version': provenance.get('classification_version'),
+               'configuration_id': provenance.get('configuration_id'),
                'defect': settings.get('defect', 'score-fixture'), 'method': settings['methods'][0],
                'requirements': settings['requirements'][0], 'settings': settings,
                'metrics': metrics, 'reason': terminal.get('reason'),
@@ -88,22 +109,28 @@ def build_report(records, now=None):
                'generation_attempts': timings,
                'budget_generation_seconds': timings[-1]['cumulative_seconds'] if timings else None,
                'phase_seconds': sum(durations) if durations else 0 if not started else None,
+               'elapsed_seconds': elapsed,
                'phase_timing_source': timing_source,
+               'execution_counters': dict(counts),
                'phases': phases, 'reproduction': reproduction,
                'quota': {'interruptions': len(waits), 'wait_seconds': sum(closed) + open_wait,
                          'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits},
                'events': events}
         rows.append(row)
-        grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'])].append(row)
+        grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'],
+                 row['protocol_version'], row['classification_version'], settings.get('generation_profile'),
+                 row['configuration_id'])].append(row)
     intermediate = any(row['status'] != 'COMPLETED' for row in rows)
     groups = []
     for key, planned in grouped.items():
         started = [row for row in planned if row['started']]
         groups.append({'provider': key[0], 'model': key[1], 'digest': key[2], 'method': key[3], 'requirements': key[4],
+            'protocol_version': key[5], 'classification_version': key[6], 'generation_profile': key[7],
+            'configuration_id': key[8],
             'planned_runs': len(planned), 'started_runs': len(started),
             'completed_runs': sum(row['status'] == 'COMPLETED' for row in planned),
             'planned_defects': len({row['defect'] for row in planned}),
-            'intermediate': intermediate, 'scientific': key[0] != 'Mock',
+            'intermediate': intermediate, 'scientific': key[0] != 'Mock' and key[7] not in {'technical', 'pilot'},
             'D': metric(started, 'D'), 'F': metric(started, 'F'),
             'quota_interruptions': sum(row['quota']['interruptions'] for row in planned),
             'quota_wait_seconds': sum(row['quota']['wait_seconds'] for row in planned)})

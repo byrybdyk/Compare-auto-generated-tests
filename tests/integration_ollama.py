@@ -4,8 +4,9 @@ import threading
 from app.ollama_provider import OllamaProvider
 from app.codex_provider import GenerationFailure
 
-context = {'buggy_code': 'def match_str(expression, values):\n    return values.get(expression, False)\n',
-           'requirements': 'match_str receives a key string and a dictionary of booleans. It returns the associated boolean, or False for an absent key.'}
+context = {'buggy_code': 'def score(value, *, bonus=0):\n    return value * 2 + bonus\n',
+           'requirements': 'Return twice the integer value plus the bonus.',
+           'interface': {'module': 'synthetic_fixture', 'name': 'score', 'signature': '(value, *, bonus=0)'}}
 provider = OllamaProvider()
 print(json.dumps(provider.readiness()), flush=True)
 failures = []

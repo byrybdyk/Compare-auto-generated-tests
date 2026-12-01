@@ -1,0 +1,190 @@
+"""Batch evaluation under the existing separate Buggy and Fixed budgets."""
+from hashlib import sha256
+from time import monotonic
+
+from app.protocol_v2 import CLASSIFICATION_VERSION, TYPED_EXECUTION, TYPED_PROTOCOL, canonical
+
+DEFINITE_MODEL_FAILURES = {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'}
+SUBSTANTIVE = {'PASS', 'FAIL'}
+STOPPED = {'TIMEOUT', 'INFRASTRUCTURE_ERROR', 'CANCELLED', 'EXECUTION_EXCEPTION'}
+
+
+def input_key(case):
+    return canonical({'id': case['id'], 'input': case['input']})
+
+
+def selection(case):
+    return {'id': case['id'], 'input': case['input']}
+
+
+def check_status(result):
+    if result.get('completed_checks', 0) > 0 and result['status'] in SUBSTANTIVE:
+        return result['status']
+    return None
+
+
+class Evaluation:
+    def __init__(self, budget, execute, publish, code, protocol=None):
+        self.budgets = {'buggy': budget, 'fixed': budget}
+        self.execute = execute
+        self.publish = publish
+        self.typed = protocol == TYPED_PROTOCOL
+        self.classification = TYPED_EXECUTION if self.typed else CLASSIFICATION_VERSION
+        self.code = code
+        self.digest = sha256(code.encode()).hexdigest()
+        self.outcomes = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
+        self.transfer_failures = False
+
+    def phase(self, revision, phase, case=None):
+        left = self.budgets[revision]
+        if left <= 0:
+            return {'status': 'NOT_RUN', 'stop_reason': 'BUDGET_EXHAUSTED', 'completed_checks': 0}
+        start = monotonic()
+        result = self.execute(revision, self.code, self.digest, left, phase, case)
+        used = result.get('duration')
+        self.budgets[revision] = max(0, left - (used if isinstance(used, (int, float)) else monotonic() - start))
+        return result
+
+    def checkpoint(self):
+        self.publish({'stage': 'outcome_checkpoint', 'classification_version': self.classification,
+                      'outcomes': dict(self.outcomes)})
+
+    def confirmed(self, revision, case, phase='recheck'):
+        if self.budgets[revision] <= 0:
+            status = 'NOT_RECHECKED'
+        else:
+            result = self.phase(revision, phase, selection(case))
+            status = ('REPRODUCED' if check_status(result) == 'FAIL' else
+                      'NOT_RECHECKED' if result['status'] == 'TIMEOUT' else 'UNSTABLE')
+        self.publish({'stage': 'recheck', 'revision': revision, 'phase': phase, 'case_id': case['id'],
+                      'input': case['input'], 'arguments': case['input']['args'],
+                      'artifact_sha256': self.digest, 'reproduction': status,
+                      **({'counterexample_id': case['counterexample_id']} if 'counterexample_id' in case else {})})
+        return status != 'UNSTABLE'
+
+    def tag_transfer(self, result, case):
+        if result['status'] in {'ARGUMENT_INCOMPATIBLE', 'TARGET_INTERFACE_MISSING'}:
+            self.transfer_failures = True
+            self.publish({'stage': 'transfer_incompatible', 'case_id': case['id'], 'input': case['input'],
+                          'reason': result['status'], 'artifact_sha256': self.digest})
+
+    def run_a(self):
+        buggy = self.phase('buggy', 'evaluate')
+        buggy_cases = {input_key(case): case for case in buggy.get('case_results', [])
+                       if case.get('status') in SUBSTANTIVE and 'input' in case}
+        candidates = [case for case in buggy_cases.values() if case['status'] == 'FAIL']
+        reliable = set()
+        for case in candidates:
+            self.publish({'stage': 'finding', 'revision': 'buggy', 'case_id': case['id'],
+                          'input': case['input'], 'artifact_sha256': self.digest})
+            if self.confirmed('buggy', case):
+                reliable.add(input_key(case))
+        fixed = self.phase('fixed', 'evaluate')
+        fixed_cases = {input_key(case): case for case in fixed.get('case_results', []) if 'input' in case}
+        if buggy_cases and fixed['status'] == 'TARGET_INTERFACE_MISSING':
+            self.tag_transfer(fixed, {'id': None, 'input': None})
+        pending = False
+        for case in candidates:
+            key = input_key(case)
+            outcome = fixed_cases.get(key, {})
+            if key in reliable and outcome.get('status') == 'PASS':
+                self.outcomes['D'] = 1
+                self.checkpoint()
+            elif key not in reliable or outcome.get('status') not in SUBSTANTIVE:
+                pending = True
+        uncertain_fixed = False
+        for key, case in fixed_cases.items():
+            if key in buggy_cases:
+                self.tag_transfer(case, case)
+            if case['status'] == 'FAIL':
+                self.publish({'stage': 'finding', 'revision': 'fixed', 'case_id': case['id'],
+                              'input': case['input'], 'artifact_sha256': self.digest})
+                if self.confirmed('fixed', case):
+                    self.outcomes['F'] = 1
+                    self.checkpoint()
+                else:
+                    uncertain_fixed = True
+        if self.outcomes['D'] != 1 and not pending and not self.transfer_failures:
+            model_failure = buggy['status'] in DEFINITE_MODEL_FAILURES and not buggy_cases
+            observed = bool(buggy_cases) and buggy.get('complete') and fixed.get('complete')
+            if model_failure or observed:
+                self.outcomes['D'] = 0
+        fixed_complete = bool(fixed.get('complete') and fixed.get('completed_checks', 0) > 0
+                              and not uncertain_fixed and not self.transfer_failures)
+        if self.outcomes['F'] != 1 and fixed_complete:
+            self.outcomes['F'] = 0
+        reason = ('TRANSFER_INCOMPATIBLE' if self.transfer_failures else
+                  next((result['status'] for result in (buggy, fixed) if result['status'] not in SUBSTANTIVE), None))
+        return {'buggy': buggy, 'fixed': fixed, 'execution_completed': fixed_complete, 'reason': reason}
+
+    def run_c(self):
+        buggy = self.phase('buggy', 'search')
+        candidates = buggy.get('candidates', [])
+        replays = []
+        pending = False
+        fixed_replays_complete = True
+        buggy_confirmations = [self.confirmed('buggy', case) for case in candidates] if self.typed else []
+        fixed_failures = []
+        for index, case in enumerate(candidates):
+            reliable = buggy_confirmations[index] if self.typed else self.confirmed('buggy', case)
+            replay = self.phase('fixed', 'replay', selection(case))
+            self.tag_transfer(replay, case)
+            outcome = check_status(replay)
+            fixed_failure = outcome == 'FAIL' and not self.typed and self.confirmed('fixed', case, 'replay')
+            if outcome == 'FAIL' and self.typed:
+                fixed_failures.append(case)
+            if reliable and outcome == 'PASS':
+                self.outcomes['D'] = 1
+            pending |= not reliable or not outcome or (outcome == 'FAIL' and not self.typed and not fixed_failure)
+            fixed_replays_complete &= bool(outcome) and (outcome != 'FAIL' or self.typed or fixed_failure)
+            if fixed_failure:
+                self.outcomes['F'] = 1
+            self.checkpoint()
+            replays.append({**case, 'result': replay})
+        for case in fixed_failures:
+            if self.confirmed('fixed', case, 'replay'):
+                self.outcomes['F'] = 1
+                self.checkpoint()
+            else:
+                pending = True
+                fixed_replays_complete = False
+        explore = self.phase('fixed', 'explore')
+        exploration_failures = explore.get('candidates', [])
+        unstable = False
+        for case in exploration_failures:
+            if self.confirmed('fixed', case, 'explore_recheck'):
+                self.outcomes['F'] = 1
+                self.checkpoint()
+            else:
+                unstable = True
+        search_valid = (buggy['status'] in SUBSTANTIVE | {'TIMEOUT'} and buggy.get('completed_checks', 0) > 0)
+        detection_complete = search_valid and not pending
+        exploration_complete = (explore['status'] in SUBSTANTIVE | {'TIMEOUT'}
+                                and explore.get('completed_checks', 0) > 0 and not unstable)
+        if self.outcomes['D'] != 1:
+            if (not candidates and not buggy.get('completed_checks', 0)
+                    and buggy['status'] in DEFINITE_MODEL_FAILURES) or detection_complete:
+                self.outcomes['D'] = 0
+        if self.outcomes['F'] != 1 and search_valid and fixed_replays_complete and exploration_complete:
+            self.outcomes['F'] = 0
+        observed_results = [buggy, *(case['result'] for case in replays), explore] if self.typed else [buggy, explore]
+        reason = ('TRANSFER_INCOMPATIBLE' if self.transfer_failures else
+                  next((result['status'] for result in observed_results
+                        if result['status'] not in SUBSTANTIVE | {'NOT_RUN'}), None))
+        return {'buggy': buggy, 'replays': replays, 'exploration': explore, 'replay_completed': fixed_replays_complete,
+                'exploration_completed': exploration_complete, 'reason': reason}
+
+
+def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None):
+    publish({'stage': 'generation', 'budget': budget})
+    code, used = generate(context, budget)
+    classification = TYPED_EXECUTION if protocol == TYPED_PROTOCOL else CLASSIFICATION_VERSION
+    if used >= budget:
+        publish({'stage': 'completed', 'reason': 'BUDGET_EXHAUSTED',
+                 'classification_version': classification, 'metrics': {'D': 0, 'F': 'UNKNOWN'}})
+        return
+    lifecycle = Evaluation(budget - used, execute, publish, code, protocol)
+    result = lifecycle.run_a() if method == 'A' else lifecycle.run_c()
+    lifecycle.checkpoint()
+    publish({'stage': 'completed', 'artifact_sha256': lifecycle.digest,
+             'classification_version': classification, 'metrics': lifecycle.outcomes, **result})

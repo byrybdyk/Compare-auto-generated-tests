@@ -1,4 +1,4 @@
-param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex, [switch] $RestartGateway)
+param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex, [switch] $RestartGateway, [switch] $PrepareLogin)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $stage = Join-Path $repo '.scratch/strict-wsl'
@@ -59,7 +59,7 @@ try {
         docker compose up -d --wait
     }
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose services did not start.' }
-    if ($EnableCodex) {
+    if ($EnableCodex -and -not $PrepareLogin) {
         $status = $null
         $statusDeadline = [DateTime]::UtcNow.AddSeconds(25)
         do {
@@ -74,7 +74,7 @@ try {
         } else {
             throw "Worker could not verify the WSL gateway ($($status.reason))."
         }
-    } else {
+    } elseif (-not $EnableCodex) {
         & (Join-Path $PSScriptRoot 'probe-wsl-gateway.ps1') -Distribution $Distribution -ReadinessOnly
         if ($LASTEXITCODE -ne 0) { throw 'Worker could not verify WSL gateway readiness.' }
     }

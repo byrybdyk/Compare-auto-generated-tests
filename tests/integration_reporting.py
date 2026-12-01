@@ -43,8 +43,8 @@ with ZipFile(io.BytesIO(archive)) as bundle, tempfile.TemporaryDirectory() as di
     assert 'environment/experiment-decisions.md' in bundle.namelist()
     assert 'environment/Dockerfile' in bundle.namelist()
     assert 'environment/pilot-Dockerfile' in bundle.namelist()
-    assert 'environment/codex-check.mjs' in bundle.namelist()
-    assert 'source/app/codex_provider.py' in bundle.namelist()
+    assert 'environment/serve.sh' in bundle.namelist()
+    assert 'source/app/ollama_provider.py' in bundle.namelist()
     assert {'inputs/full.txt', 'inputs/short.txt', 'inputs/buggy-context.txt'} <= set(bundle.namelist())
     assert len(bundle.read('runs.csv').decode().splitlines()) == 3
     config = os.environ.get('CODEX_GATEWAY_CONFIG')

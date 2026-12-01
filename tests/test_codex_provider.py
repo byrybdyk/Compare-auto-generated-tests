@@ -6,9 +6,42 @@ from uuid import uuid4
 from unittest.mock import patch
 
 from app.codex_provider import CodexProvider, GenerationFailure, consume_events
+from app.protocol_v2 import PROMPTS, read_artifact
 
 
 class CodexProviderTests(unittest.TestCase):
+    def test_versioned_answer_uses_the_shared_contract(self):
+        context = {'buggy_code': 'def inc(n, *, step=1): return n',
+                   'requirements': 'Add step to n.',
+                   'interface': {'module': 'example', 'name': 'inc', 'signature': '(n, *, step=1)'}}
+        for method in ('A', 'C'):
+            with self.subTest(method=method):
+                provider = object.__new__(CodexProvider)
+                events = []
+                source = 'from example import inc\ndef oracle(n, *, step=1): return inc(n, step=step) == n + step\n'
+                check = {'id': 'increment', 'oracle': 'oracle', 'preconditions': []}
+                if method == 'A':
+                    check.update(args=[1], kwargs={'step': 2})
+                else:
+                    check['strategy'] = 'strategy'
+                    source += ('def strategy():\n    from hypothesis import strategies as st\n'
+                               '    return st.just({"args": [1], "kwargs": {"step": 2}})\n')
+
+                def request(route, _budget, data=None):
+                    if route == '/v1/generations':
+                        self.assertEqual(data['context'], context['buggy_code'])
+                        self.assertTrue(data['requirements'].startswith(PROMPTS[method]))
+                        return io.BytesIO(json.dumps({'id': data['generation_id']}).encode())
+                    answer = json.dumps({'source': source, 'checks': [check]})
+                    stream = [{'type': 'started', 'model': 'gpt-6.2-sol'},
+                              {'type': 'completed', 'result': {'answer': answer}}]
+                    return io.BytesIO('\n'.join(map(json.dumps, stream)).encode())
+
+                provider.request = request
+                code, _used = provider.generate(context, 1, method, events.append, versioned=True)
+                self.assertEqual(read_artifact(code)['method'], method)
+                self.assertEqual(events[1]['prompt_version'], 'universal-2')
+
     def test_precancelled_generation_never_contacts_gateway(self):
         provider = object.__new__(CodexProvider)
         calls = []

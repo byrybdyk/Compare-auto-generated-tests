@@ -15,6 +15,24 @@ from wsl_admission_gateway import Handler, Job, parse_request, readiness_result
 
 
 class GatewayRequestTests(unittest.TestCase):
+    def test_retry_reopens_active_device_login_without_starting_another_job(self):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server.token = b'synthetic-local-token'
+        server.lock = threading.Lock()
+        server.login_command = ['login-fixture']
+        server.cancelled_ids = set()
+        server.used_ids = set()
+        server.job = SimpleNamespace(id=uuid4().hex, finished=False, terminal=False, is_login=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            request = Request(f'http://127.0.0.1:{server.server_port}/v1/login', data=b'{}',
+                              headers={'Authorization': 'Bearer synthetic-local-token'})
+            with urlopen(request, timeout=2) as response:
+                self.assertEqual(json.load(response), {'id': server.job.id})
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_precreation_cancellation_blocks_a_late_generation_request(self):
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         server.token = b'synthetic-local-token'

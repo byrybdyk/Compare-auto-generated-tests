@@ -15,15 +15,16 @@ FROM docker:29.0.3-cli@sha256:200642d6d6e6dbdc0f240d34f0636db56bbb1cc28a39195570
 FROM python AS runner
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY runner/ ./runner/
-COPY app/fixture.py app/check_artifact.py ./app/
+COPY app/fixture.py app/check_artifact.py app/protocol_v2.py app/argument_wire.py ./app/
 CMD ["uvicorn", "runner.service:app", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM python AS web
 COPY --from=frontend /src/dist /ui
 COPY app/ ./app/
+COPY runner/evaluator_v2.py /src/runner/evaluator_v2.py
 COPY Dockerfile compose.yaml docs/experiment-decisions.md runner/service.py /reproducibility/
+COPY runner/evaluator_v2.py runner/check_trace.py app/argument_wire.py /reproducibility/
 COPY pilots/youtube-dl-1/Dockerfile /reproducibility/pilot-Dockerfile
-COPY checks/codex/check.mjs /reproducibility/codex-check.mjs
 COPY checks/ollama-container/serve.sh /reproducibility/serve.sh
 COPY pilots/youtube-dl-1/buggy-context.txt pilots/youtube-dl-1/full.txt pilots/youtube-dl-1/short.txt /pilot/
 CMD ["uvicorn", "app.web:app", "--host", "0.0.0.0", "--port", "8000"]

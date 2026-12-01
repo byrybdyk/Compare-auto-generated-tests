@@ -16,6 +16,9 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Requ
 from uuid import UUID, uuid4
 
 from app.llm_provider import GenerationFailure
+from app.protocol_v2 import (ARTIFACT_VERSION, PROMPTS, PROMPT_VERSION, TYPED_ARTIFACT,
+                             TYPED_PROMPT, TYPED_PROMPTS, TYPED_PROTOCOL, Target,
+                             build_artifact, content_hash, response_schema)
 
 MODEL = "gpt-6.2-sol"
 ERRORS = {
@@ -195,7 +198,11 @@ class CodexProvider:
         if connection:
             connection.close()
 
-    def generate(self, context, budget, method, publish, cancel=None):
+    def generate(self, context, budget, method, publish, cancel=None, *, versioned=False, protocol=None):
+        typed = protocol == TYPED_PROTOCOL
+        versioned = versioned or typed
+        prompts = TYPED_PROMPTS if typed else PROMPTS
+        prompt_version = TYPED_PROMPT if typed else PROMPT_VERSION
         start = monotonic()
         deadline = start + budget
         identifier = uuid4().hex
@@ -219,14 +226,33 @@ class CodexProvider:
 
         try:
             remaining()
+            if versioned:
+                if method not in prompts or set(context) != {"buggy_code", "requirements", "interface"}:
+                    raise GenerationFailure("INVALID_CONTEXT")
+                try:
+                    target = Target(**context["interface"])
+                    if not all(isinstance(context[key], str) and context[key] for key in ("buggy_code", "requirements")):
+                        raise ValueError("Empty Buggy or requirements")
+                except (TypeError, ValueError) as error:
+                    raise GenerationFailure("INVALID_CONTEXT") from error
+                schema = response_schema(method)
+                requirements = (
+                    prompts[method] + "\n\nPublic interface: " + json.dumps(context["interface"])
+                    + "\n\n" + context["requirements"]
+                    + "\n\nPut the JSON result in the answer string. Result schema: " + json.dumps(schema)
+                )
+            else:
+                requirements = PILOT_PROMPT + "\n\n" + METHOD_PROMPTS[method] + "\n\n" + context["requirements"]
             publish({'type': 'generation_reserved', 'id': identifier})
             payload = {
                 'generation_id': identifier,
                 "context": context["buggy_code"],
-                "requirements": PILOT_PROMPT + "\n\n" + METHOD_PROMPTS[method] + "\n\n" + context["requirements"],
+                "requirements": requirements,
                 "budget_ms": max(100, ceil(remaining() * 1000)),
             }
-            publish({'type': 'request', 'model': MODEL, 'payload': payload})
+            publish({'type': 'request', 'model': MODEL, 'payload': payload,
+                     **({'prompt_version': prompt_version, 'context_sha256': content_hash(context),
+                         'schema': schema, 'request_sha256': content_hash(payload)} if versioned else {})})
             sent = True
             with self.request("/v1/generations", remaining(), payload) as response:
                 if generation_id(response) != identifier:
@@ -259,6 +285,14 @@ class CodexProvider:
                     CodexProvider(self.config_path).interrupt_generation(identifier)
                 except (GenerationFailure, OSError) as exc:
                     raise GenerationFailure('CANCELLATION_UNCONFIRMED') from exc
+        remaining()
+        if versioned:
+            try:
+                code = build_artifact(json.loads(code), method, target,
+                                      artifact_version=TYPED_ARTIFACT if typed else ARTIFACT_VERSION)
+            except (TypeError, ValueError) as error:
+                publish({'type': 'artifact_rejected', 'detail': str(error)})
+                raise GenerationFailure('ARTIFACT_CONTRACT') from error
         remaining()
         return code, monotonic() - start
 
