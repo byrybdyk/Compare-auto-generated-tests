@@ -1,0 +1,22 @@
+{
+    "69ec5c66a0344be19d2ccc3f5f4b91cb":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent literal totals and explicit ValueError checks distinguish list from tuple and validate booleans and keyword factor."
+                                         },
+    "cfce91bbbe2a4974a0a213b96d1d084c":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent enumeration over the half-open interval. Strategies generate typed, shape-compatible calls covering valid values and expected ValueError."
+                                         },
+    "36582a8750754ec5953636082eb4e744":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent first-max reference and literal expectations check ties, empty fallback, nested tuples and invalid values."
+                                         },
+    "92c515e6dc11483e873544719a719e46":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent stable max and fallback reference. Native nested tuples, lists and invalid variants remain lossless through Replay."
+                                         }
+}

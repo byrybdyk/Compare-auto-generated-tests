@@ -1,0 +1,24 @@
+{
+    "model":  "gpt-6.2-sol",
+    "codex_cli":  "0.172.0",
+    "protocol":  "generation-3",
+    "budget":  120,
+    "master_seed":  63017,
+    "commit":  "7679a50ef8406710861a0ca00d7192226dae6793",
+    "hashes":  {
+                   "app/argument_wire.py":  "b41d11f18d1b7e50e96dad0ae01a5718c36d30dcf24c8ece458330123de3e32b",
+                   "app/codex_provider.py":  "88a6dfd6972169779d81aeb0c86cf4141955acfe209000e3a8424cd9dae71a05",
+                   "app/protocol_v2.py":  "428193aea07f9bcca20f0f6c5559d57b29ef524dace8422fa877b54ab7980278",
+                   "app/versioned_run.py":  "caf03259b33c558262dae7bd869e0a648c73103344e624bc59210f45a640b3f9",
+                   "runner/evaluator_v2.py":  "db7171cbbe3421c821e368008b71f6ba89ad28434723b24cbec38964d9550d21",
+                   "runner/service.py":  "a5030d5b0e868cec55db2a4ed407a55f95eee1d290ca0fb29159175f0bf338f9",
+                   "checks/typed-admission/typed_workloads.py":  "0d78b3485bf6f170e0e61533a73a36dbd2e81e74e5098d5db005753a59ba720c",
+                   "checks/ollama-config/pilot.py":  "26a2538fb16c7873d53c6c76056b52d6e80f7a5f6889e91bf0bb8793e5c1d24d"
+               },
+    "control_seed":  52163,
+    "tuning_record_sha256":  "dc99953cd26fe58c0189bbc011ed3fc59ce35d3303a23744268c66c117b2c823",
+    "control_images":  [
+                           "sha256:b29b59d3f2882b5a691136d0baa0c58d5bb2f484dcc4cd29810b72e376ac8603",
+                           "sha256:a9e51d7d4e083c264f56eecea37bab601b0d49a3f233cbf50f2c6bcf8b186ffd"
+                       ]
+}

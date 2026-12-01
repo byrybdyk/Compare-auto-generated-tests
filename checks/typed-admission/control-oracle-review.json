@@ -1,0 +1,42 @@
+{
+    "dcbe8d4cfd264c2c8514d44d2d14bc17":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Literal normalized paths and costs plus independent expected ValueError verify priority and contract."
+                                         },
+    "454a3a2332f54c84a59d0bc4f38a4745":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent costs, paths, flags and restrictions, with eight completed checks per side."
+                                         },
+    "aabfa81107584ae4aac48fd654725f72":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Generated graphs guarantee a strictly cheaper allowed two-leg route; oracle computes its expected cost from the graph without using target output."
+                                         },
+    "5c6b31f99bb14b58aa64a2f7472eee76":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent enumeration of the two allowed candidate routes with flags and hop limits."
+                                         },
+    "11790611da014d69818b016bfaa69803":  {
+                                             "substantive":  false,
+                                             "strategy_contract":  true,
+                                             "reason":  "Two named oracles propagate ValueError for valid exact shipments on Buggy and never return a substantive verdict for those cases. The unedited batch is rejected as a technical execution failure."
+                                         },
+    "196502267ca54a0d89b9b2ad19f7c36f":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent expected balances and rejected indices. Valid shipments that raise on Buggy are handled as explicit oracle verdicts."
+                                         },
+    "650f947f87734d12bbb0d978d07b61b2":  {
+                                             "substantive":  true,
+                                             "strategy_contract":  true,
+                                             "reason":  "Independent balance and rejection arithmetic. Handles the full contract and both strictness settings."
+                                         },
+    "c8e1e9c829f544a28563aed68e6c8cd3":  {
+                                             "substantive":  false,
+                                             "strategy_contract":  true,
+                                             "reason":  "Structured typed strategy, but the oracle unconditionally includes WIDGET when its balance and reservation reach zero and include_empty is false. This disagrees with the empty-item behavior and causes Fixed failures."
+                                         }
+}

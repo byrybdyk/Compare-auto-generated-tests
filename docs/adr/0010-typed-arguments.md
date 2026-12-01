@@ -16,3 +16,15 @@ Runner публикует падение при вызове оракула, д�
 - Закреплены Codex CLI 0.172.0, App Server в Ubuntu WSL2, `gpt-6.2-sol`, свежий ephemeral thread и T=120 с. Методологические условия и критерии [ADR0008](0008-local-ollama-configuration-pilot.md) и [ADR0009](0009-codex-candidate.md) сохраняются. Допуск требует 3 из 4, оба метода, один набор A минимум с двумя выполнившимися случаями, валидные типы и аргументы, содержательные проверки на обеих версиях и отсутствие выявленных нарушений контракта.
 - После положительного итога конфигурация фиксируется. Контроль — прежние нетронутые `find_route` и `reconcile` с Full и Short, мастер-seed 52163, один запуск на ячейку. Пороги контроля зафиксированы в ADR0008. Отдельный BugsInPy допустим после положительного контроля.
 - Исторические ответы и seed не переиспользуются для подбора. Результаты разных версий исключаются из общей научной выборки. Свежий официальный вход Codex через UI уже подтверждён отдельно в #9.
+
+## Воспроизведение
+
+Подготовка стенда использует существующий скрипт `checks/codex/start-wsl-admission.ps1 -EnableCodex -PrepareLogin`. Соберите обе цели `checks/typed-admission/Dockerfile` под тегами `compare-v01-evaluation:typed-buggy` и `compare-v01-evaluation:typed-fixed`. Для контроля требуются первоначальные образы `compare-v01-evaluation:admission-buggy` и `compare-v01-evaluation:admission-fixed`. Fixed доступен через Runner.
+
+В каталог `/tmp/typed-admission` контейнера web скопируйте `pilot.py`, `workloads.py`, `pricing.py`, `timeline.py`, `routing.py`, `inventory.py` из `checks/ollama-config` и `typed_workloads.py`, `measurements.py`, `labels.py` из `checks/typed-admission`. Это Buggy-модули и описания условий.
+
+```powershell
+docker compose exec -T -e PYTHONPATH=/src web python -B /tmp/typed-admission/pilot.py tuning codex --typed
+```
+
+Для контрольного набора применяется аргумент `control` после допуска и фиксации конфигурации. Первичные JSONL фиксируются отдельно. `checks/ollama-config/summarize.py` пересчитывает пороги из записей и рецензии оракулов. Повтор исходных ячеек исключается из этой серии.

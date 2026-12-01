@@ -5,7 +5,7 @@ Codex and the typed A/C argument contract are documented in [ADR0010](docs/adr/0
 
 ## v0.1 provider status
 
-Mock is available for development and automated checks. Ollama is the recommended local provider with pinned qwen2.5-coder:3b Q4_K_M after the [technical pilot](checks/ollama/report.md) and [UI acceptance](checks/ollama/ui-report.md). Runtime quality limitations and all actual outcomes are retained in those records. Archived Codex runs remain readable and exportable. See [HANDOFF](HANDOFF.md) and [Test Runner boundary](docs/adr/0004-isolated-test-runner.md).
+Mock is available for development and automated checks. The containerized Ollama deployment and pinned qwen2.5-coder:3b Q4_K_M remain available. The [later configuration pilot](checks/ollama-config/report.md) admitted zero of five Ollama configurations. Codex is the current candidate with separate technical and control gates. Historical runs remain readable and exportable. See [HANDOFF](HANDOFF.md) and the [Test Runner boundary](docs/adr/0004-isolated-test-runner.md).
 
 ## Local Ollama
 
