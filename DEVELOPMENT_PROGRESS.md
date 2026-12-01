@@ -1,5 +1,46 @@
 # v0.1 development progress
 
+**#29.** Реализован и проверяется типизированный контракт generation-3. Свежий вход через UI завершён отдельно. Повторный технический набор предзарегистрирован в [ADR0010](docs/adr/0010-typed-arguments.md).
+
+**Последний результат.** Вход в Codex через UI завершён. Технический пилот gpt-6.2-sol при T=120 с дал 2 из 4 допущенных артефактов. Контроль и новый BugsInPy остаются за порогом допуска. [Отчёт](docs/codex-admission-result.md).
+
+## Текущая последовательность допуска
+
+Технический подбор Ollama завершён с результатом **0 из 5** при T=120 с. Контроль и новый пилот BugsInPy для Ollama не запускались. Сохраняются контейнер, модели, параметры и история. Codex App Server в WSL2 с `gpt-6.2-sol` возвращён как кандидат для основного эксперимента. Последовательность допуска начинается со свежего официального входа через UI в #9 и продолжается синтетическим пилотом, независимым контролем и отдельным пилотом BugsInPy при положительном контроле. [ADR0009](docs/adr/0009-codex-candidate.md).
+
+## #26–#28 Local Ollama configuration admission
+
+Pre-registered separate tuning and control fixtures, fixed acceptance thresholds
+and a sequential measurement plan at T=120 s. The harness keeps raw requests,
+streamed responses, phase outcomes and host/container resource samples separate
+for every model digest and context/output configuration.
+Five configurations and 20 requests completed tuning without admission.
+The reserved control set and new BugsInPy pilot were not run.
+[Decision and criteria](docs/adr/0008-local-ollama-configuration-pilot.md).
+[Technical evidence](checks/ollama-config/report.md).
+
+## #26–#28 Local Ollama configuration admission
+
+Pre-registered separate tuning and control fixtures, fixed acceptance thresholds
+and a sequential measurement plan at T=120 s. The harness keeps raw requests,
+streamed responses, phase outcomes and host/container resource samples separate
+for every model digest and context/output configuration.
+Five configurations and 20 requests completed tuning without admission.
+The reserved control set and new BugsInPy pilot were not run.
+[Decision and criteria](docs/adr/0008-local-ollama-configuration-pilot.md).
+[Technical evidence](checks/ollama-config/report.md).
+
+## #21–#25 Experimental generation contract
+
+Added versioned A batches, a common args/kwargs shape for C, immutable Replay,
+full request provenance, a precomputed seed schedule, separated execution
+counters and classification. Historical reports and exports retain their
+protocol version. Independent synthetic acceptance passed on 8/8 runs at
+temperature 0.2. The frozen BugsInPy pilot recorded four terminal model errors
+and zero substantive checks. The main experiment and release gates are open.
+See [ADR0007](docs/adr/0007-versioned-generation-contract.md) and
+[acceptance evidence](checks/protocol-v2/report.md).
+
 ## #20 Compose GPU Ollama
 
 User-approved deployment change: official0.40.18 Linux/amd64 image pinned by

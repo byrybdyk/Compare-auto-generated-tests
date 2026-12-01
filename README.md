@@ -1,18 +1,17 @@
 # v0.1
 
+Codex and the typed A/C argument contract are documented in [ADR0010](docs/adr/0010-typed-arguments.md). Official ChatGPT UI login and technical quality admission are separate. Ollama configuration and generation-2 history remain available.
+
 
 ## v0.1 provider status
 
-Mock is available for development and automated checks. Ollama is the recommended local provider with pinned qwen2.5-coder:3b Q4_K_M after the [technical pilot](checks/ollama/report.md) and [UI acceptance](checks/ollama/ui-report.md). Runtime quality limitations and all actual outcomes are retained in those records. Codex remains available through its isolated Ubuntu WSL2 service. Fresh interactive authorization from the UI is pending in [#9](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/9). See [HANDOFF](HANDOFF.md) and [Test Runner boundary](docs/adr/0004-isolated-test-runner.md).
+Mock is available for development and automated checks. Ollama is the recommended local provider with pinned qwen2.5-coder:3b Q4_K_M after the [technical pilot](checks/ollama/report.md) and [UI acceptance](checks/ollama/ui-report.md). Runtime quality limitations and all actual outcomes are retained in those records. Archived Codex runs remain readable and exportable. See [HANDOFF](HANDOFF.md) and [Test Runner boundary](docs/adr/0004-isolated-test-runner.md).
 
 ## Local Ollama
 
 On restart, saved quota waits continue. In-flight execution is not rerun
 with a new timer; it is marked as an infrastructure interruption after
 owned-resource cleanup, retaining known outcomes. See [recovery acceptance](checks/recovery/report.md).
-When upgrading the protected Codex gateway use
-`checks/codex/start-wsl-admission.ps1 -EnableCodex -RestartGateway`; existing
-authorization and keys are retained.
 
 For controlled error/quota checks select Mock and its scenario in the UI.
 Quota recovers automatically with increasing probe intervals; other provider
@@ -27,7 +26,6 @@ Follow [container setup and measured limitations](checks/ollama-container/README
 
 ```powershell
 ./checks/ollama-container/start.ps1
-# To preserve configured optional Codex, add -EnableCodex.
 # First CUDA initialization on a clean cache: add -InitializeCudaCache.
 node ui/ollama-container-test.mjs
 ```
@@ -48,15 +46,7 @@ Desktop and Windows PowerShell from the repository root.
 ./pilots/youtube-dl-1/check.ps1
 ```
 
-Build and run the offline Codex App Server handshake using the isolated image.
-
-```powershell
-docker build -t compare-v01-admission checks/codex
-docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m compare-v01-admission
-```
-
-The [pilot record](pilots/youtube-dl-1/README.md) and
-[Codex check](checks/codex/README.md) contain the observed results.
+See the [pilot record](pilots/youtube-dl-1/README.md) for the observed results.
 
 ## Method A with Mock
 
@@ -146,41 +136,6 @@ Copy settings restores a session's budget, repeats, methods and requirements.
 The pilot preview shows the exact Buggy code and both requirement variants.
 The theme preference stays in the current browser.
 
-## Local Codex admission
-
-Issue #2 locally admits the Ubuntu WSL2 Generation Service configuration
-with Codex App Server 0.172.0 and gpt-6.2-sol. See the
-[WSL installation, official login and verification guide](checks/codex/README.md).
-After setup and login, run
-`./checks/codex/start-wsl-admission.ps1` from PowerShell to start the
-admission gateway and Docker Compose and check the connection from Worker.
-
-The gateway remains an admission harness at this point. Issue #9 is
-responsible for routing real A and C runs from the application. Docker
-continues to host the other services and the isolated Buggy/Fixed runner.
-The separate installation and smoke test on the second developer's machine
-is an unchecked release criterion in Issue #16.
-
-## Run with Codex
-
-After staging the pinned WSL binaries, run
-`./checks/codex/start-wsl-admission.ps1 -EnableCodex` in PowerShell.
-This opts the Docker Worker into the authenticated WSL gateway. The Mock
-setup still works through the base Compose file. Only the web/Worker
-service receives the gateway client secret. Codex account credentials
-stay in the private WSL state.
-
-In New Experiment select Codex and choose **Check Codex connection**.
-On a clean WSL login, choose **Sign in to ChatGPT** and complete the
-official device flow, then check the connection again. The model is
-always GPT-6.2 Sol. A fresh WSL home is expected to report AUTH_REQUIRED
-while the gateway itself is reachable. Mock uses its own provider path.
-
-To repeat the opt-in live A/C acceptance after login:
-
-```powershell
-Get-Content tests/integration_codex.py -Raw | docker compose exec -T web python -B -
-```
 ## Session cancellation
 
 Cancel session persists intent and stops active generation/execution and queued
@@ -208,15 +163,12 @@ node ui/acceptance-ollama.mjs
 ./checks/acceptance/local.ps1 -Recovery
 ```
 
-These commands run real local checks and save evidence. To require an actual
-Codex credential exclusion check, first restore its optional protected connection
-with `checks/codex/start-wsl-admission.ps1 -EnableCodex`, then run
-`./checks/acceptance/local.ps1 -ProtectedExport`.
+These commands run the MVP checks and save evidence.
 
 [Actual local results and limitations](checks/acceptance/report.md) include a
 default generation failure and all 12 scheduled repeats; successful detection
 is not assumed. #16 remains open for [second-computer acceptance](docs/second-machine-acceptance.md).
-Fresh Codex UI login (#9) is separate. No main merge or release has occurred.
+The Codex integration and its login checks are outside the MVP.
 
 Container migration #20: [actual results](checks/ollama-container/report.md),
 [Windows comparison](checks/ollama-container/comparison.md), [ADR0006](docs/adr/0006-containerized-ollama.md).
