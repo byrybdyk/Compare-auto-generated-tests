@@ -52,8 +52,6 @@ if ($Recovery) {
 }
 Check 'copy-tests' { docker compose cp tests web:/tmp/tests }
 Check 'unit' { docker compose exec -T -e PYTHONPATH=/src web python -m unittest discover -s /tmp/tests -p test_*.py }
-Check 'copy-gateway-tests' { docker compose cp checks/codex web:/tmp/codex-checks }
-Check 'gateway' { docker compose exec -T -e PYTHONPATH=/tmp/codex-checks web python -m unittest discover -s /tmp/codex-checks -p test_wsl_admission_gateway.py }
 Check 'api' { docker compose exec -T -e PYTHONPATH=/src web python /tmp/tests/integration_api.py }
 Check 'runner' { Get-Content tests/integration_runner.py -Raw -ErrorAction Stop | docker compose exec -T runner python - }
 Check 'runner-control' { Get-Content tests/integration_runner_control.py -Raw -ErrorAction Stop | docker compose exec -T -e CHECK_ACTIVE_RUNNER=1 runner python - }
@@ -63,8 +61,12 @@ Check 'live-api' { docker compose exec -T web python /tmp/tests/integration_live
 Check 'reporting-api' { docker compose exec -T web python /tmp/tests/integration_reporting.py }
 Check 'mock-browser' { node ui/browser-test.mjs }
 Check 'history-browser' { node ui/history-test.mjs }
-Check 'codex-simulated-browser' { node ui/codex-test.mjs }
 Check 'quota-browser' { node ui/quota-test.mjs }
 Check 'cancel-browser' { node ui/cancellation-test.mjs }
 Check 'live-browser' { node ui/live-test.mjs }
-Check 'report-browser' { node ui/report-test.mjs }
+Check 'report-browser' {
+    $report = Join-Path $directory 'reporting-results.json'
+    docker compose cp web:/tmp/reporting-results.json $report
+    if ($LASTEXITCODE) { return }
+    node ui/report-test.mjs $report
+}

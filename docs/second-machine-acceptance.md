@@ -1,7 +1,6 @@
 # Second-computer acceptance — not yet performed
 
-This is the remaining #16 gate. Local Windows/Docker acceptance is not evidence
-of portability. Do not close #16 or declare a release from this checklist alone.
+This is #31, the physical-machine gate for #16. Begin after the final local regression #30. The second developer records evidence from their own physical PC and reboot.
 
 ## Prepare a clean installation
 
@@ -47,7 +46,11 @@ based on D/F. Runtime incompatibility and generation failures remain actual
 outcomes. Test cold/warm cancellation, crash recovery, fresh data persistence
 and absence of owned evaluation containers after completion.
 
-## Evidence to attach to #16
+## Protected Codex route
+
+On the second PC install the pinned WSL2 prerequisites from [the Codex setup](../checks/codex/README.md). Start `./checks/codex/start-wsl-admission.ps1 -Distribution Ubuntu -EnableCodex -PrepareLogin`. The account owner completes official login from the app UI and records readiness for `gpt-6.2-sol`. Verify that the Compose Worker uses authenticated TLS and that the Runner remains isolated. Report unsupported environments or unavailable model access in #31 and #16. Model execution during portability acceptance requires the approved acceptance procedure. Keep its artifacts outside the scientific sample.
+
+## Evidence to attach to #31 and #16
 
 - Second-computer inventory and source commit/archive SHA-256.
 - Official Ollama version, model digest/quantization/options and actual offload.

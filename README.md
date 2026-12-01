@@ -5,7 +5,17 @@ Codex and the typed A/C argument contract are documented in [ADR0010](docs/adr/0
 
 ## v0.1 provider status
 
-Mock is available for development and automated checks. The containerized Ollama deployment and pinned qwen2.5-coder:3b Q4_K_M remain available. The [later configuration pilot](checks/ollama-config/report.md) admitted zero of five Ollama configurations. Codex is the current candidate with separate technical and control gates. Historical runs remain readable and exportable. See [HANDOFF](HANDOFF.md) and the [Test Runner boundary](docs/adr/0004-isolated-test-runner.md).
+Mock is available for development and automated checks. Containerized Ollama and pinned qwen2.5-coder:3b Q4_K_M remain available. The [later configuration pilot](checks/ollama-config/report.md) admitted zero of five Ollama configurations. Codex CLI 0.172.0 with `gpt-6.2-sol` passed generation-3 technical and held-out control admission. [Results](docs/codex-typed-admission.md) · [Restart after a pause](HANDOFF.md) · [Reproducible evidence](checks/evidence/README.md)
+
+## Codex in Ubuntu WSL2
+
+On a provisioned Windows machine with Docker Desktop, Ubuntu WSL2, Bubblewrap and the pinned Codex runtime, start the protected gateway and Compose overlay from the repository root.
+
+```powershell
+./checks/codex/start-wsl-admission.ps1 -Distribution Ubuntu -EnableCodex -PrepareLogin
+```
+
+In the UI at http://127.0.0.1:8000 choose **Codex** and **Check Codex connection**. If authorization is required, use **Sign in to ChatGPT** and confirm the device code on the official site, then check the connection again. The owner performs login. Compose attaches the secret only to the Worker. Base Compose starts without that overlay. [WSL2 prerequisites and diagnostics](checks/codex/README.md)
 
 ## Local Ollama
 
@@ -38,6 +48,8 @@ Windows Ollama is stopped. Stop/start uses `docker compose stop/start ollama`.
 Mock works when Ollama is unavailable. Second-machine #16 remains unchecked.
 
 ## Technical checks
+
+For local checks without model generation, use the standard unit suite, the mocked Codex/browser checks and the archived evidence. The second-computer and release gates are tracked in [#30](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/30), [#31](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/31) and [#16](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/16). The `-Recovery` acceptance mode exercises live Ollama and belongs to separately approved acceptance.
 
 Run the original BugsInPy regression and public interface checks with Docker
 Desktop and Windows PowerShell from the repository root.

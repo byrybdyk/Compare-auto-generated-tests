@@ -1,4 +1,4 @@
-param([switch]$EnableCodex, [switch]$InitializeCudaCache)
+param([switch]$InitializeCudaCache)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 Push-Location $repo
@@ -22,12 +22,8 @@ try {
         docker compose exec -T ollama ollama pull qwen2.5-coder:3b
         if ($LASTEXITCODE) { throw 'Model provisioning failed; no fallback' }
     }
-    if ($EnableCodex) {
-        & "$repo/checks/codex/start-wsl-admission.ps1" -EnableCodex
-    } else {
-        docker compose up -d --build --wait
-        if ($LASTEXITCODE) { throw 'Compose startup failed' }
-    }
+    docker compose up -d --build --wait
+    if ($LASTEXITCODE) { throw 'Compose startup failed' }
     $ready = $null
     $deadline = [DateTime]::UtcNow.AddSeconds(25)
     do {

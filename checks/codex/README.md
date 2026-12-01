@@ -1,7 +1,7 @@
 # Codex App Server technical check
 
 
-> Codex remains an optional v0.1 provider. The local WSL2 admission in #2 is complete. Fresh official UI authorization remains open in #9. Historical checks below document the evidence available when they ran. See [ADR 0005](../../docs/adr/0005-ollama-local-provider.md).
+> WSL2 admission in #2 and fresh official UI authorization in #9 are complete. Codex CLI 0.172.0 with gpt-6.2-sol passed generation-3 technical and held-out control admission. Start from the [current UI procedure](../../README.md#codex-in-ubuntu-wsl2). The comparisons below document earlier checks. Second-computer portability remains open in #31. [Results](../../docs/codex-typed-admission.md)
 
 Codex CLI 0.163.0 built in the pinned Linux Node 24 image. Docker Desktop
 4.96.0 and Engine 29.9.1 ran the container with a read-only root filesystem,

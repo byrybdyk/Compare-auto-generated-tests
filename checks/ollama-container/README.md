@@ -10,7 +10,11 @@ Image: `ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba239
 `sha256:1cabd20e1762a7a8444bf4a7110b346d923cd77ab6c97c984434140638c913ec`).
 Model: qwen2.5-coder:3b Q4_K_M,
 `f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225`.
-seed42/temp0/ctx4096/predict1024 remain fixed. No automatic model/CPU fallback.
+The historical container baseline used seed42/temp0/ctx4096/predict1024.
+Current generation-2 runs use ctx4096/predict1024, a materialized per-run
+LLM seed, and temperature 0 for the technical profile or 0.2 for pilot and
+experiment profiles. The Worker records the parameters. There is no automatic
+model or CPU fallback. [Protocol](../../docs/adr/0007-versioned-generation-contract.md)
 
 ## Launch from repository root
 
@@ -28,14 +32,7 @@ Explicit Mock-only development can start `docker compose up -d --no-deps --build
 web runner`; Ollama is then unavailable, rather than substituted with another
 inference configuration.
 
-To retain the configured optional Codex connection:
-
-```powershell
-./checks/ollama-container/start.ps1 -EnableCodex
-```
-
-This uses the existing protected WSL service/keys, without a fresh login.
-Base Compose alone does not attach the optional Codex secret. UI remains at
+The UI is at
 http://127.0.0.1:8000; Worker uses service DNS. Ollama has no published API port.
 Never add `ports: 11434:11434` or privileged/host-network mode.
 
@@ -46,7 +43,6 @@ Empty driver/JIT cache is expensive on Turing: the retained first request hit
 
 ```powershell
 ./checks/ollama-container/start.ps1 -InitializeCudaCache
-# Add -EnableCodex when retaining that configured connection.
 ```
 
 The setup has a separate absolute240s limit; initial observed setup129.277s.
