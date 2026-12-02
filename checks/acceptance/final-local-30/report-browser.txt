@@ -1,0 +1,3 @@
+ benchmark-acceptance-30-web-1 Copying benchmark-acceptance-30-web-1:/tmp/reporting-results.json to E:\GIT\Compare-auto-generated-tests\.scratch\acceptance-30\source\checks\acceptance\logs\reporting-results.json
+ benchmark-acceptance-30-web-1 Copied benchmark-acceptance-30-web-1:/tmp/reporting-results.json to E:\GIT\Compare-auto-generated-tests\.scratch\acceptance-30\source\checks\acceptance\logs\reporting-results.json
+Report comparison, Mock label, details, ZIP and zero-start N/A UI passed

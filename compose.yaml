@@ -39,13 +39,13 @@ services:
       - /tmp:rw,nosuid,nodev,size=1073741824,mode=1777
     volumes:
       - type: bind
-        source: E:/Ollama/models
+        source: ${BENCHMARK_OLLAMA_MODELS_DIR:-./.local/ollama/models}
         target: /models
         bind:
           create_host_path: false
       - ./checks/ollama-container/serve.sh:/support/serve.sh:ro
       - type: bind
-        source: E:/Ollama/cuda-cache
+        source: ${BENCHMARK_OLLAMA_CUDA_CACHE_DIR:-./.local/ollama/cuda-cache}
         target: /cuda-cache
         bind:
           create_host_path: false

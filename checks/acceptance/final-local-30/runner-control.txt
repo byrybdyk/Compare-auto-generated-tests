@@ -1,0 +1,2 @@
+Scoped Runner interruption contract passed
+Active Runner interruption and unrelated-run isolation passed

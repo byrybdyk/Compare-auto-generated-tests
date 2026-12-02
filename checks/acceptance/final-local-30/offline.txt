@@ -1,0 +1,9 @@
+Archive SHA256 b2d9be8f332f8690c1ba7191d3dd8bce578fdd6ab79a34d3761b7616eae2d4d0
+52 member SHA256 checks passed
+PASS protocol-v2/03349bd215de4a688b3936ddc8f908df.zip
+PASS typed-admission/bugsinpy-generation-3.zip
+PASS checks/reporting/legacy-ollama.zip
+PASS checks/reporting/session.zip
+PASS /acceptance/mock-reporting.zip
+PASS checks/acceptance/mock/protected-reporting.zip
+PASS checks/cancellation/restart-partial.zip

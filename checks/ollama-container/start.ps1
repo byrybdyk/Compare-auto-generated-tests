@@ -8,7 +8,12 @@ try {
         $output = docker compose exec -T ollama ollama list 2>&1
         return @{exit=$LASTEXITCODE; text=($output | Out-String)}
     }
-    New-Item -ItemType Directory -Force -Path E:/Ollama/models,E:/Ollama/cuda-cache | Out-Null
+    $resolved = docker compose config --format json
+    if ($LASTEXITCODE) { throw 'Compose storage configuration could not be resolved' }
+    $mounts = ($resolved | ConvertFrom-Json).services.ollama.volumes
+    foreach ($mount in $mounts | Where-Object { $_.type -eq 'bind' -and $_.target -in '/models','/cuda-cache' }) {
+        New-Item -ItemType Directory -Force -Path $mount.source | Out-Null
+    }
     docker compose up -d ollama
     if ($LASTEXITCODE) { throw 'Ollama container did not start' }
     $deadline = [DateTime]::UtcNow.AddSeconds(30)

@@ -1,0 +1,92 @@
+[
+    {
+        "started_at":  "2026-12-02T16:30:21.7264055+00:00",
+        "seconds":  0.1746874,
+        "name":  "copy-tests",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:30:21.9326683+00:00",
+        "seconds":  7.4083853,
+        "name":  "unit",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:30:29.3425536+00:00",
+        "seconds":  46.919407199999995,
+        "name":  "api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:31:16.2624609+00:00",
+        "seconds":  11.2209705,
+        "name":  "runner",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:31:27.4844317+00:00",
+        "seconds":  0.8487621,
+        "name":  "runner-control",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:31:28.3347089+00:00",
+        "seconds":  19.8979447,
+        "name":  "quota-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:31:48.2331533+00:00",
+        "seconds":  4.8543172,
+        "name":  "cancellation-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:31:53.0884746+00:00",
+        "seconds":  0.9966025,
+        "name":  "live-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:31:54.0865790+00:00",
+        "seconds":  10.532454399999999,
+        "name":  "reporting-api",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:32:04.6205331+00:00",
+        "seconds":  16.212927099999998,
+        "name":  "mock-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:32:20.8349614+00:00",
+        "seconds":  17.6206402,
+        "name":  "history-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:32:38.4571064+00:00",
+        "seconds":  6.8921519999999994,
+        "name":  "quota-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:32:45.3507599+00:00",
+        "seconds":  2.4245446999999998,
+        "name":  "cancel-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:32:47.7762625+00:00",
+        "seconds":  6.4501355999999994,
+        "name":  "live-browser",
+        "exit_code":  0
+    },
+    {
+        "started_at":  "2026-12-02T16:32:54.2274006+00:00",
+        "seconds":  1.9771698,
+        "name":  "report-browser",
+        "exit_code":  0
+    }
+]

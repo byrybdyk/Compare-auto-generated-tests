@@ -1,0 +1,5 @@
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 10.948s
+System.Management.Automation.RemoteException
+OK

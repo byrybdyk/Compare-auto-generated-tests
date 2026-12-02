@@ -50,15 +50,15 @@ if ($Recovery) {
     Copy-Item checks/cancellation/ollama-recovery.json checks/acceptance/ollama-crash-recovery.json
     return
 }
-Check 'copy-tests' { docker compose cp tests web:/tmp/tests }
-Check 'unit' { docker compose exec -T -e PYTHONPATH=/src web python -m unittest discover -s /tmp/tests -p test_*.py }
-Check 'api' { docker compose exec -T -e PYTHONPATH=/src web python /tmp/tests/integration_api.py }
+Check 'copy-tests' { docker compose cp tests/. web:/src/tests }
+Check 'unit' { docker compose exec -T -e PYTHONPATH=/src web python -m unittest discover -s /src/tests -p test_*.py }
+Check 'api' { docker compose exec -T -e PYTHONPATH=/src web python /src/tests/integration_api.py }
 Check 'runner' { Get-Content tests/integration_runner.py -Raw -ErrorAction Stop | docker compose exec -T runner python - }
 Check 'runner-control' { Get-Content tests/integration_runner_control.py -Raw -ErrorAction Stop | docker compose exec -T -e CHECK_ACTIVE_RUNNER=1 runner python - }
-Check 'quota-api' { docker compose exec -T web python /tmp/tests/integration_quota.py }
-Check 'cancellation-api' { docker compose exec -T web python /tmp/tests/integration_cancellation.py }
-Check 'live-api' { docker compose exec -T web python /tmp/tests/integration_live.py }
-Check 'reporting-api' { docker compose exec -T web python /tmp/tests/integration_reporting.py }
+Check 'quota-api' { docker compose exec -T -e PYTHONPATH=/src web python /src/tests/integration_quota.py }
+Check 'cancellation-api' { docker compose exec -T -e PYTHONPATH=/src web python /src/tests/integration_cancellation.py }
+Check 'live-api' { docker compose exec -T -e PYTHONPATH=/src web python /src/tests/integration_live.py }
+Check 'reporting-api' { docker compose exec -T -e PYTHONPATH=/src web python /src/tests/integration_reporting.py }
 Check 'mock-browser' { node ui/browser-test.mjs }
 Check 'history-browser' { node ui/history-test.mjs }
 Check 'quota-browser' { node ui/quota-test.mjs }

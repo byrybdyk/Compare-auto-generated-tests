@@ -1,0 +1,70 @@
+[
+    {
+        "path":  "api.txt",
+        "sha256":  "b4a94bbfc89f72a7feeacbbd70cdf959403b76fa4180fa610468478259edea8a"
+    },
+    {
+        "path":  "cancel-browser.txt",
+        "sha256":  "036a4fd4ea4fe9e3a1966ecf3160038b0ff9ac4de941c5945a7b0b9e9512a9e5"
+    },
+    {
+        "path":  "cancellation-api.txt",
+        "sha256":  "582eaa247ae2584f6fbcab1b3f037a12ae269f1edf5e4eae931fac4fa2cd4b2c"
+    },
+    {
+        "path":  "copy-tests.txt",
+        "sha256":  "ba7bd8dda77d693276c0df386499f4dc2ca7294a0dcba8b4d980c8cebc0d58b1"
+    },
+    {
+        "path":  "history-browser.txt",
+        "sha256":  "1fbbf5e0ddb1a414f2c26fc3e2eddf2c2b87bb509a6ea374429687833325cfc5"
+    },
+    {
+        "path":  "live-api.txt",
+        "sha256":  "f53a9365a9aa673a6838127ac25ccd4e21a5e540ba3bdaadf3670af8e6f9b9ed"
+    },
+    {
+        "path":  "live-browser.txt",
+        "sha256":  "176938ad39b8de82373b1e50545a40db2647ad7f9b15592f576d0d95f415b48f"
+    },
+    {
+        "path":  "mock-browser.txt",
+        "sha256":  "30bf80dd768d2ec28825577b617594c3b3c030862bc3ba599e6d9ff051849ef0"
+    },
+    {
+        "path":  "offline.txt",
+        "sha256":  "b4106129f5a0dcf98feb29d42cf28e1e30385ff6b480e7740c726ce397080744"
+    },
+    {
+        "path":  "quota-api.txt",
+        "sha256":  "4dfa03698bed66f9d2ec5d84155d9d04efa0ac120e54b4db57e741833777d83d"
+    },
+    {
+        "path":  "quota-browser.txt",
+        "sha256":  "b0b925d19b69713121811e46e369f12ce6aa80045d9928d52989a58504df3999"
+    },
+    {
+        "path":  "report-browser.txt",
+        "sha256":  "c7021f9b668057a06b8460610f5ed3c83fd9f3f33237e0f0110692eb75f3b84c"
+    },
+    {
+        "path":  "reporting-api.txt",
+        "sha256":  "2f180a1fe80d9eda9778d726ddd8bc5a8a62c2a46b7befe64bb75d43db693975"
+    },
+    {
+        "path":  "runner.txt",
+        "sha256":  "1220ed64e8d756f6a6ea06540735505ce6d52afbacd00015dad247cc7bb61c78"
+    },
+    {
+        "path":  "runner-control.txt",
+        "sha256":  "81435d682b22a90352a0830e3b6264df640441e818fe65bdb2cc6c6effadc0db"
+    },
+    {
+        "path":  "summary.json",
+        "sha256":  "bae4a6d98a7d1f3a884fc45386d3bb7876a4a5e75f1c98750f393e0a195b1e8b"
+    },
+    {
+        "path":  "unit.txt",
+        "sha256":  "584bb7bf3a03d2c9a9239622f092b15135bd87eff68f80b25cc12a05021abd0a"
+    }
+]

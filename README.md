@@ -29,8 +29,7 @@ errors offer an explicit retry using the remaining budget. These fixture
 results are excluded from scientific statistics. See [quota acceptance](checks/quota/report.md).
 
 Ollama now starts as an official pinned GPU service in Docker Compose.
-Windows Ollama is not required. Models stay in `E:\Ollama\models` through
-`OLLAMA_MODELS=/models` in the service; CUDA cache stays in `E:\Ollama\cuda-cache`.
+Windows Ollama is not required. The launcher creates `.local/ollama/models` and `.local/ollama/cuda-cache` in the checkout by default. Set `BENCHMARK_OLLAMA_MODELS_DIR` and `BENCHMARK_OLLAMA_CUDA_CACHE_DIR` in a local `.env` or PowerShell to reuse existing data or choose another disk.
 No Ollama API port is published; Worker calls `http://ollama:11434` internally.
 Follow [container setup and measured limitations](checks/ollama-container/README.md).
 
@@ -49,7 +48,7 @@ Mock works when Ollama is unavailable. Second-machine #16 remains unchecked.
 
 ## Technical checks
 
-For local checks without model generation, use the standard unit suite, the mocked Codex/browser checks and the archived evidence. The second-computer and release gates are tracked in [#30](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/30), [#31](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/31) and [#16](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/16). The `-Recovery` acceptance mode exercises live Ollama and belongs to separately approved acceptance.
+#30 passed on `ef072f672bd44ebd7f55bce024f77e1e0ce38e4b` (15/15 Mock steps, 90/90 unit tests). For local checks without model generation, use the standard unit suite, the Mock and simulated Codex browser checks, and the archived evidence. The [#30 report](checks/acceptance/final-local-30.md) records the exact candidate and commands. The [#31 procedure](docs/second-machine-acceptance.md) covers the second physical computer and reboot before [#16](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/16). The `-Recovery` acceptance mode exercises live Ollama and belongs to separately approved acceptance. For Mock-only crash recovery, run `checks/recovery/check.ps1` and `checks/cancellation/restart-check.ps1` directly.
 
 Run the original BugsInPy regression and public interface checks with Docker
 Desktop and Windows PowerShell from the repository root.

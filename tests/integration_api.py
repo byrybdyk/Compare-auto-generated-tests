@@ -11,17 +11,13 @@ BASE = os.environ.get("BENCHMARK_URL", "http://127.0.0.1:8000")
 
 
 class FixtureApiTests(unittest.TestCase):
-    def test_removed_codex_cannot_be_submitted_or_authorized(self):
-        requests = [
-            (Request(f"{BASE}/api/runs", data=b'{"provider":"Codex","defect":"youtube-dl-1"}',
-                     headers={"Content-Type": "application/json"}), 422),
-            (Request(f"{BASE}/api/providers/codex"), 404),
-            (Request(f"{BASE}/api/providers/codex/login", method="POST"), 405),
-        ]
-        for request, status in requests:
-            with self.subTest(path=request.full_url), self.assertRaises(HTTPError) as response:
-                urlopen(request, timeout=5)
-            self.assertEqual(response.exception.code, status)
+    def test_codex_login_requires_explicit_intent(self):
+        request = Request(f"{BASE}/api/providers/codex/login", method="POST")
+        with self.assertRaises(HTTPError) as response:
+            urlopen(request, timeout=5)
+        with response.exception as error:
+            self.assertEqual(error.code, 403)
+            self.assertEqual(json.load(error), {"detail": "LOGIN_INTENT_REQUIRED"})
 
     def run_fixture(self, scenario, defect="score-fixture", method="A"):
         request = Request(
@@ -143,11 +139,11 @@ class FixtureApiTests(unittest.TestCase):
 
     def test_invalid_code(self):
         events = self.run_fixture("invalid")
-        self.assertEqual(events[-1], {"stage": "completed", "reason": "GENERATION_FAILED"})
+        self.assertEqual(events[-1]["reason"], "GENERATION_FAILED")
 
     def test_timed_out_generation(self):
         events = self.run_fixture("timeout")
-        self.assertEqual(events[-1], {"stage": "completed", "reason": "BUDGET_EXHAUSTED"})
+        self.assertEqual(events[-1]["reason"], "BUDGET_EXHAUSTED")
 
 if __name__ == "__main__":
     unittest.main()

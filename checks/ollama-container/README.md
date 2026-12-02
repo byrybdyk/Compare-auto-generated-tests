@@ -22,9 +22,12 @@ model or CPU fallback. [Protocol](../../docs/adr/0007-versioned-generation-contr
 ./checks/ollama-container/start.ps1
 ```
 
-Creates E:/Ollama/models and E:/Ollama/cuda-cache, starts the official service,
+Creates the configured storage directories, starts the official service,
 provisions 3b only if absent, builds/starts the app and verifies the full pinned
-digest. Existing model files are reused. A changed upstream tag is a failed
+digest. Defaults are `.local/ollama/models` and `.local/ollama/cuda-cache`.
+Set `BENCHMARK_OLLAMA_MODELS_DIR` and `BENCHMARK_OLLAMA_CUDA_CACHE_DIR` in a
+local `.env` or PowerShell to reuse an existing installation, including the
+first PC's historical E: directories. A changed upstream tag is a failed
 admission, not permission to substitute a digest. On an already provisioned
 installation `docker compose up -d --build` is sufficient.
 
