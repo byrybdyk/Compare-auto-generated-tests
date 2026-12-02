@@ -716,8 +716,45 @@ def read(run_id: str):
     return {"id": run_id, "events": events, 'entries': entries, 'cursor': entries[-1]['id']}
 
 
+MONITOR_STAGE = "json_extract(payload, '$.stage')"
+MONITOR_TIMELINE = f"{MONITOR_STAGE} <> 'check_result' AND {MONITOR_STAGE} <> 'property_progress'"
+
+
+@app.get('/api/runs/{run_id}/monitor')
+def monitor(run_id: str):
+    with sqlite3.connect(DATABASE) as db:
+        db.execute('BEGIN')
+        first = db.execute('SELECT id,payload FROM events WHERE run_id=? ORDER BY id LIMIT 1', (run_id,)).fetchone()
+        if first is None:
+            raise HTTPException(status_code=404, detail='Unknown run')
+        last = db.execute('SELECT id,payload FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
+        timeline = db.execute(f'''SELECT id,payload FROM events WHERE run_id=? AND {MONITOR_TIMELINE}
+                                  ORDER BY id DESC LIMIT 50''', (run_id,)).fetchall()
+        properties = db.execute(f'''SELECT id,payload FROM events WHERE id IN (
+            SELECT max(id) FROM events WHERE run_id=?
+            AND {MONITOR_STAGE} IN ('property_started','property_progress','property_finished')
+            GROUP BY json_extract(payload,'$.revision'), json_extract(payload,'$.phase'),
+                     json_extract(payload,'$.property.id')
+        ) ORDER BY id''', (run_id,)).fetchall()
+    entries = dict([first, *timeline, *properties])
+    return {'entries': [{'id': key, 'event': json.loads(value)} for key, value in sorted(entries.items())],
+            'cursor': last[0], 'terminal': json.loads(last[1])['stage'] == 'completed'}
+
+
+@app.get('/api/runs/{run_id}/events')
+def event_page(run_id: str, before: int | None = Query(default=None, gt=0, le=9223372036854775807)):
+    with sqlite3.connect(DATABASE) as db:
+        upper_bound = ' AND id < ?' if before is not None else ''
+        parameters = (run_id, before) if before is not None else (run_id,)
+        rows = db.execute(f'''SELECT id,payload FROM events WHERE run_id=?{upper_bound}
+                              ORDER BY id DESC LIMIT 101''', parameters).fetchall()
+    return {'entries': [{'id': row[0], 'event': json.loads(row[1])} for row in rows[:100]],
+            'before': rows[99][0] if len(rows) > 100 else None}
+
+
 @app.get('/api/runs/{run_id}/stream')
-async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id: str = Header(default='')):
+async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id: str = Header(default=''),
+                 monitor_only: bool = False):
     def exists():
         with sqlite3.connect(DATABASE) as db:
             return db.execute('SELECT 1 FROM events WHERE run_id=? LIMIT 1', (run_id,)).fetchone() is not None
@@ -738,7 +775,9 @@ async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id
     def batch(cursor):
         with sqlite3.connect(DATABASE) as db:
             db.execute('BEGIN')
-            rows = db.execute('SELECT id,payload FROM events WHERE run_id=? AND id>? ORDER BY id LIMIT 500', (run_id, cursor)).fetchall()
+            condition = f" AND {MONITOR_STAGE} <> 'check_result'" if monitor_only else ''
+            rows = db.execute(f'''SELECT id,payload FROM events WHERE run_id=? AND id>?{condition}
+                                  ORDER BY id LIMIT 500''', (run_id, cursor)).fetchall()
             terminal = db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
         return [{'id': row[0], 'event': json.loads(row[1])} for row in rows], json.loads(terminal[0])['stage'] == 'completed'
 
@@ -799,6 +838,9 @@ with sqlite3.connect(DATABASE) as db:
 
 with sqlite3.connect(DATABASE) as db:
     db.execute("CREATE INDEX IF NOT EXISTS events_run_id ON events (run_id, id)")
+    db.execute(f"CREATE INDEX IF NOT EXISTS events_monitor ON events(run_id,id) WHERE {MONITOR_STAGE} <> 'check_result'")
+    db.execute(f"""CREATE INDEX IF NOT EXISTS events_properties ON events(run_id,id)
+                   WHERE {MONITOR_STAGE} IN ('property_started','property_progress','property_finished')""")
 
 run_queue.initialize(DATABASE)
 

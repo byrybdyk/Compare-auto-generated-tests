@@ -24,6 +24,13 @@ from app.protocol_v2 import (ACCUMULATED_ARTIFACT, ACCUMULATED_PROMPT, ACCUMULAT
 MODEL = "gpt-6.2-sol"
 MAX_GATEWAY_REQUEST_BYTES = 32_768
 MAX_GATEWAY_EVENT_BYTES = 262_144
+
+
+def versioned_requirements(prompt, interface, requirements, schema):
+    return (prompt + "\n\nPublic interface: " + json.dumps(interface) + "\n\n" + requirements
+            + "\n\nPut the JSON result in the answer string. Result schema: " + json.dumps(schema))
+
+
 ERRORS = {
     "AUTH_REQUIRED", "BUDGET_EXHAUSTED", "INCOMPLETE_RESPONSE", "INVALID_RESULT",
     "ISOLATION_VIOLATION", "MODEL_MISMATCH", "PROVIDER_ERROR", "PROVIDER_UNAVAILABLE",
@@ -253,11 +260,7 @@ class CodexProvider:
                 except (TypeError, ValueError) as error:
                     raise GenerationFailure("INVALID_CONTEXT") from error
                 schema = response_schema(method, artifact_version)
-                requirements = (
-                    prompts[method] + "\n\nPublic interface: " + json.dumps(context["interface"])
-                    + "\n\n" + context["requirements"]
-                    + "\n\nPut the JSON result in the answer string. Result schema: " + json.dumps(schema)
-                )
+                requirements = versioned_requirements(prompts[method], context["interface"], context["requirements"], schema)
             else:
                 requirements = PILOT_PROMPT + "\n\n" + METHOD_PROMPTS[method] + "\n\n" + context["requirements"]
             publish({'type': 'generation_reserved', 'id': identifier})

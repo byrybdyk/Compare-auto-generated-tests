@@ -26,6 +26,8 @@
   "property_schedule": "round-robin-sha256-1",
   "chunk_examples": 32,
   "max_examples_per_property": 10000,
+  "deduplicate_execution": false,
+  "early_recheck": false,
   "replay": "per-check container",
   "minimization": false,
   "variants": [
@@ -37,6 +39,12 @@
     "C"
   ],
   "max_requests": 16,
+  "requests_per_series": 8,
+  "minimum_executable_per_series": 6,
+  "minimum_executable_per_method_requirement": 1,
+  "minimum_a_distinct_scenarios_in_one_artifact_per_series": 2,
+  "minimum_c_independent_executed_properties_in_one_artifact_per_series": 2,
+  "minimum_c_valid_unique_inputs_per_qualifying_property": 2,
   "measured_seconds_upper_bound": 3840,
   "prompt_sha256": {
     "A": "33ff22b2e804c68e57a2e29d3da84357dab5c7ed7128fd3ded3166972d8ef55a",

@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from hashlib import sha256
 from pathlib import Path
 from time import monotonic
@@ -159,9 +159,9 @@ async def interrupt_run(control: RunControl):
 
 async def collect_output(
     stream: asyncio.StreamReader, output: bytearray,
-    candidate: Callable[[list], None] | None = None,
+    candidate: Callable[[list | dict], Awaitable[None]] | None = None,
     check_completed: Callable[[], None] | None = None,
-    protocol_event: Callable[[dict], None] | None = None,
+    protocol_event: Callable[[dict], Awaitable[None]] | None = None,
 ) -> None:
     pending = b""
     while chunk := await stream.read(8192):
@@ -173,7 +173,7 @@ async def collect_output(
             for line in lines:
                 if protocol_event is not None:
                     if line.startswith(b'BENCHMARK '):
-                        protocol_event(json.loads(line.removeprefix(b'BENCHMARK ')))
+                        await protocol_event(json.loads(line.removeprefix(b'BENCHMARK ')))
                     continue
                 if line == b"CHECK_COMPLETED" and check_completed is not None:
                     check_completed()
@@ -185,7 +185,7 @@ async def collect_output(
                     if isinstance(arguments, list):
                         if check_completed is not None:
                             check_completed()
-                        candidate(arguments)
+                        await candidate(arguments)
 
 
 @app.post("/jobs")
@@ -199,17 +199,25 @@ async def submit_search(job: TestJob):
         raise HTTPException(status_code=422, detail="Search phase required")
 
     async def events():
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+        queue_peak = 0
+
+        async def send(arguments):
+            nonlocal queue_peak
+            await queue.put({"arguments": arguments})
+            queue_peak = max(queue_peak, queue.qsize())
 
         async def run_search():
             try:
-                result = await execute(job, lambda args: queue.put_nowait({"arguments": args}))
+                result = await execute(job, send)
             except HTTPException as error:
                 status = 'ARTIFACT_CONTRACT' if error.status_code == 422 else 'INFRASTRUCTURE_ERROR'
                 result = {'status': status, 'stop_reason': status, 'detail': error.detail, 'completed_checks': 0}
             except Exception:
                 result = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
-            queue.put_nowait({"result": result})
+            if job.protocol == ACCUMULATED_PROTOCOL:
+                result['event_queue_peak'] = queue_peak
+            await queue.put({"result": result})
 
         task = asyncio.create_task(run_search())
         try:
@@ -226,7 +234,7 @@ async def submit_search(job: TestJob):
     return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
-async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = None):
+async def execute(job: TestJob, on_candidate: Callable[[list | dict], Awaitable[None]] | None = None):
     if job.run_id in INTERRUPTED:
         return {'status': 'CANCELLED', 'logs': '', 'duration': 0, 'candidates': [], 'completed_checks': 0}
     ACTIVE_RUNS[job.run_id] = ACTIVE_RUNS.get(job.run_id, 0) + 1
@@ -238,7 +246,7 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
             del ACTIVE_RUNS[job.run_id]
 
 
-async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | None = None):
+async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awaitable[None]] | None = None):
     accumulated = job.protocol == ACCUMULATED_PROTOCOL
     candidates: dict[str, list] = {}
     completed_checks = 0
@@ -249,12 +257,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         nonlocal completed_checks
         completed_checks += 1
 
-    def remember(arguments: list) -> None:
+    async def remember(arguments) -> None:
         key = json.dumps(arguments, sort_keys=job.protocol not in {TYPED_PROTOCOL, ACCUMULATED_PROTOCOL})
         if key not in candidates:
             candidates[key] = arguments
             if on_candidate is not None:
-                on_candidate(arguments)
+                await on_candidate(arguments)
     if sha256(job.code.encode()).hexdigest() != job.artifact_sha256:
         raise HTTPException(status_code=422, detail="Artifact checksum mismatch")
     if not accumulated and len(job.code) > 16_384:
@@ -374,12 +382,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
     drain = None
     execution_finished = False
 
-    def observe(event):
+    async def observe(event):
         trace.observe(event, searching)
-        if accumulated and not searching and event['type'] in {'result', 'fault'} and on_candidate is not None:
-            on_candidate({'check_result': event})
+        if accumulated and event['type'] in {'result', 'fault'} and on_candidate is not None:
+            await on_candidate({'check_result': event})
         if accumulated and event['type'] in {'property_progress', 'property_finished'} and on_candidate is not None:
-            on_candidate({'property_progress': {'id': event['id'], **trace.properties[event['id']]}})
+            await on_candidate({'property_progress': {'id': event['id'], **trace.properties[event['id']]}})
         if searching and event['type'] == 'result' and event['status'] == 'FAIL':
             finding = {'id': event['id'], 'input': event['input']}
             if job.protocol in {TYPED_PROTOCOL, ACCUMULATED_PROTOCOL}:
@@ -398,7 +406,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
                 accumulated_findings.add(identity)
                 finding.update(seed=trace.properties[event['id']]['seed'], ordinal=len(accumulated_findings),
                                elapsed_ms=round((monotonic() - creation_started) * 1000))
-            remember(finding)
+            await remember(finding)
 
     accumulated_findings = set()
     try:

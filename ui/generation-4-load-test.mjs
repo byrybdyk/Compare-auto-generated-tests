@@ -10,14 +10,18 @@ try {
   const page = await browser.newPage();
   const start = performance.now();
   await page.goto(`${base}/?view=monitor&session=${session}&run=${run}`);
-  const navigation = page.getByRole('navigation', {name: 'Event pages'});
   await page.getByRole('heading', {name: 'completed', exact: true}).waitFor();
-  await navigation.waitFor();
   const monitorMs = performance.now() - start;
   const control = performance.now();
-  await navigation.getByRole('button', {name: 'First', exact: true}).click();
-  await page.getByRole('heading', {name: 'queued', exact: true}).waitFor();
+  const primary = page.locator('details').filter({hasText: 'Primary events'});
+  await primary.getByText('Primary events', {exact: true}).click();
+  await primary.getByRole('button', {name: 'Older', exact: true}).waitFor();
   const firstPageMs = performance.now() - control;
+  await primary.getByRole('button', {name: 'Older', exact: true}).click();
+  await primary.getByRole('button', {name: 'Newest', exact: true}).waitFor();
+  await primary.getByText('Primary events', {exact: true}).click();
+  const reportStart = performance.now();
+  await page.getByRole('link', {name: 'Open session report', exact: true}).click();
   const findings = page.getByRole('navigation', {name: 'Failing input pages'});
   await findings.waitFor();
   assert.match(await findings.innerText(), new RegExp(`1.100 of ${count}`));
@@ -27,7 +31,7 @@ try {
   assert.equal(await page.locator('.report-inputs > li').count(), 100);
   assert.match(await page.locator('.report-inputs > li').last().innerText(), new RegExp(String(count - 1)));
   console.log(JSON.stringify({count, monitor_ms: monitorMs, first_page_ms: firstPageMs,
-    report_last_page_ms: performance.now() - last, report_total_ms: performance.now() - start}));
+    report_last_page_ms: performance.now() - last, report_total_ms: performance.now() - reportStart}));
 } finally {
   await browser.close();
 }

@@ -141,18 +141,19 @@ def property_seed(*scope):
     return int.from_bytes(sha256(payload).digest()[:16], 'big')
 
 
-def accumulated_search(checks, namespace, signature, target, configuration):
+def accumulated_search(checks, namespace, signature, target, configuration, *, chunk_sizes=None):
     from collections import deque
     from hypothesis import Phase, given, seed, settings
     from hypothesis.strategies import SearchStrategy
 
+    chunk_sizes = chunk_sizes or (PROPERTY_CHUNK,)
     pending = deque((check, property_seed(configuration['seed'], configuration['phase'], check['id']),
                      0, 0, set()) for check in checks)
     while pending:
         check, base_seed, turn, total, seen = pending.popleft()
         identifier = check['id']
         chunk_seed = property_seed(base_seed, turn)
-        quota = min(PROPERTY_CHUNK, PROPERTY_EXAMPLES - total)
+        quota = min(chunk_sizes[min(turn, len(chunk_sizes) - 1)], PROPERTY_EXAMPLES - total)
         drawn = 0
         invalid = False
 
@@ -180,7 +181,7 @@ def accumulated_search(checks, namespace, signature, target, configuration):
 
         if not turn:
             emit('property_started', id=identifier, seed=base_seed,
-                 schedule=PROPERTY_SCHEDULE, max_examples=PROPERTY_EXAMPLES, chunk_examples=PROPERTY_CHUNK)
+                 schedule=PROPERTY_SCHEDULE, max_examples=PROPERTY_EXAMPLES, chunk_examples=chunk_sizes[0])
         reason = None
         try:
             strategy = namespace[check['strategy']]()

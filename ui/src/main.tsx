@@ -55,6 +55,40 @@ function currentView(): View {
   return key && Object.hasOwn(views, key) ? key as View : params.has("run") ? "monitor" : "new";
 }
 
+function RawEvents({runId}: {runId: string}) {
+  const [before, setBefore] = useState<number | null>(null);
+  const [page, setPage] = useState<{entries: {id: number; event: Event}[]; before: number | null}>();
+  const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setPage(undefined);
+    setError("");
+    const query = before === null ? "" : `?before=${before}`;
+    fetch(`/api/runs/${runId}/events${query}`, {signal: controller.signal}).then(response => {
+      if (!response.ok) throw new Error("Could not read primary events.");
+      return response.json();
+    }).then(data => {
+      if (!controller.signal.aborted) setPage(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError("Could not read primary events.");
+    });
+    return () => controller.abort();
+  }, [runId, before, open]);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Primary events</summary>
+    {open && <>
+      {error && <p role="alert">{error}</p>}
+      {page && <>
+        <button type="button" disabled={before === null} onClick={() => setBefore(null)}>Newest</button>
+        <button type="button" disabled={page.before === null} onClick={() => setBefore(page.before)}>Older</button>
+        <pre>{JSON.stringify(page.entries, null, 2)}</pre>
+      </>}
+    </>}
+  </details>;
+}
+
 function App() {
   const [provider, setProvider] = useState<"Mock" | "Ollama" | "Codex">("Mock");
   const [codexLogin, setCodexLogin] = useState<{url: string; user_code: string}>();
@@ -122,37 +156,55 @@ function App() {
     let updateTimer: ReturnType<typeof setTimeout> | undefined;
     let source: EventSource | undefined;
     const controller = new AbortController();
-    const entries = new Map<number, Event>();
+    let first: {id: number; event: Event} | undefined;
+    const timeline = new Map<number, Event>();
+    const properties = new Map<string, {id: number; event: Event}>();
     let cursor = 0;
     let loaded = false;
+    setEvents([]);
+    function ingest(entry: {id: number; event: Event}) {
+      const {id, event} = entry;
+      first ??= entry;
+      if (event.property) {
+        properties.set(JSON.stringify([event.revision, event.phase, event.property.id]), entry);
+      }
+      if (event.stage !== 'property_progress') {
+        timeline.set(id, event);
+        const oldest = timeline.keys().next().value;
+        if (timeline.size > 50 && oldest !== undefined) timeline.delete(oldest);
+      }
+    }
     const update = () => {
       if (updateTimer !== undefined) clearTimeout(updateTimer);
       updateTimer = undefined;
-      setEvents([...entries.values()]);
+      const entries = new Map(timeline);
+      if (first) entries.set(first.id, first.event);
+      for (const {id, event} of properties.values()) entries.set(id, event);
+      setEvents([...entries].sort(([left], [right]) => left - right).map(([, event]) => event));
     };
     async function reconnect() {
       try {
         source?.close();
         if (!loaded) {
-          const response = await fetch(`/api/runs/${id}`, {signal: controller.signal});
+          const response = await fetch(`/api/runs/${id}/monitor`, {signal: controller.signal});
           if (!response.ok) throw new Error("Could not read run.");
-          const data: {entries: {id: number; event: Event}[]; cursor: number} = await response.json();
+          const data: {entries: {id: number; event: Event}[]; cursor: number; terminal: boolean} = await response.json();
           if (!active) return;
-          for (const entry of data.entries) entries.set(entry.id, entry.event);
+          for (const entry of data.entries) ingest(entry);
           cursor = data.cursor;
           loaded = true;
           setReconnecting(false);
           update();
-          if (data.entries.at(-1)?.event.stage === 'completed') return;
+          if (data.terminal) return;
         }
-        source = new EventSource(`/api/runs/${id}/stream?after=${cursor}`);
+        source = new EventSource(`/api/runs/${id}/stream?monitor_only=true&after=${cursor}`);
         source.onopen = () => { if (active) setReconnecting(false); };
         source.onmessage = message => {
           if (!active) return;
           try {
             const entry: {id: number; event: Event} = JSON.parse(message.data);
             if (entry.id <= cursor) return;
-            entries.set(entry.id, entry.event);
+            ingest(entry);
             cursor = entry.id;
             if (entry.event.stage === 'completed') {
               update();
@@ -390,9 +442,12 @@ function App() {
           Run {run.number} / {run.settings.methods?.[0] ?? "A"} / {run.settings.requirements[0]} / {run.status}
         </button>
       </li>)}</ol>
-      {sessionId && <SessionReport sessionId={sessionId} selectedRunId={id} />}
+      {sessionId && (view === 'reports'
+        ? <SessionReport sessionId={sessionId} selectedRunId={id} />
+        : <a href={`/?view=reports&session=${sessionId}&run=${id}`}>Open session report</a>)}
     </section>}
 
+    <RawEvents key={id} runId={id} />
     <section aria-live="polite">
       {events.at(-1)?.stage === "provider_paused" && <button type="button" onClick={async () => {
         const response = await fetch(`/api/runs/${id}/resume-generation`, {
