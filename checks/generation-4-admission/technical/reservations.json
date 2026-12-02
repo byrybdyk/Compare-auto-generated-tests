@@ -1,0 +1,107 @@
+{
+  "module": "reservations",
+  "name": "reserve",
+  "signature": "(stock, requests, *, strict=True)",
+  "short": "Return stock after applying nonnegative reservation counts. The input mapping stays unchanged.",
+  "full": "Copy the stock mapping. Apply requests in order, subtracting counts. Negative counts raise ValueError. For missing items or insufficient stock, raise KeyError in strict mode and skip only that request in non-strict mode. Successful reservations retain keys with zero remaining stock. Do not mutate inputs.",
+  "fixed": "def reserve(stock, requests, *, strict=True):\n    remaining = dict(stock)\n    for name, count in requests:\n        if count < 0:\n            raise ValueError('negative count')\n        if name not in remaining or count > remaining[name]:\n            if strict:\n                raise KeyError(name)\n            continue\n        remaining[name] -= count\n    return remaining\n",
+  "cases": [
+    {
+      "args": [
+        {
+          "$dict": [
+            [
+              "pear",
+              5
+            ]
+          ]
+        },
+        [
+          [
+            "pear",
+            2
+          ]
+        ]
+      ],
+      "kwargs": {},
+      "want": {
+        "pear": 3
+      },
+      "different": false
+    },
+    {
+      "args": [
+        {
+          "$dict": [
+            [
+              "pear",
+              5
+            ]
+          ]
+        },
+        [
+          [
+            "pear",
+            5
+          ]
+        ]
+      ],
+      "kwargs": {},
+      "want": {
+        "pear": 0
+      },
+      "different": true
+    },
+    {
+      "args": [
+        {
+          "$dict": [
+            [
+              "pear",
+              5
+            ]
+          ]
+        },
+        [
+          [
+            "pear",
+            7
+          ],
+          [
+            "pear",
+            2
+          ]
+        ]
+      ],
+      "kwargs": {
+        "strict": false
+      },
+      "want": {
+        "pear": 3
+      },
+      "different": true
+    },
+    {
+      "args": [
+        {
+          "$dict": [
+            [
+              "pear",
+              5
+            ]
+          ]
+        },
+        [
+          [
+            "pear",
+            -1
+          ]
+        ]
+      ],
+      "kwargs": {},
+      "raises": "ValueError",
+      "different": false
+    }
+  ],
+  "buggy": "def reserve(stock, requests, *, strict=True):\n    remaining = dict(stock)\n    for name, count in requests:\n        if count < 0:\n            raise ValueError('negative count')\n        if name not in remaining or count >= remaining[name]:\n            if strict:\n                raise KeyError(name)\n            break\n        remaining[name] -= count\n    return remaining\n"
+}
