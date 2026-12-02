@@ -22,6 +22,8 @@ from app.protocol_v2 import (ACCUMULATED_ARTIFACT, ACCUMULATED_PROMPT, ACCUMULAT
                              build_artifact, content_hash, response_schema)
 
 MODEL = "gpt-6.2-sol"
+MAX_GATEWAY_REQUEST_BYTES = 32_768
+MAX_GATEWAY_EVENT_BYTES = 262_144
 ERRORS = {
     "AUTH_REQUIRED", "BUDGET_EXHAUSTED", "INCOMPLETE_RESPONSE", "INVALID_RESULT",
     "ISOLATION_VIOLATION", "MODEL_MISMATCH", "PROVIDER_ERROR", "PROVIDER_UNAVAILABLE",
@@ -71,9 +73,15 @@ class InterruptibleHTTPS(HTTPSHandler):
 def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None], *, retain_errors=False) -> str:
     started = False
     for line in lines:
+        if retain_errors and len(line) > MAX_GATEWAY_EVENT_BYTES:
+            publish({'type': 'response_rejected', 'code': 'RESULT_TOO_LARGE', 'bytes': len(line)})
+            raise GenerationFailure('RESULT_TOO_LARGE')
         try:
             event = json.loads(line)
         except ValueError as exc:
+            if retain_errors:
+                publish({'type': 'response_rejected', 'code': 'INCOMPLETE_RESPONSE',
+                         'raw': line.decode('utf-8', errors='replace')})
             raise GenerationFailure("INCOMPLETE_RESPONSE") from exc
         if not isinstance(event, dict):
             raise GenerationFailure("INCOMPLETE_RESPONSE")
@@ -92,6 +100,8 @@ def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None], *, r
         elif kind == "completed":
             result = event.get("result")
             if not started or not isinstance(result, dict) or not isinstance(result.get("answer"), str):
+                if retain_errors:
+                    publish({'type': 'response_rejected', 'code': 'INVALID_RESULT', 'event': event})
                 raise GenerationFailure("INVALID_RESULT")
             publish(event)
             return result["answer"]
@@ -257,6 +267,11 @@ class CodexProvider:
                 "requirements": requirements,
                 "budget_ms": max(100, ceil(remaining() * 1000)),
             }
+            if accumulated:
+                size = len(json.dumps(payload).encode())
+                if size > MAX_GATEWAY_REQUEST_BYTES:
+                    publish({'type': 'request_rejected', 'code': 'INPUT_TOO_LARGE', 'bytes': size})
+                    raise GenerationFailure('INPUT_TOO_LARGE')
             publish({'type': 'request', 'model': MODEL, 'payload': payload,
                      **({'prompt_version': prompt_version, 'context_sha256': content_hash(context),
                          'schema': schema, 'request_sha256': content_hash(payload)} if versioned else {})})

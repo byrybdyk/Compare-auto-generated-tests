@@ -398,11 +398,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
     try:
         if job.run_id in INTERRUPTED:
             return {'status': 'CANCELLED', 'logs': '', 'duration': 0, 'candidates': [], 'completed_checks': 0}
-        process = await asyncio.create_subprocess_exec(
-            "docker", "start", "-ai", name,
-            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        async with asyncio.timeout_at(deadline if accumulated else None):
+            process = await asyncio.create_subprocess_exec(
+                "docker", "start", "-ai", name,
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
         assert process.stdin is not None and process.stdout is not None and process.stderr is not None
         drain = asyncio.gather(
             collect_output(process.stdout, output, remember if searching else None, count_completed,
@@ -417,17 +418,21 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
             status = await process.wait()
         execution_finished = True
         duration = monotonic() - started
-        inspect = await asyncio.create_subprocess_exec(
-            "docker", "inspect", "--format", "{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}}", name,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-        )
+        async with asyncio.timeout_at(deadline if accumulated else None):
+            inspect = await asyncio.create_subprocess_exec(
+                "docker", "inspect", "--format", "{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}}", name,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            )
         try:
-            state, _ = await asyncio.wait_for(inspect.communicate(), 5)
+            remaining = max(0, deadline - monotonic()) if accumulated else 5
+            state, _ = await asyncio.wait_for(inspect.communicate(), min(remaining, 5))
         except TimeoutError:
             if inspect.returncode is None:
                 inspect.kill()
                 await inspect.communicate()
             raise
+        if accumulated and monotonic() >= deadline:
+            raise TimeoutError
         if inspect.returncode != 0 or state.decode().strip() != f"exited false {status}":
             outcome, reason = "INFRASTRUCTURE_ERROR", "CONTAINER_FAILURE"
         elif status >= 128:
@@ -437,13 +442,14 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
             if job.defect != "score-fixture" and status not in {0, 10}:
                 outcome, reason = "INCOMPATIBLE", "EXECUTION_ERROR"
     except TimeoutError:
-        if execution_finished:
+        if execution_finished and not accumulated:
             outcome, reason = "INFRASTRUCTURE_ERROR", "DOCKER_INSPECT_TIMEOUT"
         else:
             outcome, reason = "TIMEOUT", "BUDGET_EXHAUSTED"
             status = None
             duration = monotonic() - started
     finally:
+        cleanup_started = monotonic()
         cleanup = await asyncio.create_subprocess_exec(
             "docker", "rm", "-f", name,
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
@@ -477,4 +483,5 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         result['duration'] = monotonic() - creation_started
         result['container_create_seconds'] = started - creation_started
         result['process_seconds'] = duration
+        result['cleanup_seconds'] = monotonic() - cleanup_started
     return result

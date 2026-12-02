@@ -28,6 +28,7 @@ def check_status(result):
 class Evaluation:
     def __init__(self, budget, execute, publish, code, protocol=None):
         self.budgets = {'buggy': budget, 'fixed': budget}
+        self.deadlines = {}
         self.execute = execute
         self.publish = publish
         self.accumulated = protocol == ACCUMULATED_PROTOCOL
@@ -37,12 +38,19 @@ class Evaluation:
         self.digest = sha256(code.encode()).hexdigest()
         self.outcomes = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
         self.transfer_failures = False
+        self.fixed_replay_recheck_interrupted = False
 
     def phase(self, revision, phase, case=None):
-        left = self.budgets[revision]
-        if left <= 0:
-            return {'status': 'NOT_RUN', 'stop_reason': 'BUDGET_EXHAUSTED', 'completed_checks': 0}
         start = monotonic()
+        left = self.budgets[revision]
+        if self.accumulated:
+            if revision in self.deadlines:
+                left = min(left, self.deadlines[revision] - start)
+            else:
+                self.deadlines[revision] = start + left
+        if left <= 0:
+            self.budgets[revision] = 0
+            return {'status': 'NOT_RUN', 'stop_reason': 'BUDGET_EXHAUSTED', 'completed_checks': 0}
         result = self.execute(revision, self.code, self.digest, left, phase, case)
         used = result.get('duration')
         if self.accumulated:
@@ -57,10 +65,15 @@ class Evaluation:
     def confirmed(self, revision, case, phase='recheck'):
         if self.budgets[revision] <= 0:
             status = 'NOT_RECHECKED'
+            interrupted = True
         else:
             result = self.phase(revision, phase, selection(case))
+            interrupted = result['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
             status = ('REPRODUCED' if check_status(result) == 'FAIL' else
-                      'NOT_RECHECKED' if result['status'] == 'TIMEOUT' else 'UNSTABLE')
+                      'NOT_RECHECKED' if (interrupted if self.accumulated else result['status'] == 'TIMEOUT')
+                      else 'UNSTABLE')
+        if self.accumulated and revision == 'fixed' and phase == 'replay':
+            self.fixed_replay_recheck_interrupted |= interrupted
         self.publish({'stage': 'recheck', 'revision': revision, 'phase': phase, 'case_id': case['id'],
                       'input': case['input'], 'arguments': case['input']['args'],
                       'artifact_sha256': self.digest, 'reproduction': status,
@@ -156,7 +169,8 @@ class Evaluation:
                 pending = True
                 fixed_replays_complete = False
         explore = ({'status': 'NOT_RUN', 'stop_reason': 'REPLAY_INCOMPLETE', 'completed_checks': 0}
-                   if self.accumulated and replay_interrupted else self.phase('fixed', 'explore'))
+                   if self.accumulated and (replay_interrupted or self.fixed_replay_recheck_interrupted)
+                   else self.phase('fixed', 'explore'))
         exploration_failures = explore.get('candidates', [])
         unstable = False
         for case in exploration_failures:

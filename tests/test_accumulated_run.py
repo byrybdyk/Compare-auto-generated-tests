@@ -1,6 +1,7 @@
 import unittest
 
 from app.versioned_run import run_versioned
+from app.run_queue import preserved_metrics
 
 
 class AccumulatedRunTests(unittest.TestCase):
@@ -41,3 +42,14 @@ class AccumulatedRunTests(unittest.TestCase):
         self.assertEqual([call[1] for call in calls], ['search', 'explore'])
         self.assertEqual(calls[1][3], 100)
         self.assertTrue(terminal['replay_completed'])
+
+    def test_partial_event_recovery_requires_confirmed_recheck(self):
+        classified = {'stage': 'queued', 'settings': {'provenance': {'protocol_version': 'generation-4'}}}
+        wire = {'args': [{'$tuple': [1]}], 'kwargs': {}}
+        confirmation = {'stage': 'recheck', 'revision': 'buggy', 'reproduction': 'REPRODUCED',
+                        'case_id': 'case', 'input': wire, 'artifact_sha256': 'digest'}
+        replay = {'stage': 'check_result', 'revision': 'fixed', 'phase': 'replay',
+                  'artifact_sha256': 'digest', 'result': {'id': 'case', 'input': wire, 'status': 'PASS'}}
+        unreproduced = {**confirmation, 'revision': 'fixed', 'reproduction': 'NOT_RECHECKED'}
+        self.assertEqual(preserved_metrics([classified, confirmation, replay, unreproduced]),
+                         {'D': 1, 'F': 'UNKNOWN'})

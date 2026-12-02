@@ -14,9 +14,10 @@ from zipfile import ZipFile
 BASE = os.environ.get('BENCHMARK_URL', 'http://127.0.0.1:8000')
 
 
-def get(path, data=None, *, raw=False):
+def get(path, data=None, *, raw=False, headers=None):
+    headers = {'Content-Type': 'application/json', **(headers or {})}
     request = Request(BASE + path, data=None if data is None else json.dumps(data).encode(),
-                      headers={'Content-Type': 'application/json'})
+                      headers=headers)
     with urlopen(request, timeout=20) as response:
         return response.read() if raw else json.load(response)
 
@@ -41,7 +42,9 @@ def main():
         assert len({event['artifact_sha256'] for event in events if 'artifact_sha256' in event}) == 1
     archive = get(session + '/export', raw=True)
     with ZipFile(io.BytesIO(archive)) as bundle, tempfile.TemporaryDirectory() as directory:
-        assert json.loads(bundle.read('manifest.json'))['protocol_version'] == 'generation-4'
+        manifest = json.loads(bundle.read('manifest.json'))
+        assert manifest['protocol_version'] == 'generation-4' and not manifest['scientific']
+        assert b'zero_factor' in bundle.read('diagnostics.csv')
         bundle.extractall(directory)
         recomputed = subprocess.check_output([sys.executable, '-I', 'recompute.py'], cwd=directory)
         assert json.loads(recomputed) == json.loads(bundle.read('metrics.json'))
@@ -56,6 +59,29 @@ def main():
         root.mkdir(parents=True, exist_ok=True)
         (root / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
         (root / 'mock-session.zip').write_bytes(archive)
+
+    cancelled = get('/api/runs', {'provider': 'Mock', 'defect': 'synthetic-typed',
+                                 'methods': ['C'], 'generation_profile': 'technical'})
+    run_path = '/api/runs/' + cancelled['id']
+    deadline = time.monotonic() + 40
+    while True:
+        snapshot = get(run_path)
+        if any(event['stage'] == 'property_progress' for event in snapshot['events']):
+            break
+        assert time.monotonic() < deadline, 'Search progress unavailable'
+        time.sleep(0.1)
+    cancel_path = '/api/sessions/' + cancelled['session_id'] + '/cancel'
+    get(cancel_path, {}, headers={'X-Benchmark-Intent': 'cancel-session'})
+    deadline = time.monotonic() + 30
+    while get(run_path)['events'][-1]['stage'] != 'completed':
+        assert time.monotonic() < deadline, 'Cancellation did not finish'
+        time.sleep(0.1)
+    stream = get(run_path + '/stream?after=' + str(snapshot['cursor']), raw=True)
+    assert b'"stage": "completed"' in stream
+    final = get(run_path)['events']
+    assert any(event['stage'] == 'counterexample' for event in final)
+    assert final[-1]['reason'] == 'USER_CANCELLED'
+    print('Cancellation preserved findings and SSE resumed at the saved cursor.')
 
 
 if __name__ == '__main__':

@@ -144,7 +144,6 @@ def accumulated_search(checks, namespace, signature, target, configuration):
         chunk_seed = property_seed(base_seed, turn)
         quota = min(PROPERTY_CHUNK, PROPERTY_EXAMPLES - total)
         drawn = 0
-        previous = len(seen)
 
         class InvalidCheck(Exception):
             pass
@@ -165,7 +164,8 @@ def accumulated_search(checks, namespace, signature, target, configuration):
                 raise InvalidCheck()
 
         if not turn:
-            emit('property_started', id=identifier, seed=base_seed)
+            emit('property_started', id=identifier, seed=base_seed,
+                 schedule=PROPERTY_SCHEDULE, max_examples=PROPERTY_EXAMPLES, chunk_examples=PROPERTY_CHUNK)
         reason = None
         try:
             strategy = namespace[check['strategy']]()
@@ -186,8 +186,6 @@ def accumulated_search(checks, namespace, signature, target, configuration):
                 reason = 'EXAMPLE_LIMIT'
             elif drawn < quota:
                 reason = 'STRATEGY_EXHAUSTED'
-            elif len(seen) == previous:
-                reason = 'NO_NEW_INPUTS'
         if reason is None:
             if (turn + 1) % 8 == 0:
                 emit('property_progress', id=identifier, examples=total, unique_inputs=len(seen))
