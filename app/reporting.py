@@ -46,6 +46,50 @@ def metric(rows, name):
             'denominator': len(rows), 'unknown_fraction': (len(rows) - known) / len(rows) if rows else None}
 
 
+def partial_phases(events):
+    pending = {}
+    for event in events:
+        stage = event['stage']
+        if stage in {'counterexample', 'exploration_finding'}:
+            scope = ('buggy', 'search') if stage == 'counterexample' else ('fixed', 'explore')
+        elif stage in {'phase_result', 'check_result', 'property_progress'}:
+            scope = (event['revision'], event['phase'])
+        else:
+            continue
+        if stage == 'phase_result':
+            pending.pop(scope, None)
+            continue
+        counts, properties = pending.setdefault(scope, (defaultdict(int), {}))
+        if stage == 'property_progress':
+            progress = event['property']
+            properties[progress['id']] = progress
+        elif stage == 'check_result':
+            status = event['result']['status']
+            counts['started_checks'] += bool(event['result'].get('check_started'))
+            if status in {'PASS', 'FAIL'}:
+                counts['completed_checks'] += 1
+                counts['passes' if status == 'PASS' else 'failures'] += 1
+            elif status == 'PRECONDITION_SKIPPED':
+                counts['precondition_skips'] += 1
+            else:
+                counts['technical_errors'] += 1
+        else:
+            counts['counterexamples'] += 1
+    result = []
+    for (revision, phase), (counts, properties) in pending.items():
+        if properties:
+            for name, field in (('examples', 'examples'), ('started_checks', 'started'),
+                                ('precondition_skips', 'PRECONDITION_SKIPPED'),
+                                ('passes', 'PASS'), ('failures', 'FAIL')):
+                counts[name] += sum(row.get(field, 0) for row in properties.values())
+            counts['completed_checks'] = counts['passes'] + counts['failures']
+        result.append({'stage': 'phase_partial', 'revision': revision, 'phase': phase,
+                       'result': {'status': 'PARTIAL', 'counters': dict(counts),
+                                  'properties': {key: {'reason': 'PARTIAL', **row}
+                                                 for key, row in properties.items()}}})
+    return result
+
+
 def build_report(records, now=None):
     """Input: ordered run settings/status/attempts/events; output is JSON serializable."""
     from time import time
@@ -57,6 +101,8 @@ def build_report(records, now=None):
         provenance = settings.get('provenance', {})
         admitted = next((event['event'] for event in events if event.get('event', {}).get('type') == 'started'), {})
         phases = [event for event in events if event['stage'] == 'phase_result']
+        if provenance.get('protocol_version') == ACCUMULATED_PROTOCOL:
+            phases.extend(partial_phases(events))
         terminal = next((event for event in reversed(events) if event['stage'] == 'completed'), {})
         start = next((event['at'] for event in events if event['stage'] == 'generation' and 'at' in event), None)
         end = terminal.get('at') or terminal.get('cancelled_at') or terminal.get('recovered_at')

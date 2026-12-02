@@ -153,13 +153,16 @@ def preserved_metrics(events):
     metrics = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
     accumulated = any(event.get('settings', {}).get('provenance', {}).get('protocol_version') == ACCUMULATED_PROTOCOL
                       or event.get('classification_version') == ACCUMULATED_EXECUTION for event in events)
-    typed = accumulated or any(event.get('settings', {}).get('provenance', {}).get('protocol_version') == TYPED_PROTOCOL
+    if accumulated:
+        from app.accumulated_metrics import metrics_from_evidence
+        return metrics_from_evidence(events)
+    typed = any(event.get('settings', {}).get('provenance', {}).get('protocol_version') == TYPED_PROTOCOL
                 or event.get('classification_version') == TYPED_EXECUTION for event in events)
-    if accumulated or any(event.get('settings', {}).get('provenance', {}).get('protocol_version') in SUPPORTED_PROTOCOLS
+    if any(event.get('settings', {}).get('provenance', {}).get('protocol_version') in SUPPORTED_PROTOCOLS
            or event.get('classification_version') in (CLASSIFICATION_VERSION, TYPED_EXECUTION) for event in events):
         reliable_buggy = set()
         observed_fixed_failures = set()
-        accepted = {'REPRODUCED'} if accumulated else {'REPRODUCED', 'NOT_RECHECKED'}
+        accepted = {'REPRODUCED', 'NOT_RECHECKED'}
         for event in events:
             checkpoint = event.get('outcomes', event.get('metrics', {}))
             for name in metrics:
@@ -172,17 +175,15 @@ def preserved_metrics(events):
                     reliable_buggy.add(key)
                 if event['revision'] == 'fixed' and event['reproduction'] in accepted:
                     metrics['F'] = 1
-            if event.get('revision') == 'fixed' and (
-                    event['stage'] == 'phase_result' or accumulated and event['stage'] == 'check_result'):
+            if event.get('revision') == 'fixed' and event['stage'] == 'phase_result':
                 result = event.get('result', {})
-                cases = [result] if event['stage'] == 'check_result' else result.get('case_results', [])
-                for case in cases:
+                for case in result.get('case_results', []):
                     if 'input' not in case:
                         continue
                     key = (event.get('artifact_sha256'), case['id'], json.dumps(case['input'], sort_keys=not typed))
                     if case.get('status') == 'PASS' and key in reliable_buggy and event['phase'] in {'evaluate', 'replay'}:
                         metrics['D'] = 1
-                    if case.get('status') == 'FAIL' and not accumulated:
+                    if case.get('status') == 'FAIL':
                         if event['phase'] == 'explore_recheck' or (
                                 key in observed_fixed_failures and event['phase'] in {'replay', 'recheck'}):
                             metrics['F'] = 1

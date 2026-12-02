@@ -3,7 +3,7 @@ import json
 import unittest
 
 from app import protocol_v2 as protocol
-from app.codex_provider import CodexProvider, GenerationFailure
+from app.codex_provider import CodexProvider, GenerationFailure, MAX_GATEWAY_EVENT_BYTES, consume_events
 
 
 def fixture(method, count):
@@ -61,6 +61,33 @@ class GenerationFourArtifactTests(unittest.TestCase):
         result['source'] += 'x'
         with self.assertRaisesRegex(ValueError, 'byte limit'):
             self.build(result, 'A')
+
+    def test_historical_limit_stays_at_16_kib(self):
+        result = fixture('A', 1)
+        build = lambda: protocol.build_artifact(result, 'A', self.target, artifact_version='checks-3')
+        missing = 16384 - len(build().encode())
+        result['source'] += '#' + 'x' * (missing - 1)
+        self.assertEqual(len(build().encode()), 16384)
+        result['source'] += 'x'
+        with self.assertRaisesRegex(ValueError, 'byte limit'):
+            build()
+
+    def test_per_event_limit_checks_full_json_envelope(self):
+        started = b'{"type":"started","model":"gpt-6.2-sol"}\n'
+        prefix, suffix = b'{"type":"completed","result":{"answer":"', b'"}}\n'
+        for offset in (-1, 0, 1):
+            with self.subTest(offset=offset):
+                length = MAX_GATEWAY_EVENT_BYTES - len(prefix) - len(suffix) + offset
+                line = prefix + b'x' * length + suffix
+                published = []
+                if offset <= 0:
+                    self.assertEqual(consume_events([started, line], published.append, retain_errors=True),
+                                     'x' * length)
+                else:
+                    with self.assertRaises(GenerationFailure) as error:
+                        consume_events([started, line], published.append, retain_errors=True)
+                    self.assertEqual(error.exception.code, 'RESULT_TOO_LARGE')
+                    self.assertEqual(published[-1]['bytes'], MAX_GATEWAY_EVENT_BYTES + 1)
 
     def test_codex_sends_one_request_and_retains_rejected_response(self):
         context = {'buggy_code': 'def target(value): return value', 'requirements': 'Technical fixture',

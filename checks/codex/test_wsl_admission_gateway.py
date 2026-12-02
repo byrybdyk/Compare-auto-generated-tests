@@ -11,10 +11,58 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from types import SimpleNamespace
 
-from wsl_admission_gateway import Handler, Job, parse_request, readiness_result
+from wsl_admission_gateway import Handler, Job, MAX_BODY, MAX_EVENTS_BYTES, parse_request, readiness_result
 
 
 class GatewayRequestTests(unittest.TestCase):
+    def test_full_request_byte_budget(self):
+        class FixtureHandler(Handler):
+            def start_job(self, request, command, **kwargs):
+                self.reply(201, {'context': request['context']})
+
+        with ThreadingHTTPServer(('127.0.0.1', 0), FixtureHandler) as server:
+            server.token = b'synthetic-local-token'
+            server.command = []
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                body = {'context': '', 'requirements': 'synthetic', 'budget_ms': 100}
+                overhead = len(json.dumps(body).encode())
+                base = f'http://127.0.0.1:{server.server_port}/v1/generations'
+                for offset in (-1, 0, 1):
+                    with self.subTest(offset=offset):
+                        body['context'] = 'x' * (MAX_BODY - overhead + offset)
+                        request = Request(base, data=json.dumps(body).encode(), headers={
+                            'Authorization': 'Bearer synthetic-local-token', 'Content-Type': 'application/json',
+                        })
+                        if offset <= 0:
+                            with urlopen(request, timeout=2) as response:
+                                self.assertEqual(json.load(response)['context'], body['context'])
+                        else:
+                            with self.assertRaises(HTTPError) as error:
+                                urlopen(request, timeout=2)
+                            with error.exception as response:
+                                self.assertEqual(response.code, 400)
+                                self.assertEqual(json.load(response), {'code': 'INVALID_REQUEST'})
+            finally:
+                server.shutdown()
+
+    def test_event_budget_applies_to_the_sum_including_terminal_answer(self):
+        started = {'type': 'started', 'model': 'gpt-6.2-sol'}
+        delta = {'type': 'delta', 'text': 'x' * 4096}
+        completed = {'type': 'completed', 'result': {'answer': ''}}
+        overhead = sum(len((json.dumps(event) + '\n').encode()) for event in (started, delta, completed))
+        for offset in (-1, 0, 1):
+            with self.subTest(offset=offset):
+                final = {'type': 'completed', 'result': {'answer': 'y' * (MAX_EVENTS_BYTES - overhead + offset)}}
+                command = [sys.executable, '-c',
+                           'import json,sys; sys.stdin.readline(); '
+                           'print(sys.argv[1]); print(sys.argv[2]); '
+                           'print(json.dumps({"type":"completed","result":{"answer":"y"*int(sys.argv[3])}}))',
+                           json.dumps(started), json.dumps(delta), str(len(final['result']['answer']))]
+                job = Job({'budget_ms': 5000}, command)
+                expected = final if offset <= 0 else {'type': 'error', 'code': 'RESULT_TOO_LARGE'}
+                self.assertEqual(list(job.stream()), [started, delta, expected])
+
     def test_retry_reopens_active_device_login_without_starting_another_job(self):
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         server.token = b'synthetic-local-token'

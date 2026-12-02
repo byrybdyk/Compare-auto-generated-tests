@@ -1,0 +1,55 @@
+{
+  "status": "technical-candidate-awaiting-admission",
+  "protocol": "generation-4",
+  "prompt": "universal-4",
+  "artifact": "checks-4",
+  "execution": "execution-4",
+  "codex_cli": "0.172.0",
+  "model": "gpt-6.2-sol",
+  "provider_runtime": "strict App Server WSL2",
+  "budget_seconds": 120,
+  "requests_per_cell": 1,
+  "fixture_seed": {
+    "technical": 63041,
+    "control": 52187
+  },
+  "artifact_utf8_bytes": 65536,
+  "gateway_request_bytes": 32768,
+  "gateway_events_bytes": 262144,
+  "python_evaluator": "3.7.17",
+  "hypothesis": "6.79.4",
+  "hypothesis_phases": [
+    "generate"
+  ],
+  "hypothesis_deadline": null,
+  "hypothesis_database": null,
+  "property_schedule": "round-robin-sha256-1",
+  "chunk_examples": 32,
+  "max_examples_per_property": 10000,
+  "replay": "per-check container",
+  "minimization": false,
+  "variants": [
+    "Full",
+    "Short"
+  ],
+  "methods": [
+    "A",
+    "C"
+  ],
+  "max_requests": 16,
+  "measured_seconds_upper_bound": 3840,
+  "prompt_sha256": {
+    "A": "33ff22b2e804c68e57a2e29d3da84357dab5c7ed7128fd3ded3166972d8ef55a",
+    "C": "2bf9b4d026e27085cf62e456f9e14741e6adf3792d5bc352f444596089c85814"
+  },
+  "canonical_schema_sha256": {
+    "A": "406ef144091130da6d5c737f35a80d915b561550b8a4451a899aa01918c95a8a",
+    "C": "5a527b6252ea1187985399b594fdba397c4e10c3d496f06df9c18e0212f2163d"
+  },
+  "fixtures_sha256": {
+    "control/journal.json": "0509c5f21ab0ee0797c208549a19a132a54fec7eb2c07d80bc811066326ebd45",
+    "control/route_weight.json": "e1e3d1113a94aefb829b9998807f89ce70600ed83e4f6013e0e0916f8939f661",
+    "technical/intervals.json": "009a39ec222ef694922c9dc7d3dbf55887cf18ae412f07e25fd22b8ebebf236a",
+    "technical/reservations.json": "b5b8e67dad1f7de2117fb5d6c3cce8f6a7188a64867cc7834782610529f4e1c4"
+  }
+}

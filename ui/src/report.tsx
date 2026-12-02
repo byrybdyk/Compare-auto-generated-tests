@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {Paged} from './paged';
 
 type Metric = {lower: number | null; upper: number | null; defined: number | null;
   defects: number; covered_defects: number; coverage: number | null; defined_runs: number;
@@ -93,10 +94,11 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
           <div key={key}><dt>{counterLabels[key] ?? key}</dt><dd>{value}</dd></div>)}</dl>
       </>}
       <h3>Failing inputs</h3>
-      {failingInputs.size ? <ul className="report-inputs">{Array.from(failingInputs, ([key, input]) =>
+      {failingInputs.size ? <Paged count={failingInputs.size} label="Failing input pages">{(start, end) =>
+        <ul className="report-inputs">{Array.from(failingInputs).slice(start, end).map(([key, input]) =>
         <li key={key}><strong>{input.revision}{input.caseId && <> / {input.caseId}</>}</strong>
           <pre>{JSON.stringify(input.input, null, 2)}</pre></li>
-      )}</ul> : <p>No failing input was recorded.</p>}
+      )}</ul>}</Paged> : <p>No failing input was recorded.</p>}
       <div className="report-review-grid">
         <section>
           <h3>Requirements used · {run.requirements}</h3>

@@ -346,10 +346,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        create_budget = min(10, max(0.001, job.budget - (monotonic() - creation_started))) if accumulated else 10
+        remaining = max(0.001, job.budget - (monotonic() - creation_started))
+        create_budget = min(10, remaining) if accumulated else 10
         if await asyncio.wait_for(asyncio.shield(create.wait()), create_budget) != 0:
             raise HTTPException(status_code=503, detail="Container creation failed")
     except BaseException as error:
+        cleanup_started = monotonic()
         if create.returncode is None:
             try:
                 await asyncio.wait_for(create.wait(), 5)
@@ -358,8 +360,11 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
                 await asyncio.wait_for(create.wait(), 2)
         await docker_control('rm', '-f', name)
         if accumulated and isinstance(error, TimeoutError):
-            return {'status': 'TIMEOUT', 'stop_reason': 'CONTAINER_CREATE_TIMEOUT',
-                    'duration': monotonic() - creation_started, 'candidates': [], 'completed_checks': 0}
+            finished = monotonic()
+            return {'status': 'TIMEOUT' if remaining <= 10 else 'INFRASTRUCTURE_ERROR',
+                    'stop_reason': 'CONTAINER_CREATE_TIMEOUT', 'duration': finished - creation_started,
+                    'container_create_seconds': cleanup_started - creation_started,
+                    'cleanup_seconds': finished - cleanup_started, 'candidates': [], 'completed_checks': 0}
         raise
     started = monotonic()
     deadline = (creation_started if accumulated else started) + job.budget

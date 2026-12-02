@@ -180,9 +180,13 @@ class Evaluation:
             else:
                 unstable = True
         search_valid = (buggy['status'] in SUBSTANTIVE | {'TIMEOUT'} and buggy.get('completed_checks', 0) > 0)
+        if self.accumulated:
+            search_valid = search_valid and not buggy.get('counters', {}).get('technical_errors')
         detection_complete = search_valid and not pending
         exploration_complete = (explore['status'] in SUBSTANTIVE | {'TIMEOUT'}
                                 and explore.get('completed_checks', 0) > 0 and not unstable)
+        if self.accumulated:
+            exploration_complete = exploration_complete and not explore.get('counters', {}).get('technical_errors')
         if self.outcomes['D'] != 1:
             if (not candidates and not buggy.get('completed_checks', 0)
                     and buggy['status'] in DEFINITE_MODEL_FAILURES) or detection_complete:

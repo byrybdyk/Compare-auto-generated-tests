@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ExperimentHistory, PilotPreview, fetchHistory, type Settings } from "./experiments";
 import "./style.css";
 import {SessionReport} from './report';
+import {Paged} from './paged';
 
 type Event = {
   stage: string;
@@ -118,30 +119,47 @@ function App() {
     if (!id) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    let updateTimer: ReturnType<typeof setTimeout> | undefined;
     let source: EventSource | undefined;
     const controller = new AbortController();
     const entries = new Map<number, Event>();
+    let cursor = 0;
+    let loaded = false;
+    const update = () => {
+      if (updateTimer !== undefined) clearTimeout(updateTimer);
+      updateTimer = undefined;
+      setEvents([...entries.values()]);
+    };
     async function reconnect() {
       try {
         source?.close();
-        const response = await fetch(`/api/runs/${id}`, {signal: controller.signal});
-        if (!response.ok) throw new Error("Could not read run.");
-        const data: {entries: {id: number; event: Event}[]; cursor: number} = await response.json();
-        if (!active) return;
-        setReconnecting(false);
-        entries.clear();
-        for (const entry of data.entries) entries.set(entry.id, entry.event);
-        const update = () => setEvents([...entries].sort(([a], [b]) => a - b).map(([, event]) => event));
-        update();
-        if (data.entries.at(-1)?.event.stage === 'completed') return;
-        source = new EventSource(`/api/runs/${id}/stream?after=${data.cursor}`);
+        if (!loaded) {
+          const response = await fetch(`/api/runs/${id}`, {signal: controller.signal});
+          if (!response.ok) throw new Error("Could not read run.");
+          const data: {entries: {id: number; event: Event}[]; cursor: number} = await response.json();
+          if (!active) return;
+          for (const entry of data.entries) entries.set(entry.id, entry.event);
+          cursor = data.cursor;
+          loaded = true;
+          setReconnecting(false);
+          update();
+          if (data.entries.at(-1)?.event.stage === 'completed') return;
+        }
+        source = new EventSource(`/api/runs/${id}/stream?after=${cursor}`);
+        source.onopen = () => { if (active) setReconnecting(false); };
         source.onmessage = message => {
           if (!active) return;
           try {
             const entry: {id: number; event: Event} = JSON.parse(message.data);
+            if (entry.id <= cursor) return;
             entries.set(entry.id, entry.event);
-            update();
-            if (entry.event.stage === 'completed') source?.close();
+            cursor = entry.id;
+            if (entry.event.stage === 'completed') {
+              update();
+              source?.close();
+            } else if (updateTimer === undefined) {
+              updateTimer = setTimeout(update, 100);
+            }
           } catch {
             source?.close();
             timer = setTimeout(reconnect, 500);
@@ -164,6 +182,7 @@ function App() {
       controller.abort();
       source?.close();
       clearTimeout(timer);
+      if (updateTimer !== undefined) clearTimeout(updateTimer);
     };
   }, [id]);
 
@@ -397,7 +416,11 @@ function App() {
           </li>)}
         </ul>;
       })()}
-      {events.filter(event => !["property_progress", "check_result"].includes(event.stage)).map((event, index) => <article key={index}>
+      {(() => {
+        const timeline = events.flatMap((event, index) =>
+          ["property_progress", "check_result"].includes(event.stage) ? [] : [{event, index}]);
+        return <Paged key={id} count={timeline.length} label="Event pages" follow>{(start, end) =>
+          timeline.slice(start, end).map(({event, index}) => <article key={index}>
         <h2>{event.stage}</h2>
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}
         {event.code && <pre>{event.code}</pre>}
@@ -427,7 +450,8 @@ function App() {
         {!event.replays && event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
         {event.metrics && <><p>D {event.metrics.D} / F {event.metrics.F}</p>
           <a href={`/api/runs/${id}/export`}>Download {events[0]?.provider ?? "Mock"} ZIP</a></>}
-      </article>)}
+      </article>)}</Paged>;
+      })()}
     </section>
     </>}
     {reconnecting && <p role="status">Reconnecting Live Monitor…</p>}

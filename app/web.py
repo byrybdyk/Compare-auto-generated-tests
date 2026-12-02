@@ -135,12 +135,17 @@ class RunSettings(BaseModel, extra="forbid"):
         return self
 
 
-def save(run_id: str, event: Event) -> None:
+def save(run_id: str, event: Event, *, observation=False) -> None:
     if event['stage'] in {'generation', 'completed'}:
         event = {**event, 'at': datetime.now(timezone.utc).isoformat()}
     with sqlite3.connect(DATABASE) as db:
-        db.execute("INSERT INTO events (run_id, payload) VALUES (?, ?)",
-                   (run_id, json.dumps(event)))
+        payload = json.dumps(event)
+        if observation:
+            db.execute("""INSERT INTO events (run_id, payload)
+                          SELECT run_id, ? FROM jobs
+                          WHERE run_id=? AND status IN ('RUNNING', 'CANCEL_REQUESTED')""", (payload, run_id))
+        else:
+            db.execute("INSERT INTO events (run_id, payload) VALUES (?, ?)", (run_id, payload))
 
 
 def run_fixture(run_id: str, settings: RunSettings) -> None:
@@ -251,7 +256,8 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                           'artifact_sha256': digest, 'arguments': (
                               arguments.get('input', {}).get('args') if isinstance(arguments, dict)
                               else arguments if arguments is not None else check.get('arguments') if check else None),
-                          **({'selection': arguments} if versioned else {}), 'result': result})
+                          **({'selection': arguments} if versioned else {}), 'result': result},
+                 observation=accumulated)
             require_active()
             return result
         try:
@@ -265,18 +271,22 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                     candidate = update["arguments"]
                     if accumulated and 'check_result' in candidate:
                         save(run_id, {'stage': 'check_result', 'revision': revision, 'phase': recorded_phase,
-                                      'artifact_sha256': digest, 'result': candidate['check_result']})
+                                      'artifact_sha256': digest, 'result': candidate['check_result']}, observation=True)
                         continue
                     if accumulated and 'property_progress' in candidate:
                         save(run_id, {'stage': 'property_progress', 'revision': revision, 'phase': recorded_phase,
-                                      'artifact_sha256': digest, 'property': candidate['property_progress']})
+                                      'artifact_sha256': digest, 'property': candidate['property_progress']}, observation=True)
                         continue
                     findings.append(candidate)
-                    publish({"stage": "counterexample" if phase == "search" else "exploration_finding",
-                             "arguments": candidate['input']['args'] if versioned else candidate,
-                             **({**candidate, 'case_id': candidate['id']} if versioned else {}),
-                             "artifact_sha256": digest, "reason": "ORACLE_REJECTED",
-                             "detected_at": datetime.now(timezone.utc).isoformat()})
+                    evidence = {"stage": "counterexample" if phase == "search" else "exploration_finding",
+                                "arguments": candidate['input']['args'] if versioned else candidate,
+                                **({**candidate, 'case_id': candidate['id']} if versioned else {}),
+                                "artifact_sha256": digest, "reason": "ORACLE_REJECTED",
+                                "detected_at": datetime.now(timezone.utc).isoformat()}
+                    if accumulated:
+                        save(run_id, evidence, observation=True)
+                    else:
+                        publish(evidence)
         except HTTPError as error:
             if versioned and error.code == 422:
                 return retain_phase({'status': 'ARTIFACT_CONTRACT', 'completed_checks': 0,
@@ -663,7 +673,7 @@ def export_session(session_id: str):
         files['diagnostics.csv'] = table.getvalue().encode()
     # Standalone standard-library analysis of saved primary data. It never
     # imports or executes generated test artifacts or contacts a provider.
-    for name in ['reporting', 'run_queue', 'method_a', 'protocol_v2', 'argument_wire']:
+    for name in ['reporting', 'run_queue', 'method_a', 'protocol_v2', 'argument_wire', 'accumulated_metrics']:
         files[f'analysis/app/{name}.py'] = Path(__file__).with_name(name + '.py').read_bytes()
     for path in Path(__file__).parent.glob('*.py'):
         files['source/app/' + path.name] = path.read_bytes()
@@ -708,7 +718,12 @@ def read(run_id: str):
 
 @app.get('/api/runs/{run_id}/stream')
 async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id: str = Header(default='')):
-    await asyncio.to_thread(read, run_id)  # Validate before sending response headers.
+    def exists():
+        with sqlite3.connect(DATABASE) as db:
+            return db.execute('SELECT 1 FROM events WHERE run_id=? LIMIT 1', (run_id,)).fetchone() is not None
+
+    if not await asyncio.to_thread(exists):
+        raise HTTPException(status_code=404, detail='Unknown run')
     if last_event_id:
         try:
             position = int(last_event_id)
@@ -740,7 +755,8 @@ async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id
             if monotonic() - heartbeat >= 10:
                 yield ': keep-alive\n\n'
                 heartbeat = monotonic()
-            await asyncio.sleep(0.1)
+            if len(entries) < 500:
+                await asyncio.sleep(0.1)
     return StreamingResponse(events(), media_type='text/event-stream',
         headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 

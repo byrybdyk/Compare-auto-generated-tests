@@ -5,6 +5,28 @@ from app.run_queue import preserved_metrics
 
 
 class AccumulatedRunTests(unittest.TestCase):
+    def test_search_uses_all_budget_but_fixed_receives_all_findings(self):
+        cases = [{'id': 'property', 'input': {'args': [value], 'kwargs': {}},
+                  'counterexample_id': str(value)} for value in (1, 2, 3)]
+        calls, events = [], []
+
+        def execute(revision, code, digest, budget, phase, selection):
+            calls.append((revision, phase, selection))
+            if phase == 'search':
+                events.extend({'stage': 'counterexample', **case} for case in cases)
+                return {'status': 'TIMEOUT', 'duration': budget, 'completed_checks': 3, 'candidates': cases}
+            return {'status': 'PASS', 'duration': 1, 'completed_checks': 1}
+
+        run_versioned('C', {}, 120, lambda context, time: ('immutable', 20), execute,
+                      events.append, protocol='generation-4')
+        self.assertEqual([event['counterexample_id'] for event in events if event['stage'] == 'counterexample'],
+                         ['1', '2', '3'])
+        self.assertEqual([event['reproduction'] for event in events if event['stage'] == 'recheck'],
+                         ['NOT_RECHECKED'] * 3)
+        self.assertEqual([item['input'] for _, phase, item in calls if phase == 'replay'],
+                         [case['input'] for case in cases])
+        self.assertEqual(events[-1]['metrics'], {'D': 'UNKNOWN', 'F': 0})
+
     def run_c(self, replay):
         case = {'id': 'property', 'input': {'args': [{'$tuple': [1]}], 'kwargs': {}},
                 'counterexample_id': 'finding'}

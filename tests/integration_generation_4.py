@@ -48,6 +48,8 @@ def main():
         bundle.extractall(directory)
         recomputed = subprocess.check_output([sys.executable, '-I', 'recompute.py'], cwd=directory)
         assert json.loads(recomputed) == json.loads(bundle.read('metrics.json'))
+        assert [row['metrics'] for row in json.loads(recomputed)['runs']] == [a[-1]['metrics'], c[-1]['metrics']]
+        assert [row['metrics'] for row in json.loads(recomputed)['runs']] == [a[-1]['metrics'], c[-1]['metrics']]
     phases = [event for event in c if event['stage'] == 'phase_result']
     summary = {'session_id': created['session_id'], 'zip_bytes': len(archive),
                'search': phases[0]['result']['counters'],

@@ -12,6 +12,6 @@ try {
   await writeFile('checks/ollama/results/ui-unavailable.json', JSON.stringify(status, null, 2));
   await page.getByLabel('Provider', {exact: true}).selectOption('Mock');
   await page.getByRole('button', {name: 'Run experiment', exact: true}).click();
-  await page.getByText('Fixture check passed.', {exact: true}).waitFor();
+  await page.locator('article').getByText('Fixture check passed.', {exact: true}).waitFor();
   console.log('Real Ollama unavailability and independent Mock UI passed');
 } finally { await browser.close(); }

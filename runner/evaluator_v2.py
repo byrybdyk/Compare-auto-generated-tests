@@ -86,9 +86,19 @@ def evaluate(check, example, namespace, signature, searching, typed=False, *, ta
         if target is not None:
             target_code = getattr(target, '__code__', None)
             trace = error.__traceback__
-            while trace is not None and trace.tb_frame.f_code is not target_code:
+            target_frame = False
+            artifact_frames = 0
+            last_frame = None
+            while trace is not None:
+                target_frame |= trace.tb_frame.f_code is target_code
+                artifact_frames += trace.tb_frame.f_globals is namespace
+                last_frame = trace.tb_frame
                 trace = trace.tb_next
-            status = 'TARGET_EXCEPTION' if trace is not None else 'ORACLE_EXCEPTION_UNATTRIBUTED'
+            # An explicit re-raise can prepend an oracle frame while retaining
+            # the original target frame. Treat multiple transitions out of the
+            # artifact as ambiguous rather than inferring an oracle verdict.
+            status = ('TARGET_EXCEPTION' if target_frame and artifact_frames == 1
+                      and last_frame.f_globals is not namespace else 'ORACLE_EXCEPTION_UNATTRIBUTED')
         return finish(status, input=example, detail=type(error).__name__, check_started=True)
     if not isinstance(verdict, bool):
         return finish('ARTIFACT_CONTRACT', input=example, detail='Oracle must return bool', check_started=True)
@@ -144,12 +154,15 @@ def accumulated_search(checks, namespace, signature, target, configuration):
         chunk_seed = property_seed(base_seed, turn)
         quota = min(PROPERTY_CHUNK, PROPERTY_EXAMPLES - total)
         drawn = 0
+        invalid = False
 
         class InvalidCheck(Exception):
             pass
 
         def observe(example):
-            nonlocal drawn
+            nonlocal drawn, invalid
+            if invalid:
+                raise InvalidCheck()
             drawn += 1
             emit('example', id=identifier)
             try:
@@ -157,10 +170,12 @@ def accumulated_search(checks, namespace, signature, target, configuration):
                 key = json.dumps(wire, separators=(',', ':'), allow_nan=False)
             except (TypeError, ValueError, RecursionError) as error:
                 emit('result', id=identifier, status='ARTIFACT_CONTRACT', detail=type(error).__name__)
+                invalid = True
                 raise InvalidCheck() from error
             seen.add(sha256(key.encode()).digest())
             status = evaluate(check, wire, namespace, signature, searching=False, typed=True, target=target)
             if status not in {'PASS', 'FAIL', 'PRECONDITION_SKIPPED'}:
+                invalid = True
                 raise InvalidCheck()
 
         if not turn:
