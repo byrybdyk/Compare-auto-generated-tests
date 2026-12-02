@@ -77,7 +77,7 @@ def build_report(records, now=None):
         counts = defaultdict(int)
         for phase in phases:
             for name, value in phase.get('result', {}).get('counters', {}).items():
-                if name == 'generated_cases':
+                if name in {'generated_cases', 'valid_cases', 'generated_properties'}:
                     counts[name] = max(counts[name], value)
                 else:
                     counts[name] += value

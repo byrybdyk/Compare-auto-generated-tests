@@ -279,7 +279,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
                     raise ValueError('Artifact and execution protocol differ')
             except ValueError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from error
-            trace = CheckTrace(len(manifest['checks']) if manifest['method'] == 'A' and job.phase == 'evaluate' else 0)
+            trace = CheckTrace(len(manifest['checks']) if manifest['method'] == 'A' and job.phase == 'evaluate' else 0,
+                               accumulated=accumulated)
             if accumulated and searching:
                 trace.properties = {item['id']: {} for item in manifest['checks']}
             phases = {'evaluate', 'recheck'} if manifest['method'] == 'A' else {
