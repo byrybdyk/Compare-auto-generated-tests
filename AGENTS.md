@@ -4,6 +4,10 @@
 
 ## Agent skills
 
+### Generation-4
+
+Для задач #37–#44 сверяй `generation-4` с [передачей](HANDOFF.md) и [спецификацией](docs/generation-4.md). Технические запуски выполняй на Mock и синтетике по [инструкции](docs/generation-4-checks.md). Живой допуск требует отдельного разрешения. #31 и #16 проверяются на стабильной ветке `integration/v0.1`.
+
 ### Issue tracker
 
 Use GitHub Issues for `byrybdyk/Compare-auto-generated-tests`. See `docs/agents/issue-tracker.md`.
