@@ -11,7 +11,8 @@ type TestInput = {args: unknown[]; kwargs: Record<string, unknown>};
 type Candidate = {id: string; input: TestInput};
 type CaseResult = {id?: string; input?: TestInput; status: string; detail?: string};
 type Result = {status?: string; duration?: number; logs?: string; candidates?: (unknown[] | Candidate)[];
-  counters?: Record<string, number>; case_results?: CaseResult[]};
+  counters?: Record<string, number>; case_results?: CaseResult[];
+  properties?: Record<string, {examples?: number; unique_inputs?: number; reason: string}>};
 type Phase = {stage: string; revision?: string; phase?: string; arguments?: unknown[]; budget?: number;
   selection?: Candidate;
   result?: Result; buggy?: Result; fixed?: Result; exploration?: Result;
@@ -113,6 +114,11 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
           <strong>{phase.revision === 'buggy' ? 'Buggy' : 'Fixed'} / {phase.phase ?? phase.stage}</strong>
           {' · '}{phase.result?.status ?? 'UNKNOWN'}{' · '}{seconds(phase.result?.duration ?? null)}
           {phase.budget != null && <small> / {seconds(phase.budget)} budget</small>}
+          {!!Object.keys(phase.result?.properties ?? {}).length && <ul>
+            {Object.entries(phase.result?.properties ?? {}).map(([id, property]) =>
+              <li key={id}>{id} · {property.examples ?? 0} examples · {property.unique_inputs ?? 0} unique inputs
+                {' · '}{property.reason}</li>)}
+          </ul>}
           {(phase.selection || !!phase.arguments?.length || phase.result?.logs || !!phase.result?.case_results?.length) && <details>
             <summary>Inputs and logs</summary>
             {(phase.selection || !!phase.arguments?.length) && <pre>{JSON.stringify(phase.selection ?? phase.arguments, null, 2)}</pre>}

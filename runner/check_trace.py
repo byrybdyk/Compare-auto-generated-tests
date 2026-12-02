@@ -8,9 +8,18 @@ class CheckTrace:
         self.results = []
         self.faults = []
         self.returned = 0
+        self.properties = {}
+        self.repeat_findings = 0
 
     def observe(self, event, searching):
         kind = event['type']
+        counters = self.properties.get(event.get('id'))
+        if counters is not None:
+            if kind in {'property_started', 'property_progress', 'property_finished'}:
+                counters.update({key: value for key, value in event.items() if key not in {'type', 'id'}})
+            elif kind in {'example', 'started', 'result'}:
+                metric = event['status'] if kind == 'result' else kind
+                counters[metric] = counters.get(metric, 0) + 1
         if kind == 'example':
             self.counts['examples'] += 1
         elif kind == 'started':
@@ -44,6 +53,11 @@ class CheckTrace:
             reason = status if status not in {'PASS', 'FAIL'} else 'COMPLETED'
         elif status == 'INFRASTRUCTURE_ERROR':
             self.counts['technical_errors'] += 1
+        diagnostics = {}
+        if self.properties:
+            diagnostics = {'properties': {key: {'reason': reason if 'seed' in row else 'NOT_STARTED', **row}
+                                          for key, row in self.properties.items()},
+                           'repeat_findings': self.repeat_findings}
         return {'status': status, 'stop_reason': reason, 'completed_checks': self.counts['completed_checks'],
                 'counters': self.counts, 'case_results': self.results, 'candidates': candidates,
-                'complete': status in {'PASS', 'FAIL'} and not self.counts['unfinished_checks']}
+                'complete': status in {'PASS', 'FAIL'} and not self.counts['unfinished_checks'], **diagnostics}

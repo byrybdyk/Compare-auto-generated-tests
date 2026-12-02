@@ -22,7 +22,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import run_queue
+from app import accumulated_fixture, run_queue
 from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
@@ -96,7 +96,7 @@ def codex_provenance(profile):
 class RunSettings(BaseModel, extra="forbid"):
     provider: Literal["Mock", "Ollama", "Codex"] = "Mock"
     provenance: dict = Field(default_factory=dict)
-    defect: Literal["score-fixture", "youtube-dl-1"] = "score-fixture"
+    defect: Literal["score-fixture", "youtube-dl-1", "synthetic-typed"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout", "fixed_false_positive", "quota_recover",
                       "network_error", "authorization_error", "unknown_error", "incomplete", "local_unavailable", "slow_execution", "slow_checks"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
@@ -120,6 +120,10 @@ class RunSettings(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
+        if self.defect == 'synthetic-typed' and (
+                self.provider != 'Mock' or self.generation_profile != 'technical'
+                or self.scenario != 'success' or self.requirements != ['Full']):
+            raise ValueError('Generation-4 synthetic fixture requires technical Mock and Full')
         if self.provider != "Mock" and (self.defect != "youtube-dl-1" or self.scenario != "success"):
             raise ValueError("Real providers require the BugsInPy pilot and no Mock scenario")
         if self.scenario == 'slow_execution' and self.defect != 'score-fixture':
@@ -144,6 +148,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
     evaluations: dict[str, int] = {}
     protocol = settings.provenance.get('protocol_version')
     versioned = protocol in protocol_v2.SUPPORTED_PROTOCOLS
+    accumulated = protocol == protocol_v2.ACCUMULATED_PROTOCOL
 
     def require_active():
         if run_queue.cancelled(DATABASE, run_id):
@@ -174,8 +179,13 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             code, used = CodexProvider().generate(
                 context, budget, settings.methods[0], publish_generation, cancel, protocol=protocol)
         else:
-            provider = MockProvider(settings.scenario, run_queue.attempt_count(DATABASE, run_id))
-            code, used = provider.generate(context, budget, settings.methods[0], publish_generation, cancel)
+            if accumulated:
+                start = monotonic()
+                code = accumulated_fixture.artifact(settings.methods[0])
+                used = monotonic() - start
+            else:
+                provider = MockProvider(settings.scenario, run_queue.attempt_count(DATABASE, run_id))
+                code, used = provider.generate(context, budget, settings.methods[0], publish_generation, cancel)
         if not versioned and settings.defect == "youtube-dl-1" and used < budget:
             try:
                 check = read_check(code)
@@ -220,13 +230,13 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         if phase == 'evaluate':
             evaluations[revision] = evaluations.get(revision, 0) + 1
         recorded_phase = 'recheck' if phase == 'evaluate' and evaluations[revision] > 1 else phase
-        streaming = phase in {"search", "explore"}
+        streaming = accumulated or phase in {"search", "explore"}
         findings = []
         request = Request(
             "http://runner:8000/jobs/search" if streaming else "http://runner:8000/jobs",
             data=json.dumps({
                 "run_id": run_id, "defect": settings.defect, "revision": revision,
-                "environment": "python-3.7" if settings.defect == "youtube-dl-1" else "python-3.12",
+                "environment": "python-3.7" if settings.defect != "score-fixture" else "python-3.12",
                 "code": code, "budget": budget, "artifact_sha256": digest,
                 "phase": phase, "arguments": arguments if not versioned else None,
                 **({'protocol': protocol, 'selection': arguments,
@@ -253,6 +263,14 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                     if "result" in update:
                         return retain_phase({**update["result"], "candidates": findings, "streamed": True})
                     candidate = update["arguments"]
+                    if accumulated and 'check_result' in candidate:
+                        save(run_id, {'stage': 'check_result', 'revision': revision, 'phase': recorded_phase,
+                                      'artifact_sha256': digest, 'result': candidate['check_result']})
+                        continue
+                    if accumulated and 'property_progress' in candidate:
+                        save(run_id, {'stage': 'property_progress', 'revision': revision, 'phase': recorded_phase,
+                                      'artifact_sha256': digest, 'property': candidate['property_progress']})
+                        continue
                     findings.append(candidate)
                     publish({"stage": "counterexample" if phase == "search" else "exploration_finding",
                              "arguments": candidate['input']['args'] if versioned else candidate,
@@ -274,7 +292,13 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             event = {**event, "check": check}
         save(run_id, event)
 
-    if settings.defect == "youtube-dl-1":
+    if accumulated:
+        context = {'buggy_code': Path('/synthetic/measurements.py').read_text(encoding='utf-8'),
+                   'requirements': accumulated_fixture.REQUIREMENTS,
+                   'interface': vars(accumulated_fixture.TARGET)}
+        publish({'stage': 'context', **context})
+        run_versioned(settings.methods[0], context, settings.budget, generate, execute, publish, protocol=protocol)
+    elif settings.defect == "youtube-dl-1":
         buggy_code = Path("/pilot/buggy-context.txt").read_text(encoding="utf-8")
         requirements = (Path("/pilot") / f"{settings.requirements[0].lower()}.txt").read_text(encoding="utf-8")
         context = {"buggy_code": buggy_code, "requirements": requirements}
@@ -536,6 +560,8 @@ def start(settings: RunSettings):
         configuration['provenance'] = codex_provenance(settings.generation_profile)
     elif settings.provider == 'Ollama':
         configuration['provenance'] = ollama_provenance(settings.generation_profile)
+    elif settings.defect == 'synthetic-typed':
+        configuration['provenance'] = accumulated_fixture.PROVENANCE
     else:
         configuration['provenance'] = {}
     session_id, ids = run_queue.enqueue(DATABASE, configuration)
@@ -620,14 +646,33 @@ def export_session(session_id: str):
             if 'code' in event:
                 files[prefix + f'artifacts/{index}.py'] = event['code'].encode()
     files['runs.csv'] = table.getvalue().encode()
+    if protocol_v2.ACCUMULATED_PROTOCOL in protocols:
+        table = io.StringIO(newline='')
+        writer = csv.writer(table)
+        writer.writerow(['run_id', 'revision', 'phase', 'property_id', 'status', 'duration_seconds', 'diagnostics'])
+        for row in report['runs']:
+            if row['protocol_version'] != protocol_v2.ACCUMULATED_PROTOCOL:
+                continue
+            for entry in row['phases']:
+                result = entry['result']
+                prefix = [row['id'], entry['revision'], entry['phase']]
+                writer.writerow(prefix + ['', result['status'], result.get('duration'),
+                                          json.dumps(result.get('counters', {}))])
+                for key, counts in result.get('properties', {}).items():
+                    writer.writerow(prefix + [key, counts['reason'], '', json.dumps(counts)])
+        files['diagnostics.csv'] = table.getvalue().encode()
     # Standalone standard-library analysis of saved primary data. It never
     # imports or executes generated test artifacts or contacts a provider.
     for name in ['reporting', 'run_queue', 'method_a', 'protocol_v2', 'argument_wire']:
         files[f'analysis/app/{name}.py'] = Path(__file__).with_name(name + '.py').read_bytes()
     for path in Path(__file__).parent.glob('*.py'):
         files['source/app/' + path.name] = path.read_bytes()
-    for path in Path('/pilot').glob('*.txt'):
-        files['inputs/' + path.name] = path.read_bytes()
+    if protocol == protocol_v2.ACCUMULATED_PROTOCOL:
+        if Path('/synthetic/measurements.py').exists():
+            files['inputs/measurements.py'] = Path('/synthetic/measurements.py').read_bytes()
+    else:
+        for path in Path('/pilot').glob('*.txt'):
+            files['inputs/' + path.name] = path.read_bytes()
     files['analysis/app/__init__.py'] = b''
     files['recompute.py'] = b"import json,sys\nfrom pathlib import Path\nroot=Path(__file__).resolve().parent\nsys.path.insert(0,str(root/'analysis'))\nfrom app.reporting import build_report\np=json.loads((root/'primary.json').read_text(encoding='utf-8'))\nprint(json.dumps(build_report(p['records'],now=p['captured_at']),ensure_ascii=False,sort_keys=True))\n"
     for path in Path('/reproducibility').glob('*'):

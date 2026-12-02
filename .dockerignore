@@ -3,6 +3,7 @@
 !compose.yaml
 !docs/experiment-decisions.md
 !checks/ollama-container/serve.sh
+!checks/typed-admission/measurements.py
 !app/**
 !runner/**
 !ui/**

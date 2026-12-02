@@ -1,5 +1,5 @@
 """Descriptive protocol v0.1 aggregation from retained primary events only."""
-from app.protocol_v2 import SUPPORTED_PROTOCOLS
+from app.protocol_v2 import ACCUMULATED_PROTOCOL, SUPPORTED_PROTOCOLS
 from collections import defaultdict
 from datetime import datetime
 from statistics import mean
@@ -116,6 +116,16 @@ def build_report(records, now=None):
                'quota': {'interruptions': len(waits), 'wait_seconds': sum(closed) + open_wait,
                          'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits},
                'events': events}
+        if row['protocol_version'] == ACCUMULATED_PROTOCOL:
+            available = max(0, settings.get('budget', 120) - (generation or 0)) if generation is not None else None
+            row['execution_budget'] = {
+                'T': settings.get('budget', 120), 'G': generation, 'available_per_revision': available,
+                'llm_requests': sum(event.get('event', {}).get('type') == 'request' for event in events),
+                'revision_seconds': {
+                    revision: sum(event['result'].get('duration', 0) for event in phases
+                                  if event.get('revision') == revision)
+                    for revision in ('buggy', 'fixed')},
+            }
         rows.append(row)
         grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'],
                  row['protocol_version'], row['classification_version'], settings.get('generation_profile'),

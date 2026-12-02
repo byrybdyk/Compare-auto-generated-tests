@@ -5,6 +5,12 @@ import json
 import random
 import sys
 from contextlib import redirect_stdout
+from hashlib import sha256
+
+
+PROPERTY_EXAMPLES = 10_000
+PROPERTY_CHUNK = 32
+PROPERTY_SCHEDULE = 'round-robin-sha256-1'
 
 
 def emit(event_type, **data):
@@ -30,7 +36,7 @@ def normalize(example):
     return normalized
 
 
-def evaluate(check, example, namespace, signature, searching, typed=False):
+def evaluate(check, example, namespace, signature, searching, typed=False, *, target=None):
     identifier = check['id']
     if searching:
         emit('example', id=identifier)
@@ -70,12 +76,20 @@ def evaluate(check, example, namespace, signature, searching, typed=False):
             if not verdict:
                 return finish('PRECONDITION_SKIPPED', input=example)
     except (Exception, SystemExit) as error:
-        return finish('EXECUTION_EXCEPTION', input=example, detail=type(error).__name__)
+        status = 'PRECONDITION_EXCEPTION' if target is not None else 'EXECUTION_EXCEPTION'
+        return finish(status, input=example, detail=type(error).__name__)
     emit('started', id=identifier, input=example)
     try:
         verdict = oracle(*args, **kwargs)
     except (Exception, SystemExit) as error:
-        return finish('EXECUTION_EXCEPTION', input=example, detail=type(error).__name__, check_started=True)
+        status = 'EXECUTION_EXCEPTION'
+        if target is not None:
+            target_code = getattr(target, '__code__', None)
+            trace = error.__traceback__
+            while trace is not None and trace.tb_frame.f_code is not target_code:
+                trace = trace.tb_next
+            status = 'TARGET_EXCEPTION' if trace is not None else 'ORACLE_EXCEPTION_UNATTRIBUTED'
+        return finish(status, input=example, detail=type(error).__name__, check_started=True)
     if not isinstance(verdict, bool):
         return finish('ARTIFACT_CONTRACT', input=example, detail='Oracle must return bool', check_started=True)
     return finish('PASS' if verdict else 'FAIL', input=example, check_started=True)
@@ -112,13 +126,86 @@ def search(check, namespace, signature, seed, typed=False):
         emit('result', id=check['id'], status='EXECUTION_EXCEPTION', detail=type(error).__name__)
 
 
+def property_seed(*scope):
+    payload = json.dumps([PROPERTY_SCHEDULE, *scope], separators=(',', ':')).encode()
+    return int.from_bytes(sha256(payload).digest()[:16], 'big')
+
+
+def accumulated_search(checks, namespace, signature, target, configuration):
+    from collections import deque
+    from hypothesis import Phase, given, seed, settings
+    from hypothesis.strategies import SearchStrategy
+
+    pending = deque((check, property_seed(configuration['seed'], configuration['phase'], check['id']),
+                     0, 0, set()) for check in checks)
+    while pending:
+        check, base_seed, turn, total, seen = pending.popleft()
+        identifier = check['id']
+        chunk_seed = property_seed(base_seed, turn)
+        quota = min(PROPERTY_CHUNK, PROPERTY_EXAMPLES - total)
+        drawn = 0
+        previous = len(seen)
+
+        class InvalidCheck(Exception):
+            pass
+
+        def observe(example):
+            nonlocal drawn
+            drawn += 1
+            emit('example', id=identifier)
+            try:
+                wire = encode_call(example)
+                key = json.dumps(wire, separators=(',', ':'), allow_nan=False)
+            except (TypeError, ValueError, RecursionError) as error:
+                emit('result', id=identifier, status='ARTIFACT_CONTRACT', detail=type(error).__name__)
+                raise InvalidCheck() from error
+            seen.add(sha256(key.encode()).digest())
+            status = evaluate(check, wire, namespace, signature, searching=False, typed=True, target=target)
+            if status not in {'PASS', 'FAIL', 'PRECONDITION_SKIPPED'}:
+                raise InvalidCheck()
+
+        if not turn:
+            emit('property_started', id=identifier, seed=base_seed)
+        reason = None
+        try:
+            strategy = namespace[check['strategy']]()
+            if not isinstance(strategy, SearchStrategy):
+                raise TypeError('Expected a Hypothesis strategy')
+            exercise = given(strategy)(observe)
+            exercise = settings(max_examples=quota, database=None, deadline=None,
+                                phases=(Phase.generate,), report_multiple_bugs=False)(exercise)
+            seed(chunk_seed)(exercise)()
+        except InvalidCheck:
+            reason = 'CHECK_ERROR'
+        except (Exception, SystemExit) as error:
+            reason = 'STRATEGY_ERROR'
+            emit('result', id=identifier, status='STRATEGY_ERROR', detail=type(error).__name__)
+        total += drawn
+        if reason is None:
+            if total >= PROPERTY_EXAMPLES:
+                reason = 'EXAMPLE_LIMIT'
+            elif drawn < quota:
+                reason = 'STRATEGY_EXHAUSTED'
+            elif len(seen) == previous:
+                reason = 'NO_NEW_INPUTS'
+        if reason is None:
+            if (turn + 1) % 8 == 0:
+                emit('property_progress', id=identifier, examples=total, unique_inputs=len(seen))
+            pending.append((check, base_seed, turn + 1, total, seen))
+        else:
+            emit('property_finished', id=identifier, seed=base_seed,
+                 examples=total, unique_inputs=len(seen), reason=reason)
+
+
 def run(code, configuration):
     namespace = {}
     manifest = configuration['manifest']
-    typed = manifest['version'] == 'checks-3'
+    accumulated = manifest['version'] == 'checks-4'
+    typed = manifest['version'] in {'checks-3', 'checks-4'}
     target = manifest['target']
     try:
-        signature = inspect.signature(getattr(importlib.import_module(target['module']), target['name']))
+        function = getattr(importlib.import_module(target['module']), target['name'])
+        signature = inspect.signature(function)
     except ImportError as error:
         status = 'TARGET_INTERFACE_MISSING' if getattr(error, 'name', None) == target['module'] else 'INFRASTRUCTURE_ERROR'
         emit('fault', status=status, detail=str(error))
@@ -134,6 +221,9 @@ def run(code, configuration):
     selection = configuration['selection']
     searching = configuration['phase'] in {'search', 'explore'}
     checks = manifest['checks']
+    if accumulated and searching:
+        accumulated_search(checks, namespace, signature, function, configuration)
+        return
     if selection is not None:
         checks = [check for check in checks if check['id'] == selection['id']]
         if not checks:
@@ -146,7 +236,8 @@ def run(code, configuration):
             example = selection['input'] if selection is not None else {
                 'args': check['args'], 'kwargs': check['kwargs'],
             }
-            evaluate(check, example, namespace, signature, searching=False, typed=typed)
+            evaluate(check, example, namespace, signature, searching=False, typed=typed,
+                     target=function if accumulated else None)
 
 
 if __name__ == '__main__':

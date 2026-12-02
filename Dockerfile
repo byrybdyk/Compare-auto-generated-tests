@@ -27,4 +27,5 @@ COPY runner/evaluator_v2.py runner/check_trace.py app/argument_wire.py /reproduc
 COPY pilots/youtube-dl-1/Dockerfile /reproducibility/pilot-Dockerfile
 COPY checks/ollama-container/serve.sh /reproducibility/serve.sh
 COPY pilots/youtube-dl-1/buggy-context.txt pilots/youtube-dl-1/full.txt pilots/youtube-dl-1/short.txt /pilot/
+COPY checks/typed-admission/measurements.py /synthetic/measurements.py
 CMD ["uvicorn", "app.web:app", "--host", "0.0.0.0", "--port", "8000"]

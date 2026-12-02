@@ -28,6 +28,9 @@ type Event = {
   reproduction?: string;
   fixed_reproduction?: string;
   metrics?: {D: number | string; F: number | string};
+  revision?: string;
+  phase?: string;
+  property?: {id: string; examples?: number; unique_inputs?: number; reason?: string};
 };
 
 type RunSummary = {
@@ -382,7 +385,19 @@ function App() {
         Model {events[0].settings.provenance.model} / digest {events[0].settings.provenance.digest}
         {" / "}{events[0].settings.provenance.prompt_version}
       </p>}
-      {events.map((event, index) => <article key={index}>
+      {(() => {
+        const progress = new Map<string, NonNullable<Event["property"]>>();
+        for (const event of events) {
+          if (event.property) progress.set(`${event.revision} / ${event.phase} / ${event.property.id}`, event.property);
+        }
+        return progress.size > 0 && <ul aria-label="Property progress">
+          {[...progress].map(([label, property]) => <li key={label}>
+            {label} · {property.examples ?? 0} examples · {property.unique_inputs ?? 0} unique inputs
+            {property.reason && <> · {property.reason}</>}
+          </li>)}
+        </ul>;
+      })()}
+      {events.filter(event => !["property_progress", "check_result"].includes(event.stage)).map((event, index) => <article key={index}>
         <h2>{event.stage}</h2>
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}
         {event.code && <pre>{event.code}</pre>}

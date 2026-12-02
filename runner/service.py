@@ -14,7 +14,9 @@ from pydantic import BaseModel, Field
 from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE
 from app.argument_wire import decode_call
-from app.protocol_v2 import SUPPORTED_PROTOCOLS, TYPED_ARTIFACT, TYPED_PROTOCOL, argument_pair, read_artifact
+from app.protocol_v2 import (ACCUMULATED_PROTOCOL, ACCUMULATED_MAX_ARTIFACT_BYTES,
+                             PROTOCOL_ARTIFACTS, SUPPORTED_PROTOCOLS, TYPED_PROTOCOL,
+                             VERSION, argument_pair, read_artifact)
 from runner.check_trace import CheckTrace
 
 app = FastAPI()
@@ -94,11 +96,11 @@ class TestJob(BaseModel, extra="forbid"):
     revision: Literal["buggy", "fixed"]
     environment: Literal["python-3.12", "python-3.7"]
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-    code: str = Field(min_length=1, max_length=16_384)
+    code: str = Field(min_length=1, max_length=ACCUMULATED_MAX_ARTIFACT_BYTES)
     budget: float = Field(gt=0, allow_inf_nan=False)
     phase: Literal["evaluate", "search", "recheck", "replay", "explore", "explore_recheck"] = "evaluate"
     arguments: list | None = None
-    protocol: Literal['generation-2', 'generation-3'] | None = None
+    protocol: Literal['generation-2', 'generation-3', 'generation-4'] | None = None
     selection: dict | None = None
     hypothesis_seed: int = 0
 
@@ -193,7 +195,7 @@ async def submit(job: TestJob):
 
 @app.post("/jobs/search")
 async def submit_search(job: TestJob):
-    if job.phase not in {"search", "explore"}:
+    if job.phase not in {"search", "explore"} and job.protocol != ACCUMULATED_PROTOCOL:
         raise HTTPException(status_code=422, detail="Search phase required")
 
     async def events():
@@ -237,6 +239,7 @@ async def execute(job: TestJob, on_candidate: Callable[[list], None] | None = No
 
 
 async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | None = None):
+    accumulated = job.protocol == ACCUMULATED_PROTOCOL
     candidates: dict[str, list] = {}
     completed_checks = 0
     searching = job.phase in {"search", "explore"}
@@ -247,13 +250,17 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         completed_checks += 1
 
     def remember(arguments: list) -> None:
-        key = json.dumps(arguments, sort_keys=job.protocol != TYPED_PROTOCOL)
+        key = json.dumps(arguments, sort_keys=job.protocol not in {TYPED_PROTOCOL, ACCUMULATED_PROTOCOL})
         if key not in candidates:
             candidates[key] = arguments
             if on_candidate is not None:
                 on_candidate(arguments)
     if sha256(job.code.encode()).hexdigest() != job.artifact_sha256:
         raise HTTPException(status_code=422, detail="Artifact checksum mismatch")
+    if not accumulated and len(job.code) > 16_384:
+        raise HTTPException(status_code=422, detail="Legacy job code exceeds character limit")
+    if accumulated and job.defect != 'synthetic-typed':
+        raise HTTPException(status_code=422, detail="Generation-4 currently accepts technical fixtures only")
     if (job.defect, job.revision, job.environment) == ("score-fixture", "buggy", "python-3.12"):
         image = PYTHON_IMAGE
         program = BUGGY_CODE + job.code
@@ -267,12 +274,14 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         if job.protocol in SUPPORTED_PROTOCOLS:
             try:
                 manifest = read_artifact(program)
-                typed = job.protocol == TYPED_PROTOCOL
-                if typed != (manifest['version'] == TYPED_ARTIFACT):
+                typed = job.protocol != VERSION
+                if manifest['version'] != PROTOCOL_ARTIFACTS[job.protocol]:
                     raise ValueError('Artifact and execution protocol differ')
             except ValueError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from error
             trace = CheckTrace(len(manifest['checks']) if manifest['method'] == 'A' and job.phase == 'evaluate' else 0)
+            if accumulated and searching:
+                trace.properties = {item['id']: {} for item in manifest['checks']}
             phases = {'evaluate', 'recheck'} if manifest['method'] == 'A' else {
                 'search', 'explore', 'replay', 'recheck', 'explore_recheck',
             }
@@ -324,6 +333,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
     else:
         raise HTTPException(status_code=422, detail="Unsupported evaluation environment")
     name = f"compare-v01-{uuid4().hex}"
+    creation_started = monotonic()
     create = await asyncio.create_subprocess_exec(
         "docker", "create", "-i", "--name", name, "--pull", "never",
         '--label', 'benchmark.managed=v0.1', '--label', 'benchmark.run_id=' + job.run_id,
@@ -335,9 +345,10 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        if await asyncio.wait_for(asyncio.shield(create.wait()), 10) != 0:
+        create_budget = min(10, max(0.001, job.budget - (monotonic() - creation_started))) if accumulated else 10
+        if await asyncio.wait_for(asyncio.shield(create.wait()), create_budget) != 0:
             raise HTTPException(status_code=503, detail="Container creation failed")
-    except BaseException:
+    except BaseException as error:
         if create.returncode is None:
             try:
                 await asyncio.wait_for(create.wait(), 5)
@@ -345,9 +356,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
                 create.kill()
                 await asyncio.wait_for(create.wait(), 2)
         await docker_control('rm', '-f', name)
+        if accumulated and isinstance(error, TimeoutError):
+            return {'status': 'TIMEOUT', 'stop_reason': 'CONTAINER_CREATE_TIMEOUT',
+                    'duration': monotonic() - creation_started, 'candidates': [], 'completed_checks': 0}
         raise
     started = monotonic()
-    deadline = asyncio.get_running_loop().time() + job.budget
+    deadline = (creation_started if accumulated else started) + job.budget
     output = bytearray()
     errors = bytearray()
     process = None
@@ -356,17 +370,31 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
 
     def observe(event):
         trace.observe(event, searching)
+        if accumulated and not searching and event['type'] in {'result', 'fault'} and on_candidate is not None:
+            on_candidate({'check_result': event})
+        if accumulated and event['type'] in {'property_progress', 'property_finished'} and on_candidate is not None:
+            on_candidate({'property_progress': {'id': event['id'], **trace.properties[event['id']]}})
         if searching and event['type'] == 'result' and event['status'] == 'FAIL':
             finding = {'id': event['id'], 'input': event['input']}
-            if job.protocol == TYPED_PROTOCOL:
+            if job.protocol in {TYPED_PROTOCOL, ACCUMULATED_PROTOCOL}:
                 check = next(check for check in manifest['checks'] if check['id'] == event['id'])
                 identity = json.dumps(finding, separators=(',', ':'), allow_nan=False)
                 finding.update(counterexample_id=sha256((job.run_id + job.phase + identity).encode()).hexdigest(),
                                seed=job.hypothesis_seed, artifact_sha256=job.artifact_sha256,
                                preconditions=check['preconditions'], oracle=check['oracle'],
                                reason='ORACLE_REJECTED', reproduction='NOT_RECHECKED')
+            if accumulated:
+                if identity in accumulated_findings:
+                    trace.repeat_findings += 1
+                    trace.properties[event['id']]['repeat_findings'] = (
+                        trace.properties[event['id']].get('repeat_findings', 0) + 1)
+                    return
+                accumulated_findings.add(identity)
+                finding.update(seed=trace.properties[event['id']]['seed'], ordinal=len(accumulated_findings),
+                               elapsed_ms=round((monotonic() - creation_started) * 1000))
             remember(finding)
 
+    accumulated_findings = set()
     try:
         if job.run_id in INTERRUPTED:
             return {'status': 'CANCELLED', 'logs': '', 'duration': 0, 'candidates': [], 'completed_checks': 0}
@@ -445,4 +473,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list], None] | No
               "stdout": stdout, "stderr": stderr, "exit_code": status}
     if trace is not None:
         result.update(trace.summarize(outcome, reason, result['candidates']))
+    if accumulated:
+        result['duration'] = monotonic() - creation_started
+        result['container_create_seconds'] = started - creation_started
+        result['process_seconds'] = duration
     return result

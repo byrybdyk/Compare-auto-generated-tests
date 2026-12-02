@@ -2,11 +2,13 @@
 from hashlib import sha256
 from time import monotonic
 
-from app.protocol_v2 import CLASSIFICATION_VERSION, TYPED_EXECUTION, TYPED_PROTOCOL, canonical
+from app.protocol_v2 import (ACCUMULATED_EXECUTION, ACCUMULATED_PROTOCOL, CLASSIFICATION_VERSION,
+                             TYPED_EXECUTION, TYPED_PROTOCOL, canonical)
 
 DEFINITE_MODEL_FAILURES = {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'}
 SUBSTANTIVE = {'PASS', 'FAIL'}
 STOPPED = {'TIMEOUT', 'INFRASTRUCTURE_ERROR', 'CANCELLED', 'EXECUTION_EXCEPTION'}
+CLASSIFICATIONS = {TYPED_PROTOCOL: TYPED_EXECUTION, ACCUMULATED_PROTOCOL: ACCUMULATED_EXECUTION}
 
 
 def input_key(case):
@@ -28,8 +30,9 @@ class Evaluation:
         self.budgets = {'buggy': budget, 'fixed': budget}
         self.execute = execute
         self.publish = publish
-        self.typed = protocol == TYPED_PROTOCOL
-        self.classification = TYPED_EXECUTION if self.typed else CLASSIFICATION_VERSION
+        self.accumulated = protocol == ACCUMULATED_PROTOCOL
+        self.typed = protocol in CLASSIFICATIONS
+        self.classification = CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
         self.code = code
         self.digest = sha256(code.encode()).hexdigest()
         self.outcomes = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
@@ -42,6 +45,8 @@ class Evaluation:
         start = monotonic()
         result = self.execute(revision, self.code, self.digest, left, phase, case)
         used = result.get('duration')
+        if self.accumulated:
+            used = max(monotonic() - start, used or 0)
         self.budgets[revision] = max(0, left - (used if isinstance(used, (int, float)) else monotonic() - start))
         return result
 
@@ -60,7 +65,7 @@ class Evaluation:
                       'input': case['input'], 'arguments': case['input']['args'],
                       'artifact_sha256': self.digest, 'reproduction': status,
                       **({'counterexample_id': case['counterexample_id']} if 'counterexample_id' in case else {})})
-        return status != 'UNSTABLE'
+        return status == 'REPRODUCED' if self.accumulated else status != 'UNSTABLE'
 
     def tag_transfer(self, result, case):
         if result['status'] in {'ARGUMENT_INCOMPATIBLE', 'TARGET_INTERFACE_MISSING'}:
@@ -123,11 +128,13 @@ class Evaluation:
         replays = []
         pending = False
         fixed_replays_complete = True
+        replay_interrupted = False
         buggy_confirmations = [self.confirmed('buggy', case) for case in candidates] if self.typed else []
         fixed_failures = []
         for index, case in enumerate(candidates):
             reliable = buggy_confirmations[index] if self.typed else self.confirmed('buggy', case)
             replay = self.phase('fixed', 'replay', selection(case))
+            replay_interrupted |= replay['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
             self.tag_transfer(replay, case)
             outcome = check_status(replay)
             fixed_failure = outcome == 'FAIL' and not self.typed and self.confirmed('fixed', case, 'replay')
@@ -148,7 +155,8 @@ class Evaluation:
             else:
                 pending = True
                 fixed_replays_complete = False
-        explore = self.phase('fixed', 'explore')
+        explore = ({'status': 'NOT_RUN', 'stop_reason': 'REPLAY_INCOMPLETE', 'completed_checks': 0}
+                   if self.accumulated and replay_interrupted else self.phase('fixed', 'explore'))
         exploration_failures = explore.get('candidates', [])
         unstable = False
         for case in exploration_failures:
@@ -178,7 +186,7 @@ class Evaluation:
 def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None):
     publish({'stage': 'generation', 'budget': budget})
     code, used = generate(context, budget)
-    classification = TYPED_EXECUTION if protocol == TYPED_PROTOCOL else CLASSIFICATION_VERSION
+    classification = CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
     if used >= budget:
         publish({'stage': 'completed', 'reason': 'BUDGET_EXHAUSTED',
                  'classification_version': classification, 'metrics': {'D': 0, 'F': 'UNKNOWN'}})
