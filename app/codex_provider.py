@@ -16,7 +16,8 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Requ
 from uuid import UUID, uuid4
 
 from app.llm_provider import GenerationFailure
-from app.protocol_v2 import (ARTIFACT_VERSION, PROMPTS, PROMPT_VERSION, TYPED_ARTIFACT,
+from app.protocol_v2 import (ACCUMULATED_ARTIFACT, ACCUMULATED_PROMPT, ACCUMULATED_PROMPTS,
+                             ACCUMULATED_PROTOCOL, ARTIFACT_VERSION, PROMPTS, PROMPT_VERSION, TYPED_ARTIFACT,
                              TYPED_PROMPT, TYPED_PROMPTS, TYPED_PROTOCOL, Target,
                              build_artifact, content_hash, response_schema)
 
@@ -67,7 +68,7 @@ class InterruptibleHTTPS(HTTPSHandler):
         return response
 
 
-def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None]) -> str:
+def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None], *, retain_errors=False) -> str:
     started = False
     for line in lines:
         try:
@@ -82,6 +83,8 @@ def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None]) -> s
                 raise GenerationFailure("MODEL_MISMATCH")
             started = True
         elif kind == "error":
+            if retain_errors:
+                publish(event)
             code = event.get("code")
             raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "PROVIDER_ERROR")
         elif kind == "interrupted":
@@ -200,9 +203,13 @@ class CodexProvider:
 
     def generate(self, context, budget, method, publish, cancel=None, *, versioned=False, protocol=None):
         typed = protocol == TYPED_PROTOCOL
-        versioned = versioned or typed
-        prompts = TYPED_PROMPTS if typed else PROMPTS
-        prompt_version = TYPED_PROMPT if typed else PROMPT_VERSION
+        accumulated = protocol == ACCUMULATED_PROTOCOL
+        versioned = versioned or typed or accumulated
+        prompts, prompt_version, artifact_version = (
+            (ACCUMULATED_PROMPTS, ACCUMULATED_PROMPT, ACCUMULATED_ARTIFACT) if accumulated else
+            (TYPED_PROMPTS, TYPED_PROMPT, TYPED_ARTIFACT) if typed else
+            (PROMPTS, PROMPT_VERSION, ARTIFACT_VERSION)
+        )
         start = monotonic()
         deadline = start + budget
         identifier = uuid4().hex
@@ -235,7 +242,7 @@ class CodexProvider:
                         raise ValueError("Empty Buggy or requirements")
                 except (TypeError, ValueError) as error:
                     raise GenerationFailure("INVALID_CONTEXT") from error
-                schema = response_schema(method)
+                schema = response_schema(method, artifact_version)
                 requirements = (
                     prompts[method] + "\n\nPublic interface: " + json.dumps(context["interface"])
                     + "\n\n" + context["requirements"]
@@ -261,7 +268,7 @@ class CodexProvider:
                 def in_budget(event):
                     remaining()
                     publish(event)
-                code = consume_events(stream, in_budget)
+                code = consume_events(stream, in_budget, retain_errors=accumulated)
         except (GenerationFailure, TimeoutError, OSError, HTTPException) as exc:
             if cancel is not None and cancel.is_set():
                 raise GenerationFailure('CANCELLED') from exc
@@ -288,8 +295,7 @@ class CodexProvider:
         remaining()
         if versioned:
             try:
-                code = build_artifact(json.loads(code), method, target,
-                                      artifact_version=TYPED_ARTIFACT if typed else ARTIFACT_VERSION)
+                code = build_artifact(json.loads(code), method, target, artifact_version=artifact_version)
             except (TypeError, ValueError) as error:
                 publish({'type': 'artifact_rejected', 'detail': str(error)})
                 raise GenerationFailure('ARTIFACT_CONTRACT') from error
