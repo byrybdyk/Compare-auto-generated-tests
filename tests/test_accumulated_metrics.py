@@ -1,6 +1,7 @@
 import unittest
 
-from app.accumulated_metrics import metrics_from_evidence
+from app.accumulated_metrics import incomplete_delivery, metrics_from_evidence
+from app.reporting import build_report
 
 
 def phase(revision, name, status='PASS', completed=1, **fields):
@@ -9,6 +10,33 @@ def phase(revision, name, status='PASS', completed=1, **fields):
 
 
 class AccumulatedMetricsTests(unittest.TestCase):
+    def test_incomplete_delivery_blocks_negatives_and_marks_report_intermediate(self):
+        queued = {'stage': 'queued', 'settings': {'provenance': {'protocol_version': 'generation-4'}}}
+        search = phase('buggy', 'search')
+        explore = phase('fixed', 'explore')
+        start = {key: value for key, value in explore.items() if key != 'result'}
+        start['stage'] = 'phase_started'
+        for interrupted in ([start], [start, phase('fixed', 'explore', observation_delivery_incomplete=True)]):
+            events = [queued, search, *interrupted, {'stage': 'completed', 'metrics': {'D': 0, 'F': 0}}]
+            self.assertTrue(incomplete_delivery(events))
+            report = build_report([{'id': 'case', 'status': 'COMPLETED', 'events': events,
+                                    'settings': {**queued['settings'], 'methods': ['C'], 'requirements': ['Full']}}])
+            self.assertTrue(report['intermediate'])
+            self.assertTrue(report['runs'][0]['observation_delivery_incomplete'])
+            self.assertEqual(report['runs'][0]['metrics'], {'D': 'UNKNOWN', 'F': 'UNKNOWN'})
+
+    def test_incomplete_delivery_retains_prior_positive_but_rejects_pending_replay(self):
+        case = {'id': 'property', 'input': {'args': [1], 'kwargs': {}}}
+        recheck = {**phase('buggy', 'recheck', 'FAIL'), 'selection': case}
+        fixed_recheck = {**phase('fixed', 'explore_recheck', 'FAIL'), 'selection': case}
+        replay = {**phase('fixed', 'replay'), 'selection': case}
+        observation = {**replay, 'stage': 'check_result', 'result': {**case, 'status': 'PASS'}}
+        start = {**replay, 'stage': 'phase_started'}
+        lost = phase('fixed', 'explore', 'INFRASTRUCTURE_ERROR', observation_delivery_incomplete=True)
+        self.assertEqual(metrics_from_evidence([recheck, start, observation]), {'D': 'UNKNOWN', 'F': 'UNKNOWN'})
+        self.assertEqual(metrics_from_evidence([recheck, start, observation, replay, fixed_recheck, lost]),
+                         {'D': 1, 'F': 1})
+
     def test_negatives_require_phase_evidence_and_ignore_saved_values(self):
         claimed = {'stage': 'completed', 'metrics': {'D': 1, 'F': 0}}
         search = phase('buggy', 'search')

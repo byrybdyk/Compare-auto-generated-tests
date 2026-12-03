@@ -22,6 +22,7 @@ type RunEvent = {stage: string; revision?: string; arguments?: unknown[]; check?
   requirements?: string; case_id?: string; input?: TestInput;
   event?: {type: string; prompt?: string; schema?: unknown; cache_reset?: {model_unloaded: boolean; seconds: number}}; code?: string};
 type Run = {id: string; number: number; provider: string; method: string; requirements: string;
+  observation_delivery_incomplete?: boolean;
   protocol_version?: string; classification_version?: string; execution_counters?: Record<string, number>;
   settings?: {repeat_index?: number; seeds?: Record<string, number>};
   status: string; reason: string | null; generation_seconds: number | null; phase_seconds: number | null;
@@ -88,6 +89,7 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
         <div><dt>Attempts</dt><dd>{run.attempts}</dd></div>
       </dl>
       {run.elapsed_seconds == null && recorded != null && <small>Recorded time sums available phase durations.</small>}
+      {run.observation_delivery_incomplete && <p role="status">Primary evidence delivery incomplete</p>}
       {!!Object.keys(run.execution_counters ?? {}).length && <>
         <h3>Execution counts</h3>
         <dl className="report-timing">{Object.entries(run.execution_counters ?? {}).map(([key, value]) =>

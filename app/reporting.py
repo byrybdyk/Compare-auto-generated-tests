@@ -5,6 +5,7 @@ from datetime import datetime
 from statistics import mean
 
 from app.run_queue import preserved_metrics
+from app.accumulated_metrics import incomplete_delivery
 
 VERSION = 1
 
@@ -52,7 +53,7 @@ def partial_phases(events):
         stage = event['stage']
         if stage in {'counterexample', 'exploration_finding'}:
             scope = ('buggy', 'search') if stage == 'counterexample' else ('fixed', 'explore')
-        elif stage in {'phase_result', 'check_result', 'property_progress'}:
+        elif stage in {'phase_started', 'phase_result', 'check_result', 'property_progress'}:
             scope = (event['revision'], event['phase'])
         else:
             continue
@@ -73,7 +74,7 @@ def partial_phases(events):
                 counts['precondition_skips'] += 1
             else:
                 counts['technical_errors'] += 1
-        else:
+        elif stage in {'counterexample', 'exploration_finding'}:
             counts['counterexamples'] += 1
     result = []
     for (revision, phase), (counts, properties) in pending.items():
@@ -81,7 +82,7 @@ def partial_phases(events):
             for name, field in (('examples', 'examples'), ('started_checks', 'started'),
                                 ('precondition_skips', 'PRECONDITION_SKIPPED'),
                                 ('passes', 'PASS'), ('failures', 'FAIL')):
-                counts[name] += sum(row.get(field, 0) for row in properties.values())
+                counts[name] = max(counts[name], sum(row.get(field, 0) for row in properties.values()))
             counts['completed_checks'] = counts['passes'] + counts['failures']
         result.append({'stage': 'phase_partial', 'revision': revision, 'phase': phase,
                        'result': {'status': 'PARTIAL', 'counters': dict(counts),
@@ -163,6 +164,7 @@ def build_report(records, now=None):
                          'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits},
                'events': events}
         if row['protocol_version'] == ACCUMULATED_PROTOCOL:
+            row['observation_delivery_incomplete'] = incomplete_delivery(events)
             available = max(0, settings.get('budget', 120) - (generation or 0)) if generation is not None else None
             row['execution_budget'] = {
                 'T': settings.get('budget', 120), 'G': generation, 'available_per_revision': available,
@@ -176,7 +178,7 @@ def build_report(records, now=None):
         grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'],
                  row['protocol_version'], row['classification_version'], settings.get('generation_profile'),
                  row['configuration_id'])].append(row)
-    intermediate = any(row['status'] != 'COMPLETED' for row in rows)
+    intermediate = any(row['status'] != 'COMPLETED' or row.get('observation_delivery_incomplete') for row in rows)
     groups = []
     for key, planned in grouped.items():
         started = [row for row in planned if row['started']]

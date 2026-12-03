@@ -249,6 +249,13 @@ async function runChecks() {
     assert.ok(limits.result?.rateLimits, "Account rate-limit query must return a snapshot");
     snapshot = limits.result.rateLimits;
     console.log("Account rate-limit snapshot received.");
+    if (gatewayReady) {
+      const windows = [snapshot.primary, snapshot.secondary].filter(Boolean).map(window => ({
+        usedPercent: window.usedPercent, windowDurationMins: window.windowDurationMins,
+        resetsAt: window.resetsAt,
+      }));
+      console.log(JSON.stringify({type: "quota_snapshot", windows}));
+    }
   } else {
     assert.equal(account.result.account, null);
     assert.equal(account.result.requiresOpenaiAuth, !offlineTools);

@@ -4,6 +4,9 @@
 !docs/experiment-decisions.md
 !checks/ollama-container/serve.sh
 !checks/typed-admission/measurements.py
+!checks/generation-4-admission/candidate-configuration.json
+!checks/generation-4-admission/technical/*.json
+!checks/generation-4-admission/control/*.json
 !app/**
 !runner/**
 !ui/**

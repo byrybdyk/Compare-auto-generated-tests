@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from app.admission_fixtures import FIXTURES
 from hashlib import sha256
 from pathlib import Path
 from time import monotonic
@@ -92,7 +93,8 @@ print("Pilot check passed.")
 
 class TestJob(BaseModel, extra="forbid"):
     run_id: str = Field(pattern=r"^[a-f0-9]{32}$")
-    defect: Literal["score-fixture", "youtube-dl-1", "synthetic-protocol", "synthetic-admission", "synthetic-typed"]
+    defect: Literal["score-fixture", "youtube-dl-1", "synthetic-protocol", "synthetic-admission", "synthetic-typed",
+                    "intervals", "reservations", "route_weight", "journal"]
     revision: Literal["buggy", "fixed"]
     environment: Literal["python-3.12", "python-3.7"]
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
@@ -267,16 +269,18 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
         raise HTTPException(status_code=422, detail="Artifact checksum mismatch")
     if not accumulated and len(job.code) > 16_384:
         raise HTTPException(status_code=422, detail="Legacy job code exceeds character limit")
-    if accumulated and job.defect != 'synthetic-typed':
+    if accumulated and job.defect != 'synthetic-typed' and job.defect not in FIXTURES:
         raise HTTPException(status_code=422, detail="Generation-4 currently accepts technical fixtures only")
     if (job.defect, job.revision, job.environment) == ("score-fixture", "buggy", "python-3.12"):
         image = PYTHON_IMAGE
         program = BUGGY_CODE + job.code
         command = ["-"]
     elif (job.defect == "youtube-dl-1" or job.defect in {'synthetic-protocol', 'synthetic-admission', 'synthetic-typed'}
+          or (accumulated and job.defect in FIXTURES)
           and job.protocol in SUPPORTED_PROTOCOLS) and job.environment == "python-3.7":
         image_tag = {'youtube-dl-1': '', 'synthetic-protocol': 'synthetic-',
-                     'synthetic-admission': 'admission-', 'synthetic-typed': 'typed-'}[job.defect] + job.revision
+                     'synthetic-admission': 'admission-', 'synthetic-typed': 'typed-'}.get(
+                         job.defect, f'generation-4-{job.defect}-') + job.revision
         image = f"compare-v01-evaluation:{image_tag}"
         program = job.code
         if job.protocol in SUPPORTED_PROTOCOLS:
@@ -487,6 +491,10 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                     if not accumulated:
                         raise
                     observation_delivery_incomplete = True
+                    # The evaluator has stopped. Consume remaining pipe bytes
+                    # without queuing observations to close both transports.
+                    await asyncio.gather(collect_output(process.stdout, output),
+                                         collect_output(process.stderr, errors))
             if process is not None:
                 await asyncio.wait_for(process.wait(), 5)
 

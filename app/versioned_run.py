@@ -39,6 +39,7 @@ class Evaluation:
         self.outcomes = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
         self.transfer_failures = False
         self.fixed_replay_recheck_interrupted = False
+        self.observation_delivery_incomplete = False
 
     def phase(self, revision, phase, case=None):
         start = monotonic()
@@ -52,6 +53,9 @@ class Evaluation:
             self.budgets[revision] = 0
             return {'status': 'NOT_RUN', 'stop_reason': 'BUDGET_EXHAUSTED', 'completed_checks': 0}
         result = self.execute(revision, self.code, self.digest, left, phase, case)
+        if self.accumulated and result.get('observation_delivery_incomplete'):
+            self.observation_delivery_incomplete = True
+            result = {**result, 'status': 'INFRASTRUCTURE_ERROR', 'complete': False, 'case_results': []}
         used = result.get('duration')
         if self.accumulated:
             used = max(monotonic() - start, used or 0)
@@ -211,6 +215,9 @@ def run_versioned(method, context, budget, generate, execute, publish, *, protoc
         return
     lifecycle = Evaluation(budget - used, execute, publish, code, protocol)
     result = lifecycle.run_a() if method == 'A' else lifecycle.run_c()
+    if lifecycle.observation_delivery_incomplete:
+        lifecycle.outcomes = {key: 1 if value == 1 else 'UNKNOWN' for key, value in lifecycle.outcomes.items()}
+        result['observation_delivery_incomplete'] = True
     lifecycle.checkpoint()
     publish({'stage': 'completed', 'artifact_sha256': lifecycle.digest,
              'classification_version': classification, 'metrics': lifecycle.outcomes, **result})

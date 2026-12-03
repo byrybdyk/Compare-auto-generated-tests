@@ -10,6 +10,7 @@ from time import monotonic
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from hashlib import sha256
+from http.client import HTTPException as HTTPTransportError
 from pathlib import Path
 from typing import Literal
 from urllib.error import HTTPError, URLError
@@ -22,7 +23,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import accumulated_fixture, run_queue
+from app import accumulated_fixture, admission_fixtures, run_queue
 from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
@@ -79,7 +80,7 @@ def ollama_provenance(profile='experiment'):
     }
 
 
-def codex_provenance(profile):
+def codex_provenance(profile, *, admission=False):
     return {
         'provider': 'Codex', 'model': CODEX_MODEL, 'profile': profile,
         'protocol_version': protocol_v2.TYPED_PROTOCOL, 'prompt_version': protocol_v2.TYPED_PROMPT,
@@ -90,13 +91,18 @@ def codex_provenance(profile):
         'provider_implementation_sha256': sha256(Path(codex_provider.__file__).read_bytes()).hexdigest(),
         'artifact_implementation_sha256': sha256(Path(protocol_v2.__file__).read_bytes()).hexdigest(),
         'evaluator_sha256': sha256(Path('/reproducibility/evaluator_v2.py').read_bytes()).hexdigest(),
+        **({'protocol_version': protocol_v2.ACCUMULATED_PROTOCOL,
+            'prompt_version': protocol_v2.ACCUMULATED_PROMPT,
+            'artifact_schema_version': protocol_v2.ACCUMULATED_ARTIFACT,
+            'classification_version': protocol_v2.ACCUMULATED_EXECUTION} if admission else {}),
     }
 
 
 class RunSettings(BaseModel, extra="forbid"):
     provider: Literal["Mock", "Ollama", "Codex"] = "Mock"
     provenance: dict = Field(default_factory=dict)
-    defect: Literal["score-fixture", "youtube-dl-1", "synthetic-typed"] = "score-fixture"
+    defect: Literal["score-fixture", "youtube-dl-1", "synthetic-typed",
+                    "intervals", "reservations", "route_weight", "journal"] = "score-fixture"
     scenario: Literal["success", "invalid", "timeout", "fixed_false_positive", "quota_recover",
                       "network_error", "authorization_error", "unknown_error", "incomplete", "local_unavailable", "slow_execution", "slow_checks"] = "success"
     budget: float = Field(default=120, gt=0, allow_inf_nan=False)
@@ -120,6 +126,14 @@ class RunSettings(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
+        if self.defect in admission_fixtures.FIXTURES:
+            series = admission_fixtures.FIXTURES[self.defect]
+            if (self.provider != 'Codex' or self.generation_profile != 'technical'
+                    or self.budget != 120 or self.master_seed != admission_fixtures.SEEDS[series]
+                    or self.queue_order != 'sequential' or self.repeats != 1
+                    or self.scenario != 'success'):
+                raise ValueError('Admission requires the frozen Codex technical matrix')
+            return self
         if self.defect == 'synthetic-typed' and (
                 self.provider != 'Mock' or self.generation_profile != 'technical'
                 or self.scenario != 'success' or self.requirements != ['Full']):
@@ -179,7 +193,8 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         elif settings.provider == 'Codex':
             if not versioned:
                 raise GenerationFailure('LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME')
-            if settings.provenance != codex_provenance(settings.generation_profile):
+            if settings.provenance != codex_provenance(
+                    settings.generation_profile, admission=settings.defect in admission_fixtures.FIXTURES):
                 raise GenerationFailure('MODEL_MISMATCH')
             code, used = CodexProvider().generate(
                 context, budget, settings.methods[0], publish_generation, cancel, protocol=protocol)
@@ -207,7 +222,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         ACTIVE_GENERATIONS[run_id] = cancel
         if run_queue.cancelled(DATABASE, run_id):
             cancel.set()
-        if settings.defect == 'youtube-dl-1' or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
+        if settings.provider == 'Codex' or settings.defect == 'youtube-dl-1' or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
             save(run_id, {'stage': 'attempt_started', 'attempt': run_queue.attempt_count(DATABASE, run_id),
                           'generation_budget': max(0, budget - carried), 'carried_generation_seconds': carried})
         try:
@@ -250,6 +265,11 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             }).encode(),
             headers={"Content-Type": "application/json"},
         )
+        received_checks = 0
+        if accumulated:
+            save(run_id, {'stage': 'phase_started', 'revision': revision, 'phase': recorded_phase,
+                          'artifact_sha256': digest, 'selection': arguments}, observation=True)
+
         def retain_phase(result):
             save(run_id, {'stage': 'phase_result', 'revision': revision, 'phase': recorded_phase,
                           'method': settings.methods[0], 'budget': budget,
@@ -267,11 +287,17 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
                 for line in response:
                     update = json.loads(line)
                     if "result" in update:
-                        return retain_phase({**update["result"], "candidates": findings, "streamed": True})
+                        result = {**update["result"], "candidates": findings, "streamed": True}
+                        if accumulated and (result.get('completed_checks', 0) != received_checks
+                                            or result.get('counters', {}).get('counterexamples', 0) != len(findings)
+                                            or result.get('status') == 'INFRASTRUCTURE_ERROR'):
+                            result.update(observation_delivery_incomplete=True)
+                        return retain_phase(result)
                     candidate = update["arguments"]
                     if accumulated and 'check_result' in candidate:
                         save(run_id, {'stage': 'check_result', 'revision': revision, 'phase': recorded_phase,
                                       'artifact_sha256': digest, 'result': candidate['check_result']}, observation=True)
+                        received_checks += candidate['check_result']['status'] in {'PASS', 'FAIL'}
                         continue
                     if accumulated and 'property_progress' in candidate:
                         save(run_id, {'stage': 'property_progress', 'revision': revision, 'phase': recorded_phase,
@@ -291,9 +317,11 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             if versioned and error.code == 422:
                 return retain_phase({'status': 'ARTIFACT_CONTRACT', 'completed_checks': 0,
                                      'logs': error.read(4096).decode(errors='replace')})
-        except (URLError, TimeoutError, ValueError):
+        except (OSError, ValueError, HTTPTransportError):
             pass
         failure = {"status": "INFRASTRUCTURE_ERROR", "logs": ""}
+        if accumulated:
+            failure.update(observation_delivery_incomplete=True, completed_checks=received_checks)
         return retain_phase({**failure, "candidates": findings, "streamed": True} if streaming else failure)
 
     def publish(event: Event) -> None:
@@ -303,9 +331,12 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         save(run_id, event)
 
     if accumulated:
-        context = {'buggy_code': Path('/synthetic/measurements.py').read_text(encoding='utf-8'),
-                   'requirements': accumulated_fixture.REQUIREMENTS,
-                   'interface': vars(accumulated_fixture.TARGET)}
+        if settings.defect in admission_fixtures.FIXTURES:
+            context = admission_fixtures.context(settings.defect, settings.requirements[0])
+        else:
+            context = {'buggy_code': Path('/synthetic/measurements.py').read_text(encoding='utf-8'),
+                       'requirements': accumulated_fixture.REQUIREMENTS,
+                       'interface': vars(accumulated_fixture.TARGET)}
         publish({'stage': 'context', **context})
         run_versioned(settings.methods[0], context, settings.budget, generate, execute, publish, protocol=protocol)
     elif settings.defect == "youtube-dl-1":
@@ -562,12 +593,19 @@ def resume_generation(run_id: str, x_benchmark_intent: str = Header(default=''))
 
 
 @app.post("/api/runs", status_code=202)
-def start(settings: RunSettings):
+def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
     if app.state.queue_worker.done():
         raise HTTPException(status_code=503, detail="Queue worker unavailable")
     configuration = settings.model_dump()
+    admission = settings.defect in admission_fixtures.FIXTURES
+    if admission:
+        if x_benchmark_intent != 'generation-4-admission':
+            raise HTTPException(status_code=403, detail='ADMISSION_INTENT_REQUIRED')
+        if settings.methods != ['A', 'C'] or settings.requirements != ['Full', 'Short']:
+            raise HTTPException(status_code=422, detail='ADMISSION_MATRIX_REQUIRED')
+        admission_fixtures.load(settings.defect)
     if settings.provider == 'Codex':
-        configuration['provenance'] = codex_provenance(settings.generation_profile)
+        configuration['provenance'] = codex_provenance(settings.generation_profile, admission=admission)
     elif settings.provider == 'Ollama':
         configuration['provenance'] = ollama_provenance(settings.generation_profile)
     elif settings.defect == 'synthetic-typed':
@@ -680,6 +718,9 @@ def export_session(session_id: str):
     if protocol == protocol_v2.ACCUMULATED_PROTOCOL:
         if Path('/synthetic/measurements.py').exists():
             files['inputs/measurements.py'] = Path('/synthetic/measurements.py').read_bytes()
+        for defect in {row['defect'] for row in report['runs']} & admission_fixtures.FIXTURES.keys():
+            fixture = admission_fixtures.load(defect)
+            add_json(f'inputs/{defect}.json', fixture)
     else:
         for path in Path('/pilot').glob('*.txt'):
             files['inputs/' + path.name] = path.read_bytes()
@@ -698,6 +739,8 @@ def export_session(session_id: str):
             'protocol_version': protocol, 'metrics_version': METRICS_VERSION, 'session_id': session_id,
             'summary': primary['summary'], 'scientific': bool(report['scientific_groups']),
             'intermediate': report['intermediate'], 'analysis': 'python recompute.py',
+            **({'observation_delivery_incomplete': True}
+               if any(row.get('observation_delivery_incomplete') for row in report['runs']) else {}),
             'files': {name: sha256(content).hexdigest() for name, content in files.items()}}))
         for name, content in files.items():
             bundle.writestr(name, content)

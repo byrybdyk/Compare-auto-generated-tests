@@ -2,9 +2,25 @@
 from app.protocol_v2 import canonical
 
 
+def incomplete_delivery(events):
+    pending = set()
+    incomplete = False
+    for event in events:
+        if event['stage'] in {'phase_started', 'phase_result'}:
+            scope = (event.get('artifact_sha256'), event['revision'], event['phase'])
+            if event['stage'] == 'phase_started':
+                pending.add(scope)
+            else:
+                pending.discard(scope)
+                incomplete |= bool(event['result'].get('observation_delivery_incomplete'))
+    return incomplete or bool(pending)
+
+
 def metrics_from_evidence(events):
     phases, checks, confirmations = {}, {}, {}
     replay_attempts = {}
+    pending_replays = set()
+    pending_evaluations = set()
     transfers = set()
     budget_exhausted = False
     budget = None
@@ -22,17 +38,27 @@ def metrics_from_evidence(events):
             budget_exhausted = event.get('reason') in {
                 'BUDGET_EXHAUSTED', 'INVALID_RESULT', 'OUTPUT_LIMIT_EXCEEDED', 'RESULT_TOO_LARGE', 'ARTIFACT_CONTRACT',
             }
-        if stage not in {'phase_result', 'check_result', 'recheck'}:
+        if stage not in {'phase_started', 'phase_result', 'check_result', 'recheck'}:
             continue
         revision = event['revision']
         phase = event.get('phase', 'recheck')
         scope = (digest, revision, phase)
+        if stage == 'phase_started':
+            selection = event.get('selection')
+            if phase == 'replay' and selection:
+                pending_replays.add((*scope, canonical([selection['id'], selection['input']])))
+            if phase == 'evaluate':
+                pending_evaluations.add(scope)
+            continue
         if stage == 'recheck':
             key = canonical([event['case_id'], event['input']])
             confirmations.setdefault((*scope, key), set()).add(event['reproduction'])
             continue
         result = event['result']
         if stage == 'phase_result':
+            if result.get('observation_delivery_incomplete'):
+                continue
+            pending_evaluations.discard(scope)
             selection = event.get('selection')
             if selection:
                 key = canonical([selection['id'], selection['input']])
@@ -40,6 +66,7 @@ def metrics_from_evidence(events):
                 status = result.get('status') if result.get('completed_checks', 0) else None
                 confirmation = phase in {'recheck', 'explore_recheck'}
                 if phase == 'replay':
+                    pending_replays.discard(observed)
                     confirmation = replay_attempts.get(observed) == 'FAIL'
                     replay_attempts.setdefault(observed, status)
                     if not confirmation:
@@ -75,6 +102,8 @@ def metrics_from_evidence(events):
         metrics['F'] = 1
     for (digest, revision, phase, key), statuses in checks.items():
         if (revision == 'fixed' and phase in {'evaluate', 'replay'} and statuses == {'PASS'}
+                and (digest, revision, phase, key) not in pending_replays
+                and (digest, revision, phase) not in pending_evaluations
                 and reproduced(digest, 'buggy', 'recheck', key)):
             metrics['D'] = 1
     for (digest, revision, phase), buggy in phases.items():
@@ -103,4 +132,6 @@ def metrics_from_evidence(events):
                 and (not is_search or (valid_buggy and replay_complete and fixed_confirmed))
                 and all(reproduced(digest, 'fixed', fixed_recheck_phase, key) for key in fixed_findings)):
             metrics['F'] = 0
+    if incomplete_delivery(events):
+        return {key: 1 if value == 1 else 'UNKNOWN' for key, value in metrics.items()}
     return metrics

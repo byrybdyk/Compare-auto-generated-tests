@@ -16,6 +16,7 @@ FROM python AS runner
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY runner/ ./runner/
 COPY app/fixture.py app/check_artifact.py app/protocol_v2.py app/argument_wire.py ./app/
+COPY app/admission_fixtures.py ./app/
 CMD ["uvicorn", "runner.service:app", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM python AS web
@@ -28,4 +29,5 @@ COPY pilots/youtube-dl-1/Dockerfile /reproducibility/pilot-Dockerfile
 COPY checks/ollama-container/serve.sh /reproducibility/serve.sh
 COPY pilots/youtube-dl-1/buggy-context.txt pilots/youtube-dl-1/full.txt pilots/youtube-dl-1/short.txt /pilot/
 COPY checks/typed-admission/measurements.py /synthetic/measurements.py
+COPY checks/generation-4-admission/ /admission/
 CMD ["uvicorn", "app.web:app", "--host", "0.0.0.0", "--port", "8000"]
