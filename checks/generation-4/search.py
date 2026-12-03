@@ -2,6 +2,7 @@
 import inspect
 import json
 import argparse
+import math
 import signal
 from collections import defaultdict
 from hashlib import sha256
@@ -86,6 +87,7 @@ def measure(chunks, include_filtered, deadline_seconds=None):
         row.setdefault('unique_inputs', len({json.dumps(value) for value in values}))
         repeats = len(values) - row['unique_inputs']
         row.update(repeats=repeats, repeat_fraction=repeats / len(values) if values else None,
+                   observed_inputs=len(values),
                    first_run_seconds=first_run_seconds.get(name),
                    oracle_calls=statuses[name]['PASS'] + statuses[name]['FAIL'],
                    skipped_duplicates=0, repeat_failures=0, intentional_rechecks=0,
@@ -102,6 +104,9 @@ if __name__ == '__main__':
     parser.add_argument('--deadline-seconds', type=float, help='External shared deadline (Unix image only)')
     parser.add_argument('chunks', nargs='*', default=['32', '32', '128', '32,128,512,1024', '32,128,512,1024'])
     arguments = parser.parse_args()
+    if arguments.deadline_seconds is not None and (
+            not math.isfinite(arguments.deadline_seconds) or arguments.deadline_seconds <= 0):
+        parser.error('Deadline must be positive and finite')
     for schedule in arguments.chunks:
         chunks = tuple(map(int, schedule.split(',')))
         if min(chunks) <= 0:

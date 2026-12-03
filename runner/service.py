@@ -381,6 +381,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     process = None
     drain = None
     execution_finished = False
+    observation_delivery_incomplete = False
 
     async def observe(event):
         trace.observe(event, searching)
@@ -480,7 +481,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                 except ProcessLookupError:
                     pass
             if drain is not None:
-                await asyncio.wait_for(drain, 5)
+                try:
+                    await asyncio.wait_for(drain, 5)
+                except TimeoutError:
+                    if not accumulated:
+                        raise
+                    observation_delivery_incomplete = True
             if process is not None:
                 await asyncio.wait_for(process.wait(), 5)
 
@@ -488,6 +494,11 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     stderr = errors.decode("utf-8", errors="replace")
     if job.run_id in INTERRUPTED and (status is None or status >= 128):
         outcome, reason = 'CANCELLED', 'CANCELLED'
+    if observation_delivery_incomplete:
+        if outcome != 'CANCELLED':
+            outcome, reason = 'INFRASTRUCTURE_ERROR', 'OBSERVATION_DELIVERY_TIMEOUT'
+        elif trace is not None:
+            trace.counts['technical_errors'] += 1
     result = {"candidates": list(candidates.values()), "completed_checks": completed_checks, "status": outcome,
               "stop_reason": reason, "duration": duration, "container": name, "logs": stdout + stderr,
               "stdout": stdout, "stderr": stderr, "exit_code": status}
@@ -498,4 +509,6 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
         result['container_create_seconds'] = started - creation_started
         result['process_seconds'] = duration
         result['cleanup_seconds'] = monotonic() - cleanup_started
+        if observation_delivery_incomplete:
+            result['observation_delivery_incomplete'] = True
     return result

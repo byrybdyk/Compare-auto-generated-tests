@@ -4,8 +4,10 @@ Run inside the Mock web container. Search events are simulated at a fixed
 cadence, but confirmations and Fixed Replay execute on the strict Runner.
 """
 import json
+import os
 import sys
 from hashlib import sha256
+from pathlib import Path
 from time import monotonic, sleep
 from urllib.request import Request, urlopen
 from uuid import uuid4
@@ -21,6 +23,7 @@ def measure(early, revision, generation_seconds):
         code = code.replace('window_total(readings, window) == 0', 'window_total(readings, window) != 0')
     digest = sha256(code.encode()).hexdigest()
     findings, rechecks, replay, events = {}, {}, {}, []
+    journal = Path('/tmp') / (run_id + '-early-recheck.jsonl')
 
     def execute(revision, phase, case, deadline):
         budget = deadline - monotonic()
@@ -44,6 +47,10 @@ def measure(early, revision, generation_seconds):
         generated += 1
         if value in (1, 2, 4) and value not in findings:
             case = {'id': 'empty', 'input': {'args': [[value], {'$tuple': [0, 0]}], 'kwargs': {}}}
+            with journal.open('a', encoding='utf-8') as output:
+                output.write(json.dumps({'stage': 'finding', 'artifact_sha256': digest, **case}) + '\n')
+                output.flush()
+                os.fsync(output.fileno())
             findings[value] = case
             events.append(['finding', value])
             if early and not rechecks:
@@ -67,7 +74,8 @@ def measure(early, revision, generation_seconds):
     return dict(early=early, revision=revision, T=120, synthetic_G=generation_seconds,
                 generated=generated, unique=min(500, generated), findings=list(findings),
                 rechecks=rechecks, fixed_replay=replay, events=events,
-                D=1 if detects else 'UNKNOWN', F=1 if false_positive else 'UNKNOWN')
+                D=1 if detects else 'UNKNOWN', F=1 if false_positive else 'UNKNOWN',
+                journal=str(journal))
 
 
 if __name__ == '__main__':
