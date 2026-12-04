@@ -9,6 +9,23 @@ from app.run_queue import plan_runs
 
 
 class RunPlanTests(unittest.TestCase):
+    def test_existing_database_allows_queue_writes_during_report_snapshot(self):
+        with TemporaryDirectory() as directory:
+            database = Path(directory) / 'runs.sqlite'
+            with closing(sqlite3.connect(database)) as db, db:
+                db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY, run_id TEXT, payload TEXT)')
+                db.execute("INSERT INTO events VALUES (1, 'saved', '{}')")
+            run_queue.initialize(database)
+            settings = {'budget': 120, 'repeats': 1, 'methods': ['C'], 'requirements': ['Full']}
+            with closing(sqlite3.connect(database)) as reader:
+                reader.execute('BEGIN')
+                self.assertEqual(reader.execute('SELECT COUNT(*) FROM jobs').fetchone(), (0,))
+                _, [run_id] = run_queue.enqueue(database, settings)
+                self.assertEqual(run_queue.claim(database)[0], run_id)
+                self.assertEqual(reader.execute('SELECT COUNT(*) FROM jobs').fetchone(), (0,))
+                self.assertEqual(reader.execute('SELECT run_id FROM events').fetchone(), ('saved',))
+            self.assertEqual(run_queue.attempt_count(database, run_id), 1)
+
     def test_retiring_codex_preserves_history_and_unblocks_mock(self):
         with TemporaryDirectory() as directory:
             database = Path(directory) / "runs.sqlite"

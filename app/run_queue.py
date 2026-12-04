@@ -26,6 +26,8 @@ def plan_runs(
 
 def initialize(path: Path) -> None:
     with closing(sqlite3.connect(path)) as db, db:
+        # Reports and SSE can hold read snapshots while observations are committed.
+        db.execute('PRAGMA journal_mode=WAL')
         db.execute("""CREATE TABLE IF NOT EXISTS jobs (
             position INTEGER PRIMARY KEY, session_id TEXT NOT NULL,
             run_id TEXT NOT NULL UNIQUE, number INTEGER NOT NULL,
