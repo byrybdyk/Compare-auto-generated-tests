@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 import time
+from hashlib import sha256
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -13,7 +15,10 @@ from zipfile import ZipFile
 
 BASE = os.environ.get('BENCHMARK_URL', 'http://127.0.0.1:18041')
 SERVICE = os.environ.get('BENCHMARK_STOP_CONTAINER', 'benchmark-generation-4-followup-web-1')
-BUDGET = 10 if SERVICE.endswith('-runner-1') else 120
+RUNNER = os.environ.get('BENCHMARK_RUNNER_CONTAINER', SERVICE.removesuffix('-web-1') + '-runner-1'
+                        if SERVICE.endswith('-web-1') else SERVICE)
+BUDGET = int(os.environ.get('BENCHMARK_STOP_BUDGET', 10 if SERVICE.endswith('-runner-1') else 120))
+MIN_OBSERVATIONS = int(os.environ.get('BENCHMARK_STOP_MIN_OBSERVATIONS', 0))
 
 
 def fetch(path, payload=None):
@@ -36,12 +41,34 @@ def wait(path, test):
     raise TimeoutError(path)
 
 
+def journal_rows(phase_id):
+    query = (
+        "import sqlite3,sys; db=sqlite3.connect('/observations/runner.sqlite'); "
+        "print(*db.execute('SELECT written,pending_bytes FROM phases WHERE id=?', "
+        "(sys.argv[1],)).fetchone())"
+    )
+    return tuple(map(int, subprocess.check_output(
+        ['docker', 'exec', RUNNER, 'python', '-c', query, phase_id], text=True,
+    ).split()))
+
+
+def search_observations(snapshot):
+    return [event for event in snapshot['events']
+            if event.get('phase') == 'search' and 'delivery_sequence' in event]
+
+
 if __name__ == '__main__':
     created = json.loads(fetch('/api/runs', {'provider': 'Mock', 'defect': 'synthetic-typed',
                                             'generation_profile': 'technical', 'methods': ['C'],
                                             'budget': BUDGET}))
     run = '/api/runs/' + created['id']
-    first = wait(run, lambda data: any(event['stage'] == 'counterexample' for event in data['events']))
+    first = wait(run, lambda data: (
+        len(search_observations(data)) >= MIN_OBSERVATIONS
+        and any(event['stage'] == 'counterexample' for event in data['events'])
+    ))
+    phase_id = next(event['delivery_id'] for event in first['events'] if event['stage'] == 'phase_started')
+    prefix = search_observations(first)
+    before_stop = len(prefix)
     retained = {event['counterexample_id'] for event in first['events'] if event['stage'] == 'counterexample'}
     subprocess.run(['docker', 'kill', '--signal', 'SIGKILL', SERVICE], check=True)
     if SERVICE.endswith('-runner-1'):
@@ -54,16 +81,34 @@ if __name__ == '__main__':
         )
         assert not running.strip(), 'Evaluator was still running after the deadline'
     subprocess.run(['docker', 'start', SERVICE], check=True)
-    final = wait(run, lambda data: any(event['stage'] == 'completed' for event in data['events']))
+    final = wait(run, lambda data: any(event['stage'] == 'completed' for event in data['events']) and
+                 len(search_observations(data)) >= before_stop)
     assert retained <= {event.get('counterexample_id') for event in final['events']}
+    if MIN_OBSERVATIONS:
+        # Completion and recovery can be published separately. Wait for the
+        # durable Runner prefix to be imported and its acknowledgement applied.
+        written, _ = journal_rows(phase_id)
+        final = wait(run, lambda data: len(search_observations(data)) == written)
+        observations = search_observations(final)
+        assert [event['delivery_sequence'] for event in observations] == list(range(1, written + 1))
+        assert observations[:before_stop] == prefix
+        deadline = time.monotonic() + 10
+        while journal_rows(phase_id) != (written, 0):
+            assert time.monotonic() < deadline, 'Recovered prefix was not acknowledged'
+            time.sleep(0.2)
     session = '/api/sessions/' + created['session_id']
     report = json.loads(fetch(session + '/report'))
     assert report['intermediate'] and report['runs'][0]['observation_delivery_incomplete']
     assert report['runs'][0]['metrics'] == {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
-    with ZipFile(io.BytesIO(fetch(session + '/export'))) as archive, TemporaryDirectory() as directory:
+    payload = fetch(session + '/export')
+    with ZipFile(io.BytesIO(payload)) as archive, TemporaryDirectory() as directory:
         assert json.loads(archive.read('manifest.json'))['observation_delivery_incomplete']
         archive.extractall(directory)
         actual = subprocess.check_output([sys.executable, '-I', 'recompute.py'], cwd=directory)
         assert json.loads(actual) == json.loads(archive.read('metrics.json'))
+    if output := os.environ.get('BENCHMARK_STOP_OUTPUT'):
+        Path(output).write_bytes(payload)
     print(json.dumps({'session': created['session_id'], 'retained_findings': len(retained),
+                      'before_stop': before_stop, 'delivered': len(search_observations(final)),
+                      'zip_sha256': sha256(payload).hexdigest(),
                       'intermediate': True, 'offline_recomputed': True}))

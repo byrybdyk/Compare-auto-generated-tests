@@ -1,0 +1,516 @@
+{
+    "baseline":  "dadf2367defb423b2722789283da9a5c0a5fa17d",
+    "fix":  "8e456ecfc6b95c69c46ea623ceb3aa2280ee0729",
+    "compose_project":  "g4-issue43-dadf236",
+    "initial_sse_error":  "sqlite3.OperationalError: database is locked",
+    "model_requests":  0,
+    "archived_executions":  [
+                                {
+                                    "execution":  {
+                                                      "technical_reexecution":  true,
+                                                      "source_run_id":  "6916a942c1ba4cb59fb2997e048b4c21",
+                                                      "new_run_id":  "58d8b4e1e1ca4acc871940746302c679",
+                                                      "source_artifact_sha256":  "bcf892d98841da07da8e5326855a3125f00aac40f6ccf32bc92ac6a1a2d830c8",
+                                                      "generation_seconds":  43.4605794160002,
+                                                      "budget_per_revision_seconds":  76.5394205839998,
+                                                      "wall_execution_seconds":  197.1477434189983,
+                                                      "primary_events":  39776,
+                                                      "method":  "C",
+                                                      "requirements":  "Full",
+                                                      "metrics":  {
+                                                                      "D":  "UNKNOWN",
+                                                                      "F":  "UNKNOWN"
+                                                                  },
+                                                      "delivery_incomplete":  false,
+                                                      "phase_results":  [
+                                                                            {
+                                                                                "revision":  "buggy",
+                                                                                "phase":  "search",
+                                                                                "status":  "TIMEOUT",
+                                                                                "stop_reason":  "BUDGET_EXHAUSTED",
+                                                                                "duration":  76.7113756990002,
+                                                                                "completed_checks":  21724,
+                                                                                "counters":  {
+                                                                                                 "generated_cases":  0,
+                                                                                                 "examples":  21724,
+                                                                                                 "precondition_skips":  0,
+                                                                                                 "started_checks":  21724,
+                                                                                                 "completed_checks":  21724,
+                                                                                                 "passes":  13055,
+                                                                                                 "failures":  8669,
+                                                                                                 "technical_errors":  0,
+                                                                                                 "unfinished_checks":  0,
+                                                                                                 "counterexamples":  5896,
+                                                                                                 "generated_properties":  11,
+                                                                                                 "started_properties":  11,
+                                                                                                 "finished_properties":  0,
+                                                                                                 "repeat_findings":  2773
+                                                                                             },
+                                                                                "runner_observations":  27697,
+                                                                                "delivered_observations":  27697,
+                                                                                "event_queue_peak":  64,
+                                                                                "observation_journal_seconds":  47.52054319498711,
+                                                                                "observation_transfer_seconds":  76.83613903400328
+                                                                            }
+                                                                        ],
+                                                      "execution_counters":  {
+                                                                                 "generated_cases":  0,
+                                                                                 "examples":  21724,
+                                                                                 "precondition_skips":  0,
+                                                                                 "started_checks":  21816,
+                                                                                 "completed_checks":  21816,
+                                                                                 "passes":  13147,
+                                                                                 "failures":  8669,
+                                                                                 "technical_errors":  0,
+                                                                                 "unfinished_checks":  0,
+                                                                                 "counterexamples":  5896,
+                                                                                 "generated_properties":  11,
+                                                                                 "started_properties":  11,
+                                                                                 "finished_properties":  0,
+                                                                                 "repeat_findings":  2773,
+                                                                                 "input_observations":  92
+                                                                             },
+                                                      "exploration_stop_reason":  "REPLAY_INCOMPLETE",
+                                                      "replay_completed":  false
+                                                  },
+                                    "verified_http":  {
+                                                          "session_id":  "c82cb5f22c7a4d938ada2608deeb141a",
+                                                          "events":  39776,
+                                                          "seeds":  {
+                                                                        "queue":  1022258231,
+                                                                        "llm":  844447320,
+                                                                        "hypothesis_search":  587876615,
+                                                                        "hypothesis_explore":  709272599
+                                                                    },
+                                                          "report_bytes":  41603322,
+                                                          "report_seconds":  7.009262316998502,
+                                                          "zip_bytes":  13411915,
+                                                          "zip_seconds":  12.212394140999095,
+                                                          "zip_sha256":  "09c5d41a7923f051edfafcf500dd369c65c67be5a9fa6d203b6028129ad8dc55",
+                                                          "offline_seconds":  2.866930484000477,
+                                                          "sse_segments":  [
+                                                                               500,
+                                                                               39276
+                                                                           ],
+                                                          "sse_seconds":  3.000096947998827,
+                                                          "sse_bytes":  35194755,
+                                                          "durable_observations":  27697,
+                                                          "phase_cost":  {
+                                                                             "buggy/search":  {
+                                                                                                  "status":  {
+                                                                                                                 "TIMEOUT":  1
+                                                                                                             },
+                                                                                                  "completed_checks":  21724,
+                                                                                                  "total_seconds":  76.7113756990002,
+                                                                                                  "timed_invocations":  1,
+                                                                                                  "min_seconds":  76.7113756990002,
+                                                                                                  "max_seconds":  76.7113756990002
+                                                                                              },
+                                                                             "fixed/replay":  {
+                                                                                                  "status":  {
+                                                                                                                 "PASS":  92,
+                                                                                                                 "TIMEOUT":  1
+                                                                                                             },
+                                                                                                  "completed_checks":  92,
+                                                                                                  "total_seconds":  74.21937165301642,
+                                                                                                  "timed_invocations":  93,
+                                                                                                  "min_seconds":  0.17376969000179088,
+                                                                                                  "max_seconds":  1.0985785289994965
+                                                                                              }
+                                                                         },
+                                                          "recheck_outcomes":  {
+                                                                                   "NOT_RECHECKED":  5896
+                                                                               },
+                                                          "replay_outcomes":  {
+                                                                                  "PASS":  92,
+                                                                                  "TIMEOUT":  1,
+                                                                                  "NOT_RUN":  5803
+                                                                              }
+                                                      },
+                                    "baseline_zip_sha256":  "90543e3e507fc44ea4da0b21673f1af77255827397d9d5aae4de12882e5c1b28"
+                                },
+                                {
+                                    "execution":  {
+                                                      "technical_reexecution":  true,
+                                                      "source_run_id":  "5a43e5ac1c5d4da8af49251890e2226b",
+                                                      "new_run_id":  "071039643d924d5eaaf44dc261433d2a",
+                                                      "source_artifact_sha256":  "d5297045db059d9bf360c5a3e2802cf4f1a02fa8d758630c2b1abf1de044c5cf",
+                                                      "generation_seconds":  41.909513911999966,
+                                                      "budget_per_revision_seconds":  78.09048608800003,
+                                                      "wall_execution_seconds":  213.05770793400006,
+                                                      "primary_events":  37779,
+                                                      "method":  "C",
+                                                      "requirements":  "Short",
+                                                      "metrics":  {
+                                                                      "D":  "UNKNOWN",
+                                                                      "F":  "UNKNOWN"
+                                                                  },
+                                                      "delivery_incomplete":  false,
+                                                      "phase_results":  [
+                                                                            {
+                                                                                "revision":  "buggy",
+                                                                                "phase":  "search",
+                                                                                "status":  "TIMEOUT",
+                                                                                "stop_reason":  "BUDGET_EXHAUSTED",
+                                                                                "duration":  78.24495082299836,
+                                                                                "completed_checks":  14841,
+                                                                                "counters":  {
+                                                                                                 "generated_cases":  0,
+                                                                                                 "examples":  14841,
+                                                                                                 "precondition_skips":  0,
+                                                                                                 "started_checks":  14841,
+                                                                                                 "completed_checks":  14841,
+                                                                                                 "passes":  5795,
+                                                                                                 "failures":  9046,
+                                                                                                 "technical_errors":  0,
+                                                                                                 "unfinished_checks":  0,
+                                                                                                 "counterexamples":  7530,
+                                                                                                 "generated_properties":  10,
+                                                                                                 "started_properties":  10,
+                                                                                                 "finished_properties":  1,
+                                                                                                 "repeat_findings":  1516
+                                                                                             },
+                                                                                "runner_observations":  22426,
+                                                                                "delivered_observations":  22426,
+                                                                                "event_queue_peak":  41,
+                                                                                "observation_journal_seconds":  59.457369955860486,
+                                                                                "observation_transfer_seconds":  78.33501030200205
+                                                                            }
+                                                                        ],
+                                                      "execution_counters":  {
+                                                                                 "generated_cases":  0,
+                                                                                 "examples":  14841,
+                                                                                 "precondition_skips":  0,
+                                                                                 "started_checks":  14935,
+                                                                                 "completed_checks":  14935,
+                                                                                 "passes":  5889,
+                                                                                 "failures":  9046,
+                                                                                 "technical_errors":  0,
+                                                                                 "unfinished_checks":  0,
+                                                                                 "counterexamples":  7530,
+                                                                                 "generated_properties":  10,
+                                                                                 "started_properties":  10,
+                                                                                 "finished_properties":  1,
+                                                                                 "repeat_findings":  1516,
+                                                                                 "input_observations":  94
+                                                                             },
+                                                      "exploration_stop_reason":  "REPLAY_INCOMPLETE",
+                                                      "replay_completed":  false
+                                                  },
+                                    "verified_http":  {
+                                                          "session_id":  "b30cf9212b924fe1a3afc62c54053005",
+                                                          "events":  37779,
+                                                          "seeds":  {
+                                                                        "queue":  1022258231,
+                                                                        "llm":  844447320,
+                                                                        "hypothesis_search":  587876615,
+                                                                        "hypothesis_explore":  709272599
+                                                                    },
+                                                          "report_bytes":  50972859,
+                                                          "report_seconds":  8.208371560001979,
+                                                          "zip_bytes":  19440509,
+                                                          "zip_seconds":  14.060806925001089,
+                                                          "zip_sha256":  "86cd35ddaca29cc807891c9c178a490c6f5dff8b07756aa0bff98ddeadff51b5",
+                                                          "offline_seconds":  3.8018609229984577,
+                                                          "sse_segments":  [
+                                                                               500,
+                                                                               37279
+                                                                           ],
+                                                          "sse_seconds":  3.27814424099779,
+                                                          "sse_bytes":  41474363,
+                                                          "durable_observations":  22426,
+                                                          "phase_cost":  {
+                                                                             "buggy/search":  {
+                                                                                                  "status":  {
+                                                                                                                 "TIMEOUT":  1
+                                                                                                             },
+                                                                                                  "completed_checks":  14841,
+                                                                                                  "total_seconds":  78.24495082299836,
+                                                                                                  "timed_invocations":  1,
+                                                                                                  "min_seconds":  78.24495082299836,
+                                                                                                  "max_seconds":  78.24495082299836
+                                                                                              },
+                                                                             "fixed/replay":  {
+                                                                                                  "status":  {
+                                                                                                                 "PASS":  94,
+                                                                                                                 "TIMEOUT":  1
+                                                                                                             },
+                                                                                                  "completed_checks":  94,
+                                                                                                  "total_seconds":  75.28460429298138,
+                                                                                                  "timed_invocations":  95,
+                                                                                                  "min_seconds":  0.6635897009982727,
+                                                                                                  "max_seconds":  1.2035438820021227
+                                                                                              }
+                                                                         },
+                                                          "recheck_outcomes":  {
+                                                                                   "NOT_RECHECKED":  7530
+                                                                               },
+                                                          "replay_outcomes":  {
+                                                                                  "PASS":  94,
+                                                                                  "TIMEOUT":  1,
+                                                                                  "NOT_RUN":  7435
+                                                                              }
+                                                      },
+                                    "baseline_zip_sha256":  "8e159d8e73349ad91199c171296be9cf1eb41e9bb5513dc2e87cef43002b8461"
+                                }
+                            ],
+    "mock_cancellation":  {
+                              "session_id":  "0866f9314d704a438a6f328d8e51659d",
+                              "events":  5119,
+                              "seeds":  {
+                                            "queue":  585095132,
+                                            "llm":  496104051,
+                                            "hypothesis_search":  1606310959,
+                                            "hypothesis_explore":  48276589
+                                        },
+                              "report_bytes":  2054857,
+                              "report_seconds":  0.2786326530003862,
+                              "zip_bytes":  330492,
+                              "zip_seconds":  0.5367948730017815,
+                              "zip_sha256":  "59a67a22771ce8af2020119db1b9ff7e007a5a6c1d4c9e67d3204d16cf9ac4a4",
+                              "offline_seconds":  0.17232233300092048,
+                              "sse_segments":  [
+                                                   500,
+                                                   4619
+                                               ],
+                              "sse_seconds":  0.20502716400005738,
+                              "sse_bytes":  2329476,
+                              "durable_observations":  5110,
+                              "phase_cost":  {
+                                                 "buggy/search":  {
+                                                                      "status":  {
+                                                                                     "CANCELLED":  1
+                                                                                 },
+                                                                      "completed_checks":  5087,
+                                                                      "total_seconds":  8.251026244000968,
+                                                                      "timed_invocations":  1,
+                                                                      "min_seconds":  8.251026244000968,
+                                                                      "max_seconds":  8.251026244000968
+                                                                  }
+                                             },
+                              "recheck_outcomes":  {
+
+                                                   },
+                              "replay_outcomes":  {
+
+                                                  },
+                              "cancellation":  {
+                                                   "new_run_id":  "c3c0dda59b04412f82fe0fffd59d29e1",
+                                                   "primary_events":  5119,
+                                                   "metrics":  {
+                                                                   "D":  "UNKNOWN",
+                                                                   "F":  "UNKNOWN"
+                                                               },
+                                                   "before_cancel":  5015,
+                                                   "journal_final_cursor":  5110,
+                                                   "delivery_id":  "144c24fb6f6941099cb852c88cb433ed"
+                                               }
+                          },
+    "stop_web":  {
+                     "session":  "2f806a7dfeac463183ef99c7b506beed",
+                     "retained_findings":  3,
+                     "before_stop":  5401,
+                     "delivered":  6838,
+                     "zip_sha256":  "9eab0ca1fe20aca6478b625f6d5b7d791d144711e78a642a5d532403389b6ed0",
+                     "intermediate":  true,
+                     "offline_recomputed":  true
+                 },
+    "stop_runner":  {
+                        "session":  "819286d3145947c38422df15343b8c1b",
+                        "retained_findings":  3,
+                        "before_stop":  5333,
+                        "delivered":  5717,
+                        "zip_sha256":  "10610f8f56726d7aae85c8de6bc155fecf5ba2c6dc5859de6d784b884374357b",
+                        "intermediate":  true,
+                        "offline_recomputed":  true
+                    },
+    "mock_full":  {
+                      "session_id":  "94ae52fcc7f74411bc2053c22e02c0d6",
+                      "zip_bytes":  998274,
+                      "search":  {
+                                     "generated_cases":  0,
+                                     "examples":  10004,
+                                     "precondition_skips":  0,
+                                     "started_checks":  10004,
+                                     "completed_checks":  10004,
+                                     "passes":  10000,
+                                     "failures":  4,
+                                     "technical_errors":  0,
+                                     "unfinished_checks":  0,
+                                     "counterexamples":  3,
+                                     "generated_properties":  2,
+                                     "started_properties":  2,
+                                     "finished_properties":  2,
+                                     "repeat_findings":  1
+                                 },
+                      "exploration":  {
+                                          "generated_cases":  0,
+                                          "examples":  10004,
+                                          "precondition_skips":  0,
+                                          "started_checks":  10004,
+                                          "completed_checks":  10004,
+                                          "passes":  10004,
+                                          "failures":  0,
+                                          "technical_errors":  0,
+                                          "unfinished_checks":  0,
+                                          "counterexamples":  0,
+                                          "generated_properties":  2,
+                                          "started_properties":  2,
+                                          "finished_properties":  2,
+                                          "repeat_findings":  0
+                                      },
+                      "phase_measurements":  [
+                                                 {
+                                                     "duration":  15.292174054997304,
+                                                     "event_queue_peak":  64,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "search",
+                                                     "budget":  119.99862929099982
+                                                 },
+                                                 {
+                                                     "duration":  0.6935919790012122,
+                                                     "event_queue_peak":  1,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "recheck",
+                                                     "budget":  104.62863058399671
+                                                 },
+                                                 {
+                                                     "duration":  0.7334246050013462,
+                                                     "event_queue_peak":  1,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "recheck",
+                                                     "budget":  103.92167688599875
+                                                 },
+                                                 {
+                                                     "duration":  0.6966197500005364,
+                                                     "event_queue_peak":  1,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "recheck",
+                                                     "budget":  103.17629665799905
+                                                 },
+                                                 {
+                                                     "duration":  0.7275232030006009,
+                                                     "event_queue_peak":  1,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "replay",
+                                                     "budget":  119.99862929099982
+                                                 },
+                                                 {
+                                                     "duration":  0.8192897709996032,
+                                                     "event_queue_peak":  1,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "replay",
+                                                     "budget":  119.25869756900283
+                                                 },
+                                                 {
+                                                     "duration":  0.8725364679994527,
+                                                     "event_queue_peak":  1,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "replay",
+                                                     "budget":  118.42737924700123
+                                                 },
+                                                 {
+                                                     "duration":  16.021235546999378,
+                                                     "event_queue_peak":  64,
+                                                     "stop_reason":  "COMPLETED",
+                                                     "phase":  "explore",
+                                                     "budget":  117.54036244300005
+                                                 }
+                                             ],
+                      "primary_events":  20127,
+                      "sse_bytes":  9217248,
+                      "strict_replay_seconds":  [
+                                                    0.7275232030006009,
+                                                    0.8192897709996032,
+                                                    0.8725364679994527
+                                                ]
+                  },
+    "resources":  {
+                      "baseline_sampled_containers":  [
+                                                          {
+                                                              "container":  "g4-issue43-dadf236-web-1",
+                                                              "samples":  12,
+                                                              "max_cpu_percent":  24.27,
+                                                              "max_sampled_memory_mib":  156.7
+                                                          },
+                                                          {
+                                                              "container":  "g4-issue43-dadf236-runner-1",
+                                                              "samples":  12,
+                                                              "max_cpu_percent":  43.62,
+                                                              "max_sampled_memory_mib":  76.55
+                                                          }
+                                                      ],
+                      "runner_cpu_usec_through_archives_and_mock_cancel":  86056757,
+                      "runner_memory_peak_bytes_through_archives_and_mock_cancel":  108810240,
+                      "runner_sqlite_bytes":  11878400,
+                      "worker_sqlite_bytes":  90738688,
+                      "worker_sqlite_wal_bytes":  4144752,
+                      "worker_sqlite_shm_bytes":  32768,
+                      "profiled_short_web_cpu_usec":  27357556,
+                      "profiled_short_web_peak_memory_bytes":  1480523776,
+                      "profiled_short_http":  {
+                                                  "session_id":  "b30cf9212b924fe1a3afc62c54053005",
+                                                  "events":  37779,
+                                                  "seeds":  {
+                                                                "queue":  1022258231,
+                                                                "llm":  844447320,
+                                                                "hypothesis_search":  587876615,
+                                                                "hypothesis_explore":  709272599
+                                                            },
+                                                  "report_bytes":  50972860,
+                                                  "report_seconds":  8.181279762997292,
+                                                  "zip_bytes":  19440509,
+                                                  "zip_seconds":  14.602493275000597,
+                                                  "zip_sha256":  "d7642563485174b46273f692cc0094546ec009a90c8dfe54d492b01b0f935600",
+                                                  "offline_seconds":  4.016154818000359,
+                                                  "sse_segments":  [
+                                                                       500,
+                                                                       37279
+                                                                   ],
+                                                  "sse_seconds":  3.347709698999097,
+                                                  "sse_bytes":  41474363,
+                                                  "durable_observations":  22426,
+                                                  "phase_cost":  {
+                                                                     "buggy/search":  {
+                                                                                          "status":  {
+                                                                                                         "TIMEOUT":  1
+                                                                                                     },
+                                                                                          "completed_checks":  14841,
+                                                                                          "total_seconds":  78.24495082299836,
+                                                                                          "timed_invocations":  1,
+                                                                                          "min_seconds":  78.24495082299836,
+                                                                                          "max_seconds":  78.24495082299836
+                                                                                      },
+                                                                     "fixed/replay":  {
+                                                                                          "status":  {
+                                                                                                         "PASS":  94,
+                                                                                                         "TIMEOUT":  1
+                                                                                                     },
+                                                                                          "completed_checks":  94,
+                                                                                          "total_seconds":  75.28460429298138,
+                                                                                          "timed_invocations":  95,
+                                                                                          "min_seconds":  0.6635897009982727,
+                                                                                          "max_seconds":  1.2035438820021227
+                                                                                      }
+                                                                 },
+                                                  "recheck_outcomes":  {
+                                                                           "NOT_RECHECKED":  7530
+                                                                       },
+                                                  "replay_outcomes":  {
+                                                                          "PASS":  94,
+                                                                          "TIMEOUT":  1,
+                                                                          "NOT_RUN":  7435
+                                                                      }
+                                              }
+                  },
+    "tests":  {
+                  "candidate_unit_total":  123,
+                  "candidate_unit_passed":  122,
+                  "candidate_unit_skipped":  1,
+                  "provider_fixture_passed":  26,
+                  "observation_passed":  6,
+                  "run_queue_passed":  4,
+                  "mock_api_cancel_and_resume":  "passed",
+                  "pinned_hypothesis_passed":  1
+              }
+}
