@@ -1,0 +1,1 @@
+Return the product of the two integer arguments. Preserve the sign given by multiplication. Scaling by zero returns zero.

@@ -1,0 +1,92 @@
+{
+    "schema_version":  1,
+    "purpose":  "synthetic",
+    "id":  "neutral-scale",
+    "status":  "candidate",
+    "reason":  "Synthetic validator fixture only; excluded from scientific cohorts.",
+    "defect_class":  "arithmetic",
+    "upstream":  "https://example.invalid/synthetic-source",
+    "license":  {
+                    "identifier":  "First-party synthetic material",
+                    "evidence":  {
+                                     "sha256":  "e3495fb247a4b66556d664dcf9c675eb353caa04630de96235ad589f1b170606",
+                                     "path":  "license.txt"
+                                 }
+                },
+    "interface":  {
+                      "module":  "scale",
+                      "name":  "scale",
+                      "signature":  "(value, factor)"
+                  },
+    "buggy":  {
+                  "commit":  "1111111111111111111111111111111111111111",
+                  "python":  "3.7.17",
+                  "image":  "python:3.7.17-slim-bullseye@sha256:603879aeff06df23f0d392a19f7ce02aa85e14e6b4d25fd9647b116e0cb93467",
+                  "platform":  "linux/amd64",
+                  "dependencies":  {
+                                       "sha256":  "74c1b9d7e6103576c1f8c7bf2bf255e088ee5ab2c8f5d7f70dc757c0ae596011",
+                                       "path":  "dependencies.txt"
+                                   },
+                  "environment":  {
+                                      "sha256":  "7e5f8a21178f280a323a369cd5deed6a167196ec07a5618a82942ba28bdbd587",
+                                      "path":  "environment.txt"
+                                  },
+                  "sources":  [
+                                  {
+                                      "sha256":  "48315965cb8c304c43650748fa07a7c18913cee1bb6be8dc4ea56d6116deabc0",
+                                      "path":  "buggy/scale.py"
+                                  }
+                              ]
+              },
+    "fixed":  {
+                  "commit":  "2222222222222222222222222222222222222222",
+                  "python":  "3.7.17",
+                  "image":  "python:3.7.17-slim-bullseye@sha256:603879aeff06df23f0d392a19f7ce02aa85e14e6b4d25fd9647b116e0cb93467",
+                  "platform":  "linux/amd64",
+                  "dependencies":  {
+                                       "sha256":  "74c1b9d7e6103576c1f8c7bf2bf255e088ee5ab2c8f5d7f70dc757c0ae596011",
+                                       "path":  "dependencies.txt"
+                                   },
+                  "environment":  {
+                                      "sha256":  "7e5f8a21178f280a323a369cd5deed6a167196ec07a5618a82942ba28bdbd587",
+                                      "path":  "environment.txt"
+                                  },
+                  "sources":  [
+                                  {
+                                      "sha256":  "74f7ee3b13391996559f7e63742bba6cf87da2c014b005b036d546faa9c9b2c8",
+                                      "path":  "fixed/scale.py"
+                                  }
+                              ]
+              },
+    "requirements":  {
+                         "Full":  {
+                                      "sha256":  "2f976be3fe59b52633e774fbe02b36562dc614759924605d6fd6ed4ba2b7d4b8",
+                                      "path":  "full.txt"
+                                  },
+                         "Short":  {
+                                       "sha256":  "25500cd689d1a1773837f8749b663ed162cb1115aeb094b28227837d56adf752",
+                                       "path":  "short.txt"
+                                   }
+                     },
+    "context":  {
+                    "review":  {
+                                   "sha256":  "294b8677bc3455f2a2fed4adc5c92a3b660a35e5f53cd40f52f03c63c4dfa99b",
+                                   "path":  "context-review.txt"
+                               },
+                    "sources":  [
+                                    "buggy/scale.py"
+                                ]
+                },
+    "regression":  {
+                       "source":  {
+                                      "sha256":  "db41e07110819feeb0e25caf82d799f12bf67693163ce63f3ed5f76bbb115a19",
+                                      "path":  "regression.py"
+                                  },
+                       "evidence":  {
+                                        "sha256":  "0e70ec48a9bc34c660d056828abf99edfa471ed4599db09fbd4b29ee40d24c6d",
+                                        "path":  "regression-evidence.txt"
+                                    },
+                       "buggy":  "FAIL",
+                       "fixed":  "PASS"
+                   }
+}

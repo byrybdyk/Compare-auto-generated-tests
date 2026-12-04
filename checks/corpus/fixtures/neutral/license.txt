@@ -1,0 +1,1 @@
+First-party synthetic material created for this project's offline tooling tests. No third-party project source is included.

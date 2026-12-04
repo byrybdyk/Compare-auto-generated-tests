@@ -1,0 +1,1 @@
+Synthetic example. The context includes only the complete Buggy scale.py snapshot and the public signature. Full and Short describe multiplication without the regression input, expected test result, Fixed source or change history.

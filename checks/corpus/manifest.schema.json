@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BugsInPy candidate pair manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "purpose", "id", "status", "reason", "defect_class", "upstream", "license", "interface", "buggy", "fixed", "requirements", "context", "regression"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "purpose": {"enum": ["synthetic", "bugsinpy-candidate"]},
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"},
+    "status": {"enum": ["candidate", "excluded"]},
+    "reason": {"$ref": "#/$defs/text"},
+    "defect_class": {"$ref": "#/$defs/text"},
+    "upstream": {"type": "string", "pattern": "^https://"},
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identifier", "evidence"],
+      "properties": {
+        "identifier": {"$ref": "#/$defs/text"},
+        "evidence": {"$ref": "#/$defs/file"}
+      }
+    },
+    "interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "name", "signature"],
+      "properties": {
+        "module": {"$ref": "#/$defs/text"},
+        "name": {"$ref": "#/$defs/text"},
+        "signature": {"$ref": "#/$defs/text"}
+      }
+    },
+    "buggy": {"$ref": "#/$defs/revision"},
+    "fixed": {"$ref": "#/$defs/revision"},
+    "requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Full", "Short"],
+      "properties": {
+        "Full": {"$ref": "#/$defs/file"},
+        "Short": {"$ref": "#/$defs/file"}
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sources", "review"],
+      "properties": {
+        "sources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "review": {"$ref": "#/$defs/file"}
+      }
+    },
+    "regression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "evidence", "buggy", "fixed"],
+      "properties": {
+        "source": {"$ref": "#/$defs/file"},
+        "evidence": {"$ref": "#/$defs/file"},
+        "buggy": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
+        "fixed": {"enum": ["PASS", "FAIL", "UNKNOWN"]}
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"$ref": "#/$defs/text"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "python", "image", "platform", "dependencies", "environment", "sources"],
+      "properties": {
+        "commit": {"type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"},
+        "python": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "image": {"type": "string", "pattern": "^[A-Za-z0-9./_:-]+@sha256:[a-f0-9]{64}$"},
+        "platform": {"type": "string", "pattern": "^linux/(?:amd64|arm64)$"},
+        "dependencies": {"$ref": "#/$defs/file"},
+        "environment": {"$ref": "#/$defs/file"},
+        "sources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/file"}}
+      }
+    }
+  }
+}

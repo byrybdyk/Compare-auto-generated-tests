@@ -1,0 +1,1 @@
+Use CPython on linux/amd64. Read the source and regression from separate read-only inputs. No network or writable project mount is required.
