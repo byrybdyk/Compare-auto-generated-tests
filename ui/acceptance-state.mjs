@@ -6,7 +6,7 @@ const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER ||
 try {
   const page = await browser.newPage();
   await page.goto(base);
-  assert(await page.getByRole('option', {name: 'B (unavailable)', exact: true}).isDisabled());
+  assert.deepEqual(await page.locator('#method option').allTextContents(), ['A', 'C', 'A and C']);
   const ollama = await (await page.request.get(`${base}/api/providers/ollama`)).json();
   assert(ollama.ready, 'Ollama must retain readiness');
   const retained = [];

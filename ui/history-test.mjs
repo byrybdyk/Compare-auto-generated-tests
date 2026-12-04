@@ -23,7 +23,7 @@ try {
   await page.getByText(/Apply a filter expression/).waitFor();
   await page.getByRole("tab", {name: "Full"}).click();
   await page.getByText(/numeric literals can use/i).waitFor();
-  assert.equal(await page.getByRole("option", {name: "B (unavailable)"}).isDisabled(), true);
+  assert.deepEqual(await page.locator("#method option").allTextContents(), ["A", "C", "A and C"]);
   await page.getByLabel("Run budget T (seconds)").fill("25");
   await page.getByLabel("Requirements", {exact: true}).selectOption("Short");
   await page.getByRole("button", {name: "Run BugsInPy pilot"}).click();

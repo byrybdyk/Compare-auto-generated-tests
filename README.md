@@ -2,6 +2,9 @@
 
 ## Generation-4 development branch
 
+The active research methods are A (LLM Only) and C (LLM + Hypothesis).
+The preliminary A/C study design and hypotheses are documented in the [research protocol](docs/experiment-decisions.md).
+
 The eight-request Codex technical series failed the evidence-integrity gate. Both ZIPs and their checksums are available for offline analysis. [Admission results and evidence](docs/generation-4-live-admission.md) · [Handoff](HANDOFF.md)
 
 The `generation-4` branch supports technical Mock runs against a synthetic pair. Replay and Recheck use a fresh container per check. The stable generation-3 candidate for #31 remains on `integration/v0.1`. [Specification](docs/generation-4.md) · [Local checks](docs/generation-4-checks.md) · [Repeat measurements](docs/generation-4-followup.md) · [Prompts and schemas](docs/generation-4-provider.md) · [Admission plan](docs/generation-4-admission.md)

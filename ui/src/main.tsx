@@ -395,7 +395,7 @@ function App() {
         </p>}
       </>}
       <label htmlFor="method">Method</label> <select id="method" value={method} onChange={event => setMethod(event.target.value)}>
-        <option>A</option><option>C</option><option value="Both">A and C</option><option disabled>B (unavailable)</option>
+        <option>A</option><option>C</option><option value="Both">A and C</option>
       </select>
       <label>Run budget T (seconds) <input type="number" min="0.1" step="any" value={budget} onChange={event => setBudget(Number(event.target.value))} /></label>
       <label>Independent runs <input type="number" min="1" value={repeats} onChange={event => setRepeats(Number(event.target.value))} /></label>
