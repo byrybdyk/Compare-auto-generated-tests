@@ -1,0 +1,202 @@
+"""Compare execution orders on a dedicated local Runner, without providers."""
+
+import argparse
+import json
+import sqlite3
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+from time import monotonic
+from urllib.request import Request, urlopen
+from uuid import uuid4
+
+from app import observation_delivery
+from app.accumulated_fixture import TARGET, artifact
+from app.protocol_v2 import ACCUMULATED_ARTIFACT, ACCUMULATED_PROTOCOL, build_artifact, read_artifact
+from app.technical_execution import EARLY_RECHECK_V1
+from app.versioned_run import run_versioned
+from reexecute import verified_cases
+
+
+def compare(output, label, defect, code, seeds, generation, order, *, total=120, source=None):
+    run_id = uuid4().hex
+    database = output / 'events.sqlite'
+    with sqlite3.connect(database) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS jobs (run_id TEXT PRIMARY KEY, status TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS events (run_id TEXT, payload TEXT)')
+        db.execute("INSERT INTO jobs VALUES (?, 'RUNNING')", (run_id,))
+    observation_delivery.initialize(database)
+    phases = []
+    terminal = {}
+    revision_started = {}
+
+    def publish(event):
+        if event['stage'] == 'completed':
+            terminal.update(event)
+            return
+        with sqlite3.connect(database) as db:
+            db.execute('INSERT INTO events VALUES (?, ?)', (run_id, json.dumps(event)))
+
+    def execute(revision, code, digest, budget, phase, case):
+        payload = dict(run_id=run_id, defect=defect, revision=revision, environment='python-3.7',
+                       protocol=ACCUMULATED_PROTOCOL, phase=phase, budget=budget, code=code,
+                       artifact_sha256=digest, selection=case,
+                       hypothesis_seed=seeds['hypothesis_search' if revision == 'buggy' else 'hypothesis_explore'])
+        started = monotonic()
+        revision_started.setdefault(revision, started)
+        if phase in {'search', 'explore'}:
+            candidates, early, inputs = [], [], set()
+            completed = 0
+
+            def transform(event):
+                nonlocal completed
+                if 'check_result' in event:
+                    check = event['check_result']
+                    completed += check['status'] in {'PASS', 'FAIL'}
+                    if 'input' in check:
+                        inputs.add(json.dumps([check['id'], check['input']], separators=(',', ':')))
+                elif 'early_recheck' in event:
+                    if not candidates or candidates[-1]['counterexample_id'] != event['counterexample_id']:
+                        raise ValueError('Early Recheck precedes the durable counterexample')
+                    early.append({'counterexample_id': event['counterexample_id'], **event['early_recheck']})
+                elif 'counterexample_id' in event:
+                    candidates.append(event)
+                return event
+
+            def summarize(result, written, transfer_seconds):
+                incomplete = (result.get('observation_delivery_incomplete', False)
+                              or completed != result.get('completed_checks')
+                              or len(candidates) != result.get('counters', {}).get('counterexamples'))
+                return {'result': {**result, 'candidates': candidates, 'early_rechecks': early,
+                                   'observation_delivery_incomplete': incomplete,
+                                   'unique_observed_property_inputs': len(inputs),
+                                   'delivered_observations': written, 'transfer_seconds': transfer_seconds}}
+
+            result = observation_delivery.transfer(
+                database, run_id, uuid4().hex, transform, summarize,
+                submit={**payload, 'execution_order': order}, allowance=budget + 40,
+            )
+        else:
+            request = Request('http://127.0.0.1:8000/jobs', data=json.dumps(payload).encode(),
+                              headers={'Content-Type': 'application/json'})
+            with urlopen(request, timeout=budget + 25) as response:
+                result = json.load(response)
+        phases.append(dict(revision=revision, phase=phase, status=result['status'],
+                           elapsed_ms=round((monotonic() - revision_started[revision]) * 1000),
+                           wall_seconds=monotonic() - started, result=result))
+        if phase not in {'search', 'explore'}:
+            publish({'stage': 'phase_result', 'revision': revision, 'phase': phase, 'selection': case,
+                     'budget': budget, 'result': result})
+        return result
+
+    run_versioned('C', None, total, lambda *_: (code, generation), execute, publish,
+                  protocol=ACCUMULATED_PROTOCOL, execution_order=order)
+    if len(terminal['replays']) != len(terminal['buggy'].get('candidates', [])):
+        raise ValueError('The Replay plan omitted saved candidates')
+
+    def summarize_search(result, revision):
+        early = result.get('early_rechecks', [])
+        phase = 'recheck' if revision == 'buggy' else 'explore_recheck'
+        late = [item for item in phases if item['phase'] == phase]
+        confirmed_ms = [item['elapsed_ms'] for item in early if item['result']['status'] == 'FAIL'
+                        and item['result'].get('completed_checks', 0) > 0]
+        confirmed_ms.extend(item['elapsed_ms'] for item in late if item['status'] == 'FAIL'
+                            and item['result'].get('completed_checks', 0) > 0)
+        return dict(status=result['status'], completed_checks=result.get('completed_checks', 0),
+                    unique_inputs=result.get('unique_observed_property_inputs', 0),
+                    findings=len(result.get('candidates', [])),
+                    first_confirmation_ms=min(confirmed_ms, default=None),
+                    early_rechecks=[item['result']['status'] for item in early],
+                    late_rechecks=[item['status'] for item in late],
+                    delivered_observations=result.get('delivered_observations', 0),
+                    chain_hash=result.get('observation_chain_hash'),
+                    summary_hash=result.get('observation_summary_hash'),
+                    delivery_incomplete=result.get('observation_delivery_incomplete', False))
+
+    summary = dict(label=label, run_id=run_id, source_run_id=source, mode=order or ACCUMULATED_PROTOCOL,
+                   artifact_sha256=sha256(code.encode()).hexdigest(), seeds=seeds, T=total, G=generation,
+                   revision_budget=total - generation, metrics=terminal['metrics'],
+                   search=summarize_search(terminal['buggy'], 'buggy'),
+                   exploration=summarize_search(terminal['exploration'], 'fixed'),
+                   replay_counts=Counter(item['result']['status'] for item in terminal['replays']),
+                   replay_not_completed=sum(item['result']['status'] not in {'PASS', 'FAIL'}
+                                            for item in terminal['replays']),
+                   replay_completed=terminal['replay_completed'],
+                   wall_seconds_by_revision={revision: sum(item['wall_seconds'] for item in phases
+                                                          if item['revision'] == revision)
+                                             for revision in ('buggy', 'fixed')})
+    (output / f'{label}-{summary["mode"]}.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(summary), flush=True)
+    return summary
+
+
+def synthetic_edge(case):
+    base = artifact('C')
+    source = base.split('\n', 2)[2]
+    checks = read_artifact(base)['checks']
+    if case == 'no-findings':
+        source = source.replace('window_total(readings, window) == 0', 'len(readings) == 1')
+    elif case == 'fixed-failure':
+        source = source.replace('window_total(readings, window) == 0', 'window_total(readings, window) != 0')
+    else:
+        body = 'return not active' if case == 'unstable-first' else '''
+    if not active:
+        sleep(30)
+    return False'''
+        source += f'''
+from time import sleep
+active = False
+
+def early_inputs():
+    global active
+    active = True
+    return st.just({{"args": [[0], (0, 0)], "kwargs": {{}}}})
+
+def early(readings, window):
+    {body}
+'''
+        checks = [dict(id='early', oracle='early', strategy='early_inputs', preconditions=[]), *checks]
+    return build_artifact({'source': source, 'checks': checks}, 'C', TARGET,
+                          artifact_version=ACCUMULATED_ARTIFACT)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--archives', type=Path)
+    parser.add_argument('--edges-only', action='store_true')
+    args = parser.parse_args()
+    args.output.mkdir()
+    observation_delivery.ROOT = 'http://127.0.0.1:8000/observations'
+    seeds = dict(hypothesis_search=17, hypothesis_explore=17)
+    cases = [('synthetic', 'synthetic-typed', artifact('C'), seeds, 115, None)]
+    if args.edges_only:
+        cases = [(name, 'synthetic-typed', synthetic_edge(name), seeds, 114, None)
+                 for name in ('no-findings', 'unstable-first', 'recheck-timeout', 'fixed-failure')]
+    if args.archives:
+        for pair in ('intervals', 'reservations'):
+            for row, code, _, duration in verified_cases(args.archives / f'{pair}.zip'):
+                settings = row['settings']
+                if settings['methods'] == ['C']:
+                    cases.append((f'{pair}-{settings["requirements"][0]}', pair, code,
+                                  settings['seeds'], duration, row['id']))
+    for label, defect, code, seeds, generation, source in cases:
+        for order in (None, EARLY_RECHECK_V1):
+            summary = compare(args.output, label, defect, code, seeds, generation, order, source=source)
+            if summary['search']['delivery_incomplete'] or summary['exploration']['delivery_incomplete']:
+                raise RuntimeError(f'Incomplete delivery for {label} in {summary["mode"]}')
+            if order and args.edges_only:
+                expected = {
+                    'no-findings': [],
+                    'unstable-first': ['PASS', 'FAIL'],
+                    'recheck-timeout': ['TIMEOUT'],
+                    'fixed-failure': [],
+                }
+                if summary['search']['early_rechecks'] != expected[label]:
+                    raise RuntimeError(f'Unexpected Buggy Recheck sequence for {label}')
+                if label == 'fixed-failure' and summary['exploration']['early_rechecks'] != ['FAIL']:
+                    raise RuntimeError('Fixed failure was not confirmed during Exploration')
+
+
+if __name__ == '__main__':
+    main()

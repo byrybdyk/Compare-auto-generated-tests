@@ -142,6 +142,7 @@ def property_seed(*scope):
 
 
 def accumulated_search(checks, namespace, signature, target, configuration, *, chunk_sizes=None):
+    await_recheck = configuration.get('early_recheck', False)
     from collections import deque
     from hypothesis import Phase, given, seed, settings
     from hypothesis.strategies import SearchStrategy
@@ -161,7 +162,7 @@ def accumulated_search(checks, namespace, signature, target, configuration, *, c
             pass
 
         def observe(example):
-            nonlocal drawn, invalid
+            nonlocal await_recheck, drawn, invalid
             if invalid:
                 raise InvalidCheck()
             drawn += 1
@@ -175,6 +176,8 @@ def accumulated_search(checks, namespace, signature, target, configuration, *, c
                 raise InvalidCheck() from error
             seen.add(sha256(key.encode()).digest())
             status = evaluate(check, wire, namespace, signature, searching=False, typed=True, target=target)
+            if status == 'FAIL' and await_recheck:
+                await_recheck = sys.stdin.readline() != '1\n'
             if status not in {'PASS', 'FAIL', 'PRECONDITION_SKIPPED'}:
                 invalid = True
                 raise InvalidCheck()
@@ -258,4 +261,5 @@ if __name__ == '__main__':
     OUTPUT = sys.stdout
     with redirect_stdout(sys.stderr):
         configuration = json.loads(sys.argv[1] if len(sys.argv) > 1 else sys.stdin.readline())
-        run(sys.stdin.read(), configuration)
+        code = json.loads(sys.stdin.readline()) if configuration.get('early_recheck') else sys.stdin.read()
+        run(code, configuration)

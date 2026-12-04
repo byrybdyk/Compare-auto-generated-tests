@@ -2,9 +2,36 @@ import unittest
 
 from app.versioned_run import run_versioned
 from app.run_queue import preserved_metrics
+from app.technical_execution import EARLY_RECHECK_V1
 
 
 class AccumulatedRunTests(unittest.TestCase):
+    def test_early_confirmation_prioritizes_replay_even_after_search_deadline(self):
+        cases = [{'id': identifier, 'input': {'args': [value], 'kwargs': {}},
+                  'counterexample_id': str(value)}
+                 for identifier, value in [('first', 1), ('second', 2), ('first', 3)]]
+        calls, events = [], []
+
+        def execute(revision, code, digest, budget, phase, selection):
+            calls.append((phase, selection))
+            if phase == 'search':
+                return {'status': 'TIMEOUT', 'duration': budget, 'completed_checks': 3, 'candidates': cases,
+                        'early_rechecks': [
+                            {'counterexample_id': case['counterexample_id'],
+                             'result': {'status': status, 'completed_checks': 1}}
+                            for case, status in zip(cases, ('PASS', 'FAIL'))
+                        ]}
+            self.assertIn(phase, {'replay', 'explore'})
+            return {'status': 'PASS', 'duration': 1, 'completed_checks': 1}
+
+        run_versioned('C', {}, 120, lambda *_: ('immutable', 20), execute, events.append,
+                      protocol='generation-4', execution_order=EARLY_RECHECK_V1)
+
+        self.assertEqual([case['input']['args'][0] for phase, case in calls if phase == 'replay'], [2, 1, 3])
+        self.assertEqual([event['reproduction'] for event in events if event['stage'] == 'recheck'],
+                         ['UNSTABLE', 'REPRODUCED', 'NOT_RECHECKED'])
+        self.assertEqual(events[-1]['metrics'], {'D': 1, 'F': 0})
+
     def test_search_uses_all_budget_but_fixed_receives_all_findings(self):
         cases = [{'id': 'property', 'input': {'args': [value], 'kwargs': {}},
                   'counterexample_id': str(value)} for value in (1, 2, 3)]

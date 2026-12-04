@@ -22,6 +22,7 @@ from app.protocol_v2 import (ACCUMULATED_PROTOCOL, ACCUMULATED_MAX_ARTIFACT_BYTE
 from runner.check_trace import CheckTrace
 from runner.observation_journal import ObservationJournal
 from runner.deadline import WATCHDOG
+from app.technical_execution import EARLY_RECHECK_V1
 
 PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
 LOG_LIMIT = 32_768
@@ -135,6 +136,7 @@ class RunControl(BaseModel, extra='forbid'):
 
 class ObservedJob(TestJob):
     observation_deadline: float = Field(allow_inf_nan=False)
+    execution_order: Literal['early-recheck-priority-replay-v1'] | None = None
 
 
 async def docker_control(*arguments, deadline=None):
@@ -373,6 +375,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     candidates: dict[str, list] = {}
     completed_checks = 0
     searching = job.phase in {"search", "explore"}
+    early_recheck = searching and getattr(job, 'execution_order', None) == EARLY_RECHECK_V1
+    early_confirmed = False
     trace = None
 
     def count_completed() -> None:
@@ -445,12 +449,14 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                 raise HTTPException(status_code=422, detail=str(error)) from error
             configuration = {'phase': job.phase, 'selection': selection, 'seed': job.hypothesis_seed,
                              'manifest': manifest}
+            if early_recheck:
+                configuration['early_recheck'] = True
             evaluator = Path(__file__).with_name('evaluator_v2.py').read_text(encoding='utf-8')
             if typed:
                 wire = Path(__file__).resolve().parents[1] / 'app' / 'argument_wire.py'
                 evaluator = wire.read_text(encoding='utf-8') + '\n' + evaluator
             if typed:
-                program = json.dumps(configuration) + '\n' + program
+                program = json.dumps(configuration) + '\n' + (json.dumps(program) + '\n' if early_recheck else program)
                 command = ["-c", evaluator]
             else:
                 command = ["-c", evaluator, json.dumps(configuration)]
@@ -516,12 +522,14 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     observation_delivery_incomplete = False
 
     async def observe(event):
+        nonlocal early_confirmed
         trace.observe(event, searching)
         if accumulated and event['type'] in {'result', 'fault'} and on_candidate is not None:
             await on_candidate({'check_result': event})
         if accumulated and event['type'] in {'property_progress', 'property_finished'} and on_candidate is not None:
             await on_candidate({'property_progress': {'id': event['id'], **trace.properties[event['id']]}})
         if searching and event['type'] == 'result' and event['status'] == 'FAIL':
+            waiting = early_recheck and not early_confirmed
             finding = {'id': event['id'], 'input': event['input']}
             if job.protocol in {TYPED_PROTOCOL, ACCUMULATED_PROTOCOL}:
                 check = next(check for check in manifest['checks'] if check['id'] == event['id'])
@@ -535,11 +543,32 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                     trace.repeat_findings += 1
                     trace.properties[event['id']]['repeat_findings'] = (
                         trace.properties[event['id']].get('repeat_findings', 0) + 1)
-                    return
-                accumulated_findings.add(identity)
-                finding.update(seed=trace.properties[event['id']]['seed'], ordinal=len(accumulated_findings),
-                               elapsed_ms=round((monotonic() - creation_started) * 1000))
-            await remember(finding)
+                else:
+                    accumulated_findings.add(identity)
+                    finding.update(seed=trace.properties[event['id']]['seed'], ordinal=len(accumulated_findings),
+                                   elapsed_ms=round((monotonic() - creation_started) * 1000))
+                    await remember(finding)
+                    if waiting and monotonic() < deadline:
+                        # The observed-phase callback commits the finding before
+                        # the paused evaluator can receive its next instruction.
+                        repeat = await execute(job.model_copy(update={
+                            'phase': 'recheck' if job.phase == 'search' else 'explore_recheck',
+                            'selection': {'id': finding['id'], 'input': finding['input']},
+                            'budget': max(0, deadline - monotonic()), 'execution_order': None,
+                        }))
+                        early_confirmed = repeat['status'] == 'FAIL' and repeat.get('completed_checks', 0) > 0
+                        await on_candidate({'counterexample_id': finding['counterexample_id'],
+                                            'early_recheck': {'result': repeat,
+                                                              'elapsed_ms': round((monotonic() - creation_started) * 1000)}})
+                if waiting and monotonic() < deadline and process.returncode is None:
+                    # The evaluator stops waiting after the first confirmation.
+                    process.stdin.write(b'1\n' if early_confirmed else b'0\n')
+                    try:
+                        await process.stdin.drain()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+            else:
+                await remember(finding)
 
     accumulated_findings = set()
     try:
@@ -560,7 +589,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
         async with asyncio.timeout_at(deadline):
             process.stdin.write(program.encode())
             await process.stdin.drain()
-            process.stdin.close()
+            if not early_recheck:
+                process.stdin.close()
             await asyncio.shield(drain)
             status = await process.wait()
         execution_finished = True

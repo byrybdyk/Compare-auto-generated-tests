@@ -4,6 +4,7 @@ from time import monotonic
 
 from app.protocol_v2 import (ACCUMULATED_EXECUTION, ACCUMULATED_PROTOCOL, CLASSIFICATION_VERSION,
                              TYPED_EXECUTION, TYPED_PROTOCOL, canonical)
+from app.technical_execution import EARLY_RECHECK_V1
 
 DEFINITE_MODEL_FAILURES = {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'}
 SUBSTANTIVE = {'PASS', 'FAIL'}
@@ -26,7 +27,7 @@ def check_status(result):
 
 
 class Evaluation:
-    def __init__(self, budget, execute, publish, code, protocol=None):
+    def __init__(self, budget, execute, publish, code, protocol=None, *, execution_order=None):
         self.budgets = {'buggy': budget, 'fixed': budget}
         self.deadlines = {}
         self.execute = execute
@@ -40,6 +41,7 @@ class Evaluation:
         self.transfer_failures = False
         self.fixed_replay_recheck_interrupted = False
         self.observation_delivery_incomplete = False
+        self.execution_order = execution_order
 
     def phase(self, revision, phase, case=None):
         start = monotonic()
@@ -66,12 +68,12 @@ class Evaluation:
         self.publish({'stage': 'outcome_checkpoint', 'classification_version': self.classification,
                       'outcomes': dict(self.outcomes)})
 
-    def confirmed(self, revision, case, phase='recheck'):
-        if self.budgets[revision] <= 0:
+    def confirmed(self, revision, case, phase='recheck', *, observed=None):
+        if observed is None and self.budgets[revision] <= 0:
             status = 'NOT_RECHECKED'
             interrupted = True
         else:
-            result = self.phase(revision, phase, selection(case))
+            result = observed if observed is not None else self.phase(revision, phase, selection(case))
             interrupted = result['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
             status = ('REPRODUCED' if check_status(result) == 'FAIL' else
                       'NOT_RECHECKED' if (interrupted if self.accumulated else result['status'] == 'TIMEOUT')
@@ -83,6 +85,15 @@ class Evaluation:
                       'artifact_sha256': self.digest, 'reproduction': status,
                       **({'counterexample_id': case['counterexample_id']} if 'counterexample_id' in case else {})})
         return status == 'REPRODUCED' if self.accumulated else status != 'UNSTABLE'
+
+    def confirmations(self, revision, source, phase):
+        early = {}
+        if self.execution_order == EARLY_RECHECK_V1:
+            early = {item['counterexample_id']: item['result'] for item in source.get('early_rechecks', [])}
+        return [
+            (case, self.confirmed(revision, case, phase, observed=early.get(case.get('counterexample_id'))))
+            for case in source.get('candidates', [])
+        ]
 
     def tag_transfer(self, result, case):
         if result['status'] in {'ARGUMENT_INCOMPATIBLE', 'TARGET_INTERFACE_MISSING'}:
@@ -146,10 +157,14 @@ class Evaluation:
         pending = False
         fixed_replays_complete = True
         replay_interrupted = False
-        buggy_confirmations = [self.confirmed('buggy', case) for case in candidates] if self.typed else []
+        buggy_confirmations = self.confirmations('buggy', buggy, 'recheck') if self.typed else [
+            (case, None) for case in candidates
+        ]
+        if self.execution_order == EARLY_RECHECK_V1:
+            buggy_confirmations.sort(key=lambda item: not item[1])
         fixed_failures = []
-        for index, case in enumerate(candidates):
-            reliable = buggy_confirmations[index] if self.typed else self.confirmed('buggy', case)
+        for case, confirmation in buggy_confirmations:
+            reliable = confirmation if self.typed else self.confirmed('buggy', case)
             replay = self.phase('fixed', 'replay', selection(case))
             replay_interrupted |= replay['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
             self.tag_transfer(replay, case)
@@ -175,10 +190,9 @@ class Evaluation:
         explore = ({'status': 'NOT_RUN', 'stop_reason': 'REPLAY_INCOMPLETE', 'completed_checks': 0}
                    if self.accumulated and (replay_interrupted or self.fixed_replay_recheck_interrupted)
                    else self.phase('fixed', 'explore'))
-        exploration_failures = explore.get('candidates', [])
         unstable = False
-        for case in exploration_failures:
-            if self.confirmed('fixed', case, 'explore_recheck'):
+        for case, reproduced in self.confirmations('fixed', explore, 'explore_recheck'):
+            if reproduced:
                 self.outcomes['F'] = 1
                 self.checkpoint()
             else:
@@ -205,7 +219,11 @@ class Evaluation:
                 'exploration_completed': exploration_complete, 'reason': reason}
 
 
-def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None):
+def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None, execution_order=None):
+    if execution_order is not None and (
+        execution_order != EARLY_RECHECK_V1 or protocol != ACCUMULATED_PROTOCOL or method != 'C'
+    ):
+        raise ValueError('Unsupported technical execution order')
     publish({'stage': 'generation', 'budget': budget})
     code, used = generate(context, budget)
     classification = CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
@@ -213,11 +231,12 @@ def run_versioned(method, context, budget, generate, execute, publish, *, protoc
         publish({'stage': 'completed', 'reason': 'BUDGET_EXHAUSTED',
                  'classification_version': classification, 'metrics': {'D': 0, 'F': 'UNKNOWN'}})
         return
-    lifecycle = Evaluation(budget - used, execute, publish, code, protocol)
+    lifecycle = Evaluation(budget - used, execute, publish, code, protocol, execution_order=execution_order)
     result = lifecycle.run_a() if method == 'A' else lifecycle.run_c()
     if lifecycle.observation_delivery_incomplete:
         lifecycle.outcomes = {key: 1 if value == 1 else 'UNKNOWN' for key, value in lifecycle.outcomes.items()}
         result['observation_delivery_incomplete'] = True
     lifecycle.checkpoint()
     publish({'stage': 'completed', 'artifact_sha256': lifecycle.digest,
+             **({'execution_order': execution_order} if execution_order is not None else {}),
              'classification_version': classification, 'metrics': lifecycle.outcomes, **result})

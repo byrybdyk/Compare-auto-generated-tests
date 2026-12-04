@@ -18,6 +18,7 @@ COPY runner/ ./runner/
 COPY app/fixture.py app/check_artifact.py app/protocol_v2.py app/argument_wire.py ./app/
 COPY app/admission_fixtures.py ./app/
 COPY app/observation_integrity.py ./app/
+COPY app/technical_execution.py ./app/
 CMD ["uvicorn", "runner.service:app", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM python AS web
