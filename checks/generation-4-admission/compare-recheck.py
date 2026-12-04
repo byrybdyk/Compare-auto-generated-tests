@@ -29,11 +29,15 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
     phases = []
     terminal = {}
     revision_started = {}
+    reproduced = set()
 
     def publish(event):
         if event['stage'] == 'completed':
             terminal.update(event)
             return
+        if (event['stage'] == 'recheck' and event['revision'] == 'buggy'
+                and event['reproduction'] == 'REPRODUCED'):
+            reproduced.add(event['counterexample_id'])
         with sqlite3.connect(database) as db:
             db.execute('INSERT INTO events VALUES (?, ?)', (run_id, json.dumps(event)))
 
@@ -89,10 +93,15 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
                      'budget': budget, 'result': result})
         return result
 
+    publish(dict(stage='technical_reexecution', label=label, source_run_id=source, mode=order or ACCUMULATED_PROTOCOL,
+                 artifact_sha256=sha256(code.encode()).hexdigest(), seeds=seeds, T=total, G=generation))
     run_versioned('C', None, total, lambda *_: (code, generation), execute, publish,
                   protocol=ACCUMULATED_PROTOCOL, execution_order=order)
-    if len(terminal['replays']) != len(terminal['buggy'].get('candidates', [])):
-        raise ValueError('The Replay plan omitted saved candidates')
+    expected_replays = [case['counterexample_id'] for case in terminal['buggy'].get('candidates', [])]
+    if order:
+        expected_replays.sort(key=lambda ident: ident not in reproduced)
+    if [case['counterexample_id'] for case in terminal['replays']] != expected_replays:
+        raise ValueError('Unexpected order or missing cases in the full Replay plan')
 
     def summarize_search(result, revision):
         early = result.get('early_rechecks', [])
@@ -135,14 +144,14 @@ def synthetic_edge(case):
     source = base.split('\n', 2)[2]
     checks = read_artifact(base)['checks']
     if case == 'no-findings':
-        source = source.replace('window_total(readings, window) == 0', 'len(readings) == 1')
+        source = source.replace('window_total(readings, window) == 0', 'window_total(readings, window) >= 0')
     elif case == 'fixed-failure':
         source = source.replace('window_total(readings, window) == 0', 'window_total(readings, window) != 0')
     else:
-        body = 'return not active' if case == 'unstable-first' else '''
+        body = 'return window_total(readings, window) == int(active)' if case == 'unstable-first' else '''
     if not active:
         sleep(30)
-    return False'''
+    return window_total(readings, window) == 1'''
         source += f'''
 from time import sleep
 active = False
@@ -194,6 +203,12 @@ def main():
                 }
                 if summary['search']['early_rechecks'] != expected[label]:
                     raise RuntimeError(f'Unexpected Buggy Recheck sequence for {label}')
+                if label == 'no-findings' and summary['search']['findings']:
+                    raise RuntimeError('No-findings scenario produced a counterexample')
+                if label == 'recheck-timeout' and (
+                    summary['search']['status'] != 'TIMEOUT' or summary['search']['findings'] != 1
+                ):
+                    raise RuntimeError('Timed-out Recheck did not preserve the finding at the deadline')
                 if label == 'fixed-failure' and summary['exploration']['early_rechecks'] != ['FAIL']:
                     raise RuntimeError('Fixed failure was not confirmed during Exploration')
 

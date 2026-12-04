@@ -562,8 +562,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                                                               'elapsed_ms': round((monotonic() - creation_started) * 1000)}})
                 if waiting and monotonic() < deadline and process.returncode is None:
                     # The evaluator stops waiting after the first confirmation.
-                    process.stdin.write(b'1\n' if early_confirmed else b'0\n')
                     try:
+                        process.stdin.write(b'1\n' if early_confirmed else b'0\n')
                         await process.stdin.drain()
                     except (BrokenPipeError, ConnectionResetError):
                         pass
