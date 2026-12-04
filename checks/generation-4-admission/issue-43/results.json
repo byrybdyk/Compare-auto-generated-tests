@@ -501,7 +501,19 @@
                                                                           "TIMEOUT":  1,
                                                                           "NOT_RUN":  7435
                                                                       }
-                                              }
+                                              },
+                      "baseline_block_io_read_write":  [
+                                                           {
+                                                               "container":  "g4-issue43-dadf236-web-1",
+                                                               "first_sample":  "8.19kB / 76.1MB",
+                                                               "last_sample":  "8.19kB / 407MB"
+                                                           },
+                                                           {
+                                                               "container":  "g4-issue43-dadf236-runner-1",
+                                                               "first_sample":  "0B / 74.7MB",
+                                                               "last_sample":  "0B / 315MB"
+                                                           }
+                                                       ]
                   },
     "tests":  {
                   "candidate_unit_total":  123,
@@ -511,6 +523,72 @@
                   "observation_passed":  6,
                   "run_queue_passed":  4,
                   "mock_api_cancel_and_resume":  "passed",
-                  "pinned_hypothesis_passed":  1
-              }
+                  "pinned_hypothesis_passed":  1,
+                  "sse_wire_id_and_zip_payload_verified":  [
+                                                               "reservations-C-Full",
+                                                               "reservations-C-Short",
+                                                               "mock-cancel"
+                                                           ],
+                  "historical_recheck_archive_recomputed":  2
+              },
+    "stop_web_audit":  {
+                           "session":  "621d7e8212574e26bd0d2ac10afc3268",
+                           "retained_findings":  3,
+                           "before_stop":  5166,
+                           "delivered":  10048,
+                           "runner_written_before_stop":  5547,
+                           "backlog":  {
+                                           "samples":  14,
+                                           "worker_cursor":  5547,
+                                           "peak_undelivered_observations":  4501
+                                       },
+                           "zip_sha256":  "562a58ea4c8bd32d10460fa72abfb4a3a831b1e4dedac2d58d7308f4f586f0a4",
+                           "intermediate":  true,
+                           "offline_recomputed":  true
+                       },
+    "stop_runner_audit":  {
+                              "session":  "a46c812e0ace4076bd669a029fe13716",
+                              "retained_findings":  3,
+                              "before_stop":  5324,
+                              "delivered":  5761,
+                              "runner_written_before_stop":  5761,
+                              "backlog":  null,
+                              "zip_sha256":  "9222893d563057ebc13742e4b0ba888da835739ed1a3ab43377bb87dda7b092c",
+                              "intermediate":  true,
+                              "offline_recomputed":  true
+                          },
+    "historical_rechecks":  [
+                                {
+                                    "variant":  "Full",
+                                    "historical_generation_seconds":  99.46850884600008,
+                                    "historical_budget_per_revision_seconds":  20.531491153999923,
+                                    "source_artifact_sha256":  "79abc212a766d264e3d517d7f791d5622c6397d69da788d269a7bab589e26be3",
+                                    "source_run_id":  "e54430d827b242879433cd813fda263d",
+                                    "timings":  {
+                                                    "Count":  20,
+                                                    "Minimum":  0.4132165500000155,
+                                                    "Maximum":  0.52358014900028138,
+                                                    "Sum":  9.36319744200091
+                                                },
+                                    "unique_containers":  20,
+                                    "completed":  20,
+                                    "archive_sha256":  "38d747426050696829fb4242344d3a617aa28733f79844747fd98f8cd30556e5"
+                                },
+                                {
+                                    "variant":  "Short",
+                                    "historical_generation_seconds":  56.45470095900009,
+                                    "historical_budget_per_revision_seconds":  63.54529904099991,
+                                    "source_artifact_sha256":  "e8b7f562f20cc97f6e8de8120cd057f33254b1b51bf3ae070fc1e4a10e585644",
+                                    "source_run_id":  "12c6d0f46a74401ba62c9a6da729e3cf",
+                                    "timings":  {
+                                                    "Count":  10,
+                                                    "Minimum":  0.44850957700009531,
+                                                    "Maximum":  0.55023772100003043,
+                                                    "Sum":  5.0310111080002571
+                                                },
+                                    "unique_containers":  10,
+                                    "completed":  10,
+                                    "archive_sha256":  "d3a0e10f56f69ac7e5189284ced7816f6c4f4701e627b2b504e5b44c1d48073b"
+                                }
+                            ]
 }

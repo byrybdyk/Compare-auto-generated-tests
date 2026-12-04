@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -19,6 +20,8 @@ RUNNER = os.environ.get('BENCHMARK_RUNNER_CONTAINER', SERVICE.removesuffix('-web
                         if SERVICE.endswith('-web-1') else SERVICE)
 BUDGET = int(os.environ.get('BENCHMARK_STOP_BUDGET', 10 if SERVICE.endswith('-runner-1') else 120))
 MIN_OBSERVATIONS = int(os.environ.get('BENCHMARK_STOP_MIN_OBSERVATIONS', 0))
+WORKER_DATABASE = os.environ.get('BENCHMARK_STOP_WORKER_DATABASE')
+DOWNTIME = float(os.environ.get('BENCHMARK_STOP_WEB_DOWNTIME', 0))
 
 
 def fetch(path, payload=None):
@@ -57,6 +60,21 @@ def search_observations(snapshot):
             if event.get('phase') == 'search' and 'delivery_sequence' in event]
 
 
+def measure_worker_backlog(phase_id):
+    with sqlite3.connect(Path(WORKER_DATABASE).as_uri() + '?mode=ro', uri=True) as db:
+        cursor, = db.execute(
+            'SELECT cursor FROM observation_imports WHERE phase_id=?', (phase_id,),
+        ).fetchone()
+    deadline = time.monotonic() + DOWNTIME
+    peak = samples = 0
+    while time.monotonic() < deadline:
+        written, _ = journal_rows(phase_id)
+        peak = max(peak, written - cursor)
+        samples += 1
+        time.sleep(0.5)
+    return {'samples': samples, 'worker_cursor': cursor, 'peak_undelivered_observations': peak}
+
+
 if __name__ == '__main__':
     created = json.loads(fetch('/api/runs', {'provider': 'Mock', 'defect': 'synthetic-typed',
                                             'generation_profile': 'technical', 'methods': ['C'],
@@ -70,7 +88,9 @@ if __name__ == '__main__':
     prefix = search_observations(first)
     before_stop = len(prefix)
     retained = {event['counterexample_id'] for event in first['events'] if event['stage'] == 'counterexample'}
-    subprocess.run(['docker', 'kill', '--signal', 'SIGKILL', SERVICE], check=True)
+    runner_before = journal_rows(phase_id)[0] if MIN_OBSERVATIONS else None
+    subprocess.run(['docker', 'kill', '--signal', 'SIGKILL', SERVICE], check=True, stdout=subprocess.DEVNULL)
+    backlog = None
     if SERVICE.endswith('-runner-1'):
         # Runner must stay down through the deadline. The evaluator's own
         # watchdog must stop the workload before any startup cleanup runs.
@@ -80,7 +100,9 @@ if __name__ == '__main__':
             text=True,
         )
         assert not running.strip(), 'Evaluator was still running after the deadline'
-    subprocess.run(['docker', 'start', SERVICE], check=True)
+    elif WORKER_DATABASE and DOWNTIME:
+        backlog = measure_worker_backlog(phase_id)
+    subprocess.run(['docker', 'start', SERVICE], check=True, stdout=subprocess.DEVNULL)
     final = wait(run, lambda data: any(event['stage'] == 'completed' for event in data['events']) and
                  len(search_observations(data)) >= before_stop)
     assert retained <= {event.get('counterexample_id') for event in final['events']}
@@ -88,6 +110,9 @@ if __name__ == '__main__':
         # Completion and recovery can be published separately. Wait for the
         # durable Runner prefix to be imported and its acknowledgement applied.
         written, _ = journal_rows(phase_id)
+        assert written >= runner_before >= before_stop
+        if backlog:
+            assert written >= backlog['worker_cursor'] + backlog['peak_undelivered_observations']
         final = wait(run, lambda data: len(search_observations(data)) == written)
         observations = search_observations(final)
         assert [event['delivery_sequence'] for event in observations] == list(range(1, written + 1))
@@ -110,5 +135,6 @@ if __name__ == '__main__':
         Path(output).write_bytes(payload)
     print(json.dumps({'session': created['session_id'], 'retained_findings': len(retained),
                       'before_stop': before_stop, 'delivered': len(search_observations(final)),
+                      'runner_written_before_stop': runner_before, 'backlog': backlog,
                       'zip_sha256': sha256(payload).hexdigest(),
                       'intermediate': True, 'offline_recomputed': True}))

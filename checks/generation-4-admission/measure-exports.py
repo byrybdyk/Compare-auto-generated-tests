@@ -75,8 +75,9 @@ def cancel_mock(base, database, threshold):
             'journal_final_cursor': cursor, 'delivery_id': checkpoint[0]}
 
 
-def check_stream(url, database, run_id):
+def check_stream(url, database, run_id, primary_events):
     counts = []
+    matched = 0
     wire_bytes = 0
     with sqlite3.connect(database) as db:
         expected = db.execute(
@@ -86,16 +87,21 @@ def check_stream(url, database, run_id):
         for limit in (500, None):
             request = Request(url, headers={'Last-Event-ID': str(cursor)})
             count = 0
+            stream_id = None
             with urlopen(request, timeout=120) as response:
                 for line in response:
                     wire_bytes += len(line)
+                    if line.startswith(b'id: '):
+                        stream_id = int(line[4:])
                     if not line.startswith(b'data: '):
                         continue
                     entry = json.loads(line[6:])
                     event_id, payload = next(expected)
-                    assert cursor < event_id == entry['id']
-                    assert json.loads(payload) == entry['event']
-                    cursor = event_id
+                    assert cursor < event_id == entry['id'] == stream_id
+                    assert json.loads(payload) == entry['event'] == primary_events[matched]
+                    cursor = stream_id
+                    stream_id = None
+                    matched += 1
                     count += 1
                     if count == limit:
                         break
@@ -169,7 +175,7 @@ def measure(base, database, source, output):
         assert json.loads(recalculated) == expected
 
     (segments, sse_bytes), sse_seconds = timed(lambda: check_stream(
-        f'{base}/api/runs/{run_id}/stream', database, run_id,
+        f'{base}/api/runs/{run_id}/stream', database, run_id, events,
     ))
     assert sum(segments) == len(events)
     terminal = next(e for e in reversed(events) if e['stage'] == 'completed')
