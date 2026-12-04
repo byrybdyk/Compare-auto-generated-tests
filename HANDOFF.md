@@ -2,7 +2,7 @@
 
 ## Продолжение generation-4
 
-- [#46](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/46) — режим `early-recheck-priority-replay-v1` доступен через отдельный технический сценарий и журнал Runner. Научные профили используют действующий порядок. [Сравнение и повторение](docs/generation-4-early-recheck.md)
+- [#46](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/46) остаётся открытой после технической приёмки контрольного коммита `7b0f12c`. Следующий шаг по #46 — восстановить первичные результаты Fixed Replay для 10 прогонов основной серии и устранить замечания о дедлайне, возобновлении Search при ошибке запуска Recheck и совместимости журнала. [Результаты приёмки](DEVELOPMENT_PROGRESS.md#generation-4) · [Решение о научном применении #32](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/32)
 
 - #43, расширенная нагрузка пройдена. В SQLite Worker включён WAL после воспроизведения обрыва длинного SSE. Подтверждены полный импорт двух архивных ячеек `reservations C`, восстановление префиксов при SIGKILL, поздняя отмена и сверка Reports/SSE/ZIP. Пик Web для большого экспорта — 1,38 ГиБ. В архивных ячейках C Search исчерпал бюджет Buggy, на Fixed завершились 92 и 94 Replay. Исторический T−G для Recheck сверён по сохранённым архивам A. [Замеры #43](docs/generation-4-load.md)
 
