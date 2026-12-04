@@ -69,9 +69,11 @@ services:
       target: runner
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - runner-observations:/observations
     read_only: true
 volumes:
   runs:
+  runner-observations:
   ollama-state:
     driver_opts:
       type: tmpfs

@@ -1,14 +1,15 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 from app.admission_fixtures import FIXTURES
 from hashlib import sha256
 from pathlib import Path
-from time import monotonic
-from typing import Literal
+from time import monotonic, time
+from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -19,12 +20,33 @@ from app.protocol_v2 import (ACCUMULATED_PROTOCOL, ACCUMULATED_MAX_ARTIFACT_BYTE
                              PROTOCOL_ARTIFACTS, SUPPORTED_PROTOCOLS, TYPED_PROTOCOL,
                              VERSION, argument_pair, read_artifact)
 from runner.check_trace import CheckTrace
+from runner.observation_journal import ObservationJournal
+from runner.deadline import WATCHDOG
 
-app = FastAPI()
 PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
 LOG_LIMIT = 32_768
 INTERRUPTED: set[str] = set()
 ACTIVE_RUNS: dict[str, int] = {}
+JOURNAL_TASKS: set[asyncio.Task] = set()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    journal = ObservationJournal(Path("/observations/runner.sqlite"))
+    for run_id in journal.abandoned_runs():
+        await interrupt_run(RunControl(run_id=run_id))
+    journal.interrupt_abandoned()
+    app.state.journal = journal
+    try:
+        yield
+    finally:
+        tasks = list(JOURNAL_TASKS)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+app = FastAPI(lifespan=lifespan)
 PILOT_EVALUATOR = """
 import json
 import sys
@@ -111,6 +133,10 @@ class RunControl(BaseModel, extra='forbid'):
     run_id: str = Field(pattern=r'^[a-f0-9]{32}$')
 
 
+class ObservedJob(TestJob):
+    observation_deadline: float = Field(allow_inf_nan=False)
+
+
 async def docker_control(*arguments, deadline=None):
     command = await asyncio.create_subprocess_exec(
         'docker', *arguments,
@@ -193,6 +219,100 @@ async def collect_output(
 @app.post("/jobs")
 async def submit(job: TestJob):
     return await execute(job)
+
+
+PhaseId = Annotated[str, PathParam(pattern=r"^[a-f0-9]{32}$")]
+
+
+@app.post("/observations/{phase_id}", status_code=202)
+async def start_observed_phase(phase_id: PhaseId, job: ObservedJob):
+    if job.protocol != ACCUMULATED_PROTOCOL or job.phase not in {"search", "explore"}:
+        raise HTTPException(status_code=422, detail="Expected accumulated Search or Exploration")
+    journal = app.state.journal
+    try:
+        started = journal.start(phase_id, job.run_id, sha256(job.model_dump_json().encode()).hexdigest())
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if started:
+        task = asyncio.create_task(run_observed_phase(journal, phase_id, job))
+        JOURNAL_TASKS.add(task)
+        task.add_done_callback(JOURNAL_TASKS.discard)
+    return {"phase_id": phase_id}
+
+
+async def run_observed_phase(journal, phase_id, job):
+    batch = []
+    last_write = monotonic()
+    write_seconds = 0.0
+    peak = 0
+
+    async def flush():
+        nonlocal last_write, write_seconds
+        if batch:
+            started = monotonic()
+            writing = asyncio.create_task(asyncio.to_thread(journal.append, phase_id, list(batch)))
+            try:
+                await asyncio.shield(writing)
+            except asyncio.CancelledError:
+                await writing
+                batch.clear()
+                raise
+            batch.clear()
+            last_write = monotonic()
+            write_seconds += last_write - started
+
+    async def record(observation):
+        nonlocal peak
+        batch.append(observation)
+        peak = max(peak, len(batch))
+        if (len(batch) == 64 or monotonic() - last_write >= 0.1
+                or "counterexample_id" in observation):
+            await flush()
+
+    try:
+        remaining = min(job.budget, job.observation_deadline - time())
+        if remaining <= 0:
+            result = {"status": "TIMEOUT", "stop_reason": "BUDGET_EXHAUSTED",
+                      "completed_checks": 0}
+        else:
+            result = await execute(job.model_copy(update={"budget": remaining}), record)
+        await flush()
+    except (Exception, asyncio.CancelledError) as error:
+        try:
+            await flush()
+        except Exception:
+            pass
+        # A terminated producer cannot attest to the completeness of its committed prefix.
+        result = {
+            "status": "INFRASTRUCTURE_ERROR",
+            "stop_reason": "RUNNER_INTERRUPTED" if isinstance(error, asyncio.CancelledError)
+            else "OBSERVATION_JOURNAL_ERROR", "observation_delivery_incomplete": True,
+        }
+        if isinstance(error, HTTPException) and error.status_code == 422:
+            result = {"status": "ARTIFACT_CONTRACT", "stop_reason": "ARTIFACT_CONTRACT",
+                      "detail": error.detail, "completed_checks": 0}
+        await asyncio.to_thread(journal.finish, phase_id, result)
+        if isinstance(error, asyncio.CancelledError):
+            raise
+        return
+    result.pop("candidates", None)
+    result.update(event_queue_peak=peak, observation_journal_seconds=write_seconds)
+    await asyncio.to_thread(journal.finish, phase_id, result)
+
+
+@app.get("/observations/{phase_id}")
+async def read_observed_phase(phase_id: PhaseId, after: Annotated[int, Query(ge=0)] = 0):
+    try:
+        return await asyncio.to_thread(app.state.journal.read, phase_id, after)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Unknown phase") from error
+
+
+@app.delete("/observations/{phase_id}")
+async def acknowledge_observed_phase(phase_id: PhaseId, sequence: Annotated[int, Query(ge=0)]):
+    if not await asyncio.to_thread(app.state.journal.acknowledge, phase_id, sequence):
+        raise HTTPException(status_code=409, detail="Phase is unfinished or acknowledgement is incomplete")
+    return {"acknowledged": sequence}
 
 
 @app.post("/jobs/search")
@@ -347,6 +467,14 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
         raise HTTPException(status_code=422, detail="Unsupported evaluation environment")
     name = f"compare-v01-{uuid4().hex}"
     creation_started = monotonic()
+    budget = job.budget
+    if accumulated:
+        now = time()
+        wall_deadline = min(now + budget, getattr(job, "observation_deadline", now + budget))
+        budget = wall_deadline - now
+        if budget <= 0:
+            return {"status": "TIMEOUT", "stop_reason": "BUDGET_EXHAUSTED", "completed_checks": 0}
+        command = ["-c", WATCHDOG, str(wall_deadline), *command]
     create = await asyncio.create_subprocess_exec(
         "docker", "create", "-i", "--name", name, "--pull", "never",
         '--label', 'benchmark.managed=v0.1', '--label', 'benchmark.run_id=' + job.run_id,
@@ -358,7 +486,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        remaining = max(0.001, job.budget - (monotonic() - creation_started))
+        remaining = max(0.001, budget - (monotonic() - creation_started))
         create_budget = min(10, remaining) if accumulated else 10
         if await asyncio.wait_for(asyncio.shield(create.wait()), create_budget) != 0:
             raise HTTPException(status_code=503, detail="Container creation failed")
@@ -379,7 +507,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                     'cleanup_seconds': finished - cleanup_started, 'candidates': [], 'completed_checks': 0}
         raise
     started = monotonic()
-    deadline = (creation_started if accumulated else started) + job.budget
+    deadline = (creation_started if accumulated else started) + budget
     output = bytearray()
     errors = bytearray()
     process = None
@@ -454,6 +582,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
             raise TimeoutError
         if inspect.returncode != 0 or state.decode().strip() != f"exited false {status}":
             outcome, reason = "INFRASTRUCTURE_ERROR", "CONTAINER_FAILURE"
+        elif accumulated and status == 124:
+            outcome, reason = "TIMEOUT", "BUDGET_EXHAUSTED"
         elif status >= 128:
             outcome, reason = "INFRASTRUCTURE_ERROR", "PROCESS_TERMINATED"
         else:
@@ -469,34 +599,31 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
             duration = monotonic() - started
     finally:
         cleanup_started = monotonic()
-        cleanup = await asyncio.create_subprocess_exec(
-            "docker", "rm", "-f", name,
-            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-        )
         try:
-            if await asyncio.wait_for(cleanup.wait(), 5) != 0:
-                raise HTTPException(status_code=503, detail="Container cleanup failed")
-        finally:
-            if cleanup.returncode is None:
-                cleanup.kill()
-            if process is not None and process.returncode is None:
-                try:
-                    process.kill()
-                except ProcessLookupError:
-                    pass
+            if process is not None and not execution_finished:
+                # Stop the evaluator before draining its already-produced output.
+                # Removing the container first can tear down the attach stream.
+                await docker_control("kill", name)
             if drain is not None:
                 try:
-                    await asyncio.wait_for(drain, 5)
+                    await asyncio.wait_for(drain, 15 if accumulated else 5)
                 except TimeoutError:
                     if not accumulated:
                         raise
                     observation_delivery_incomplete = True
-                    # The evaluator has stopped. Consume remaining pipe bytes
-                    # without queuing observations to close both transports.
-                    await asyncio.gather(collect_output(process.stdout, output),
-                                         collect_output(process.stderr, errors))
-            if process is not None:
-                await asyncio.wait_for(process.wait(), 5)
+        finally:
+            try:
+                cleanup_status, _ = await docker_control("rm", "-f", name)
+                if cleanup_status:
+                    raise HTTPException(status_code=503, detail="Container cleanup failed")
+            finally:
+                if process is not None:
+                    if process.returncode is None:
+                        try:
+                            process.kill()
+                        except ProcessLookupError:
+                            pass
+                    await asyncio.wait_for(process.wait(), 5)
 
     stdout = output.decode("utf-8", errors="replace")
     stderr = errors.decode("utf-8", errors="replace")

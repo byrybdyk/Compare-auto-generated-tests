@@ -23,7 +23,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import accumulated_fixture, admission_fixtures, run_queue
+from app import accumulated_fixture, admission_fixtures, observation_delivery, run_queue
 from app.check_artifact import read_check
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
@@ -162,7 +162,21 @@ def save(run_id: str, event: Event, *, observation=False) -> None:
             db.execute("INSERT INTO events (run_id, payload) VALUES (?, ?)", (run_id, payload))
 
 
-def run_fixture(run_id: str, settings: RunSettings) -> None:
+def journal_event(candidate, phase, revision, digest):
+    base = {'revision': revision, 'phase': phase, 'artifact_sha256': digest}
+    if 'check_result' in candidate:
+        return {**base, 'stage': 'check_result', 'result': candidate['check_result']}
+    if 'property_progress' in candidate:
+        return {**base, 'stage': 'property_progress', 'property': candidate['property_progress']}
+    return {**candidate, **base, 'stage': 'counterexample' if phase == 'search' else 'exploration_finding',
+            'arguments': candidate['input']['args'], 'case_id': candidate['id'],
+            'reason': 'ORACLE_REJECTED', 'detected_at': datetime.now(timezone.utc).isoformat()}
+
+
+def run_fixture(
+    run_id: str, settings: RunSettings, *,
+    archived_artifact: tuple[str, float] | None = None,
+) -> None:
     check = None
     evaluations: dict[str, int] = {}
     protocol = settings.provenance.get('protocol_version')
@@ -216,6 +230,12 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
 
     def generate(context, budget):
         require_active()
+        if archived_artifact is not None:
+            code, historical_seconds = archived_artifact
+            save(run_id, {'stage': 'artifact_saved', 'code': code,
+                          'artifact_sha256': sha256(code.encode()).hexdigest(),
+                          'generation_seconds': historical_seconds, 'technical_reexecution': True})
+            return archived_artifact
         carried = run_queue.generation_spent(DATABASE, run_id)
         started = monotonic()
         cancel = threading.Event()
@@ -251,6 +271,7 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
             evaluations[revision] = evaluations.get(revision, 0) + 1
         recorded_phase = 'recheck' if phase == 'evaluate' and evaluations[revision] > 1 else phase
         streaming = accumulated or phase in {"search", "explore"}
+        delivery_id = uuid4().hex if accumulated and phase in {"search", "explore"} else None
         findings = []
         request = Request(
             "http://runner:8000/jobs/search" if streaming else "http://runner:8000/jobs",
@@ -268,16 +289,54 @@ def run_fixture(run_id: str, settings: RunSettings) -> None:
         received_checks = 0
         if accumulated:
             save(run_id, {'stage': 'phase_started', 'revision': revision, 'phase': recorded_phase,
-                          'artifact_sha256': digest, 'selection': arguments}, observation=True)
+                          'artifact_sha256': digest, 'selection': arguments,
+                          **({'delivery_id': delivery_id, 'budget': budget, 'method': settings.methods[0]}
+                             if delivery_id else {})}, observation=True)
+
+        def phase_result(result):
+            return {'stage': 'phase_result', 'revision': revision, 'phase': recorded_phase,
+                    'method': settings.methods[0], 'budget': budget,
+                    'artifact_sha256': digest, 'arguments': (
+                        arguments.get('input', {}).get('args') if isinstance(arguments, dict)
+                        else arguments if arguments is not None else check.get('arguments') if check else None),
+                    **({'selection': arguments} if versioned else {}),
+                    **({'delivery_id': delivery_id} if delivery_id else {}), 'result': result}
 
         def retain_phase(result):
-            save(run_id, {'stage': 'phase_result', 'revision': revision, 'phase': recorded_phase,
-                          'method': settings.methods[0], 'budget': budget,
-                          'artifact_sha256': digest, 'arguments': (
-                              arguments.get('input', {}).get('args') if isinstance(arguments, dict)
-                              else arguments if arguments is not None else check.get('arguments') if check else None),
-                          **({'selection': arguments} if versioned else {}), 'result': result},
-                 observation=accumulated)
+            save(run_id, phase_result(result), observation=accumulated)
+            require_active()
+            return result
+
+        if delivery_id:
+            def transform(candidate):
+                nonlocal received_checks
+                event = journal_event(candidate, phase, revision, digest)
+                if event['stage'] == 'check_result':
+                    received_checks += event['result']['status'] in {'PASS', 'FAIL'}
+                elif event['stage'] in {'counterexample', 'exploration_finding'}:
+                    findings.append(candidate)
+                return event
+
+            def summarize(result, written, transfer_seconds):
+                incomplete = (result.get('observation_delivery_incomplete', False)
+                              or result.get('completed_checks', 0) != received_checks
+                              or result.get('counters', {}).get('counterexamples', 0) != len(findings)
+                              or result.get('status') == 'INFRASTRUCTURE_ERROR')
+                return phase_result({**result, 'candidates': findings, 'streamed': True,
+                                     'observation_delivery_incomplete': incomplete,
+                                     'runner_observations': written, 'delivered_observations': written,
+                                     'observation_transfer_seconds': transfer_seconds})
+
+            try:
+                result = observation_delivery.transfer(
+                    DATABASE, run_id, delivery_id, transform, summarize,
+                    submit=json.loads(request.data), allowance=budget + 25,
+                )
+            except (OSError, ValueError, HTTPTransportError):
+                cursor, _ = observation_delivery.read_cursor(DATABASE, delivery_id)
+                return retain_phase({'status': 'INFRASTRUCTURE_ERROR', 'stop_reason': 'OBSERVATION_DELIVERY_ERROR',
+                                     'observation_delivery_incomplete': True, 'delivered_observations': cursor,
+                                     'streamed': True})
             require_active()
             return result
         try:
@@ -430,23 +489,88 @@ async def lifespan(_app: FastAPI):
             continue
         recovery_started = monotonic()
         save(run_id, {'stage': 'recovery_started', 'at': datetime.now(timezone.utc).isoformat()})
-        await stop_run_resources(run_id)
+        try:
+            await stop_run_resources(run_id)
+        except (GenerationFailure, OSError, HTTPTransportError, RuntimeError) as error:
+            save(run_id, {'stage': 'recovery_cleanup_unconfirmed',
+                          'reason': getattr(error, 'code', 'INFRASTRUCTURE_ERROR')})
+        await asyncio.to_thread(recover_observations, run_id, events)
         save(run_id, {'stage': 'recovery_cleanup', 'recovery_seconds': monotonic() - recovery_started})
     run_queue.recover_interrupted(DATABASE)
     for session_id in run_queue.unfinished_codex_sessions(DATABASE):
         run_ids = run_queue.request_cancel(DATABASE, session_id, 'PROVIDER_OUT_OF_SCOPE')
         await cancel_session_resources(session_id, run_ids or [])
     worker = asyncio.create_task(process_queue())
+    reconciliation = asyncio.create_task(reconcile_observations())
     _app.state.queue_worker = worker
     try:
         yield
     finally:
         worker.cancel()
+        reconciliation.cancel()
         with suppress(asyncio.CancelledError):
             await worker
+        with suppress(asyncio.CancelledError):
+            await reconciliation
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+def recover_observations(run_id, events):
+    for event in events:
+        phase_id = event.get('delivery_id')
+        if event['stage'] != 'phase_started' or not phase_id:
+            continue
+        recover_observation(run_id, event)
+
+
+def recover_observation(run_id, event):
+    phase_id = event['delivery_id']
+    phase, revision, digest = (event[key] for key in ('phase', 'revision', 'artifact_sha256'))
+
+    def summarize(result, written, transfer_seconds):
+        return {**event, 'stage': 'phase_result',
+                'result': {**result, 'observation_delivery_incomplete': True, 'observation_recovered': True,
+                           'runner_observations': written, 'delivered_observations': written,
+                           'observation_transfer_seconds': transfer_seconds}}
+
+    try:
+        observation_delivery.transfer(
+            DATABASE, run_id, phase_id,
+            lambda observation: journal_event(observation, phase, revision, digest),
+            summarize, allowance=6, recovered=True,
+        )
+    except HTTPError as error:
+        if error.code == 404:
+            # A request lost before submission has no Runner journal to reconcile.
+            cursor, _, chain = observation_delivery.read_checkpoint(DATABASE, phase_id)
+            observation_delivery.persist(DATABASE, run_id, phase_id, cursor, cursor, chain, [],
+                                         finished=True, recovered=True)
+    except (OSError, ValueError, HTTPTransportError):
+        pass  # The committed cursor remains eligible for a later recovery.
+
+
+def pending_terminal_observations():
+    with sqlite3.connect(DATABASE) as db:
+        return [(run_id, json.loads(payload)) for run_id, payload in db.execute("""
+            SELECT event.run_id,event.payload FROM events AS event
+            JOIN jobs ON event.run_id=jobs.run_id
+            LEFT JOIN observation_imports AS imported
+              ON imported.phase_id=json_extract(event.payload,'$.delivery_id')
+            WHERE json_extract(event.payload,'$.stage')='phase_started'
+              AND json_extract(event.payload,'$.delivery_id') IS NOT NULL
+              AND jobs.status IN ('COMPLETED','CANCELLED_DURING_EXECUTION')
+              AND COALESCE(imported.finished,0)=0 ORDER BY event.id
+        """)]
+
+
+async def reconcile_observations():
+    while True:
+        for run_id, event in await asyncio.to_thread(pending_terminal_observations):
+            await asyncio.to_thread(recover_observation, run_id, event)
+        await asyncio.to_thread(observation_delivery.retry_acknowledgements, DATABASE)
+        await asyncio.sleep(5)
 
 
 def interrupt_runner(run_id):
@@ -763,6 +887,11 @@ MONITOR_STAGE = "json_extract(payload, '$.stage')"
 MONITOR_TIMELINE = f"{MONITOR_STAGE} <> 'check_result' AND {MONITOR_STAGE} <> 'property_progress'"
 
 
+def is_terminal(db, run_id):
+    return db.execute(f"SELECT 1 FROM events WHERE run_id=? AND {MONITOR_STAGE}='completed' LIMIT 1",
+                      (run_id,)).fetchone() is not None
+
+
 @app.get('/api/runs/{run_id}/monitor')
 def monitor(run_id: str):
     with sqlite3.connect(DATABASE) as db:
@@ -770,7 +899,8 @@ def monitor(run_id: str):
         first = db.execute('SELECT id,payload FROM events WHERE run_id=? ORDER BY id LIMIT 1', (run_id,)).fetchone()
         if first is None:
             raise HTTPException(status_code=404, detail='Unknown run')
-        last = db.execute('SELECT id,payload FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
+        last = db.execute('SELECT id FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
+        terminal = is_terminal(db, run_id)
         timeline = db.execute(f'''SELECT id,payload FROM events WHERE run_id=? AND {MONITOR_TIMELINE}
                                   ORDER BY id DESC LIMIT 50''', (run_id,)).fetchall()
         properties = db.execute(f'''SELECT id,payload FROM events WHERE id IN (
@@ -781,7 +911,7 @@ def monitor(run_id: str):
         ) ORDER BY id''', (run_id,)).fetchall()
     entries = dict([first, *timeline, *properties])
     return {'entries': [{'id': key, 'event': json.loads(value)} for key, value in sorted(entries.items())],
-            'cursor': last[0], 'terminal': json.loads(last[1])['stage'] == 'completed'}
+            'cursor': last[0], 'terminal': terminal}
 
 
 @app.get('/api/runs/{run_id}/events')
@@ -821,8 +951,8 @@ async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id
             condition = f" AND {MONITOR_STAGE} <> 'check_result'" if monitor_only else ''
             rows = db.execute(f'''SELECT id,payload FROM events WHERE run_id=? AND id>?{condition}
                                   ORDER BY id LIMIT 500''', (run_id, cursor)).fetchall()
-            terminal = db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
-        return [{'id': row[0], 'event': json.loads(row[1])} for row in rows], json.loads(terminal[0])['stage'] == 'completed'
+            terminal = is_terminal(db, run_id)
+        return [{'id': row[0], 'event': json.loads(row[1])} for row in rows], terminal
 
     async def events():
         cursor = after
@@ -847,10 +977,11 @@ async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id
 def export(run_id: str):
     report = read(run_id)
     events = report["events"]
-    if events[-1]["stage"] != "completed" or "metrics" not in events[-1]:
+    terminal = next((event for event in reversed(events) if event["stage"] == "completed"), {})
+    if "metrics" not in terminal:
         raise HTTPException(status_code=409, detail="Pilot report is unavailable")
     archive = io.BytesIO()
-    metrics = events[-1]["metrics"]
+    metrics = terminal["metrics"]
     provider = events[0].get("provider", "Mock")
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps({
@@ -882,9 +1013,13 @@ with sqlite3.connect(DATABASE) as db:
 with sqlite3.connect(DATABASE) as db:
     db.execute("CREATE INDEX IF NOT EXISTS events_run_id ON events (run_id, id)")
     db.execute(f"CREATE INDEX IF NOT EXISTS events_monitor ON events(run_id,id) WHERE {MONITOR_STAGE} <> 'check_result'")
+    db.execute(f"CREATE INDEX IF NOT EXISTS events_terminal ON events(run_id) WHERE {MONITOR_STAGE}='completed'")
+    db.execute(f"""CREATE INDEX IF NOT EXISTS observation_phase_events ON events(run_id)
+                   WHERE {MONITOR_STAGE}='phase_started' AND json_extract(payload,'$.delivery_id') IS NOT NULL""")
     db.execute(f"""CREATE INDEX IF NOT EXISTS events_properties ON events(run_id,id)
                    WHERE {MONITOR_STAGE} IN ('property_started','property_progress','property_finished')""")
 
 run_queue.initialize(DATABASE)
+observation_delivery.initialize(DATABASE)
 
 app.mount("/", StaticFiles(directory="/ui", html=True), name="ui")

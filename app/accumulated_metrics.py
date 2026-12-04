@@ -4,15 +4,25 @@ from app.protocol_v2 import canonical
 
 def incomplete_delivery(events):
     pending = set()
+    cursors = {}
     incomplete = False
     for event in events:
+        delivery_id = event.get('delivery_id')
+        if 'delivery_sequence' in event:
+            expected = cursors.get(delivery_id, 0) + 1
+            incomplete |= delivery_id is None or event['delivery_sequence'] != expected
+            cursors[delivery_id] = expected
         if event['stage'] in {'phase_started', 'phase_result'}:
-            scope = (event.get('artifact_sha256'), event['revision'], event['phase'])
+            scope = delivery_id or (event.get('artifact_sha256'), event['revision'], event['phase'])
             if event['stage'] == 'phase_started':
                 pending.add(scope)
             else:
                 pending.discard(scope)
                 incomplete |= bool(event['result'].get('observation_delivery_incomplete'))
+                if delivery_id:
+                    summary = event['result']
+                    incomplete |= not (summary.get('runner_observations') == summary.get('delivered_observations')
+                                       == cursors.get(delivery_id, 0))
     return incomplete or bool(pending)
 
 
