@@ -1,5 +1,7 @@
 import {useEffect, useState} from 'react';
 import {Paged} from './paged';
+import {RunJournal} from './journal';
+import {OutcomeEvidence, PropertyTable, RunMode, phaseLabel, revisionLabel, seconds, type PhaseResult} from './diagnostics';
 
 type Metric = {lower: number | null; upper: number | null; defined: number | null;
   defects: number; covered_defects: number; coverage: number | null; defined_runs: number;
@@ -8,69 +10,40 @@ type Group = {provider: string; model: string | null; method: string; requiremen
   protocol_version?: string; generation_profile?: string;
   intermediate: boolean; scientific: boolean; D: Metric; F: Metric;
   planned_runs: number; started_runs: number; quota_interruptions: number; quota_wait_seconds: number};
-type TestInput = {args: unknown[]; kwargs: Record<string, unknown>};
-type Candidate = {id: string; input: TestInput};
-type CaseResult = {id?: string; input?: TestInput; status: string; detail?: string};
-type Result = {status?: string; duration?: number; logs?: string; candidates?: (unknown[] | Candidate)[];
-  counters?: Record<string, number>; case_results?: CaseResult[];
-  properties?: Record<string, {examples?: number; unique_inputs?: number; reason: string}>};
-type Phase = {stage: string; revision?: string; phase?: string; arguments?: unknown[]; budget?: number;
-  selection?: Candidate;
-  result?: Result; buggy?: Result; fixed?: Result; exploration?: Result;
-  replays?: {arguments: unknown[]; result: Result}[]};
-type RunEvent = {stage: string; revision?: string; arguments?: unknown[]; check?: {arguments: unknown[]};
-  requirements?: string; case_id?: string; input?: TestInput;
-  event?: {type: string; prompt?: string; schema?: unknown; cache_reset?: {model_unloaded: boolean; seconds: number}}; code?: string};
+type Phase = {revision: string; phase: string; count: number; duration: number | null;
+  result: PhaseResult & {observation_journal_seconds?: number; observation_transfer_seconds?: number}};
 type Run = {id: string; number: number; provider: string; method: string; requirements: string;
   observation_delivery_incomplete?: boolean;
   protocol_version?: string; classification_version?: string; execution_counters?: Record<string, number>;
-  settings?: {repeat_index?: number; seeds?: Record<string, number>};
+  settings?: {repeat_index?: number; generation_profile?: string; seeds?: Record<string, number>};
   status: string; reason: string | null; generation_seconds: number | null; phase_seconds: number | null;
   elapsed_seconds: number | null; metrics: {D: number | string; F: number | string};
-  attempts: number; phases: Phase[]; reproduction: unknown[]; events: RunEvent[]};
+  execution_budget?: {available_per_revision: number | null};
+  attempts: number; phases: Phase[]; remaining: Record<string, number>;
+  rechecks: Record<string, number>;
+  failing_inputs: {revision: string; input: unknown; caseId?: string}[];
+  evidence: {context?: {requirements?: string}; artifact_saved?: {code?: string};
+    technical_reexecution?: {source_run_id?: string; historical_generation_seconds?: number; execution_budget_seconds?: number};
+    completed?: {replay_counts?: {completed: number; recorded: number}; exploration?: PhaseResult}};
+};
 type Report = {intermediate: boolean; descriptive_groups: Group[]; runs: Run[]};
 const rate = (value: number | null) => value == null ? 'N/A' : `${(100 * value).toFixed(1)}%`;
-const seconds = (value: number | null) => value == null ? 'N/A' : `${value.toFixed(3)} s`;
-const savedRequirements = (run: Run) => run.events.find(event => event.stage === 'context')?.requirements;
+const savedRequirements = (run: Run) => run.evidence.context?.requirements;
 const counterLabels: Record<string, string> = {
   generated_cases: 'Generated cases', examples: 'Hypothesis examples', precondition_skips: 'Skipped by preconditions',
   started_checks: 'Started checks', completed_checks: 'Completed checks', passes: 'PASS', failures: 'FAIL',
-  technical_errors: 'Technical errors', unfinished_checks: 'Unfinished checks', counterexamples: 'Counterexamples',
+  unique_inputs: 'Unique inputs (sum across phases)', technical_errors: 'Technical errors', unfinished_checks: 'Unfinished checks', counterexamples: 'Counterexamples',
 };
 
 function RunDetails({run, selected}: {run: Run; selected: boolean}) {
-  const phases = run.phases.flatMap((phase): Phase[] => phase.stage === 'legacy_terminal_results'
-    ? [
-      {stage: 'phase_result', revision: 'buggy', phase: run.method === 'C' ? 'search' : 'evaluate', result: phase.buggy},
-      ...((phase.replays ?? []).map(replay => ({stage: 'phase_result', revision: 'fixed', phase: 'replay', ...replay}))),
-      ...(phase.fixed && !phase.replays?.length
-        ? [{stage: 'phase_result', revision: 'fixed', phase: 'evaluate', result: phase.fixed}] : []),
-      ...(phase.exploration ? [{stage: 'phase_result', revision: 'fixed', phase: 'explore', result: phase.exploration}] : []),
-    ] : [phase]);
-  const code = run.events.find(event => event.stage === 'artifact_saved' && event.code)?.code
-    ?? run.events.find(event => event.code)?.code;
-  const check = run.events.find(event => event.stage === 'check')?.check;
-  const failingInputs = new Map<string, {revision: string; input: unknown[] | TestInput; caseId?: string}>();
-  const addInput = (revision: string, input?: unknown[] | TestInput, caseId?: string) => {
-    if (input) failingInputs.set(JSON.stringify([revision, caseId, input]), {revision, input, caseId});
-  };
-  for (const event of run.events) {
-    if (event.stage === 'counterexample') addInput('Buggy', event.input ?? event.arguments, event.case_id);
-    if (event.stage === 'exploration_finding') addInput('Fixed', event.input ?? event.arguments, event.case_id);
-  }
-  for (const phase of phases) {
-    const revision = phase.revision === 'buggy' ? 'Buggy' : 'Fixed';
-    for (const candidate of phase.result?.candidates ?? []) {
-      if (Array.isArray(candidate)) addInput(revision, candidate);
-      else addInput(revision, candidate.input, candidate.id);
-    }
-    for (const result of phase.result?.case_results ?? []) {
-      if (result.status === 'FAIL') addInput(revision, result.input, result.id);
-    }
-    if (!phase.result?.case_results && phase.result?.status === 'FAIL' && !['search', 'explore'].includes(phase.phase ?? '')) {
-      addInput(revision, phase.arguments ?? (run.method === 'A' ? check?.arguments : undefined));
-    }
-  }
+  const phases = run.phases;
+  const code = run.evidence.artifact_saved?.code;
+  const reexecution = run.evidence.technical_reexecution;
+  const completed = run.evidence.completed;
+  const replay = completed?.replay_counts;
+  const blockers = [run.reason, completed?.exploration?.stop_reason, ...phases.map(phase => phase.result.stop_reason)]
+    .filter((reason): reason is string => !!reason && reason !== 'COMPLETED');
+  if (Object.keys(run.rechecks).some(key => key.endsWith('NOT_RECHECKED'))) blockers.push('Recheck incomplete');
   const recorded = run.generation_seconds == null && run.phase_seconds == null ? null
     : (run.generation_seconds ?? 0) + (run.phase_seconds ?? 0);
   return <details className="report-run" open={selected}>
@@ -80,27 +53,47 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
       {run.protocol_version && <p>Protocol {run.protocol_version}
         {run.classification_version && <> / {run.classification_version}</>}
         {run.settings?.seeds && <> · repeat {run.settings.repeat_index} · LLM seed {run.settings.seeds.llm}</>}</p>}
-      {run.reason && <p><strong>Outcome</strong> {run.reason}</p>}
+      <RunMode provider={run.provider} profile={run.settings?.generation_profile} historical={!!reexecution} />
+      {run.reason && <p><strong>Run stop reason</strong> {run.reason}</p>}
+      <OutcomeEvidence metrics={run.metrics} incomplete={run.observation_delivery_incomplete} blockers={blockers} />
       <dl className="report-timing">
         <div><dt>{run.elapsed_seconds == null ? 'Recorded time' : 'Elapsed time'}</dt>
           <dd>{seconds(run.elapsed_seconds ?? recorded)}</dd></div>
         <div><dt>Generation</dt><dd>{seconds(run.generation_seconds)}</dd></div>
         <div><dt>Runner</dt><dd>{seconds(run.phase_seconds)}</dd></div>
         <div><dt>Attempts</dt><dd>{run.attempts}</dd></div>
+        {['buggy', 'fixed'].map(revision => <div key={revision}>
+          <dt>{revisionLabel(revision)} remaining budget (last recorded estimate)</dt>
+          <dd>{seconds(run.remaining[revision] ?? run.execution_budget?.available_per_revision)}</dd>
+        </div>)}
       </dl>
       {run.elapsed_seconds == null && recorded != null && <small>Recorded time sums available phase durations.</small>}
-      {run.observation_delivery_incomplete && <p role="status">Primary evidence delivery incomplete</p>}
+      {reexecution && <p>Technical re-execution of <code>{reexecution.source_run_id}</code>
+        {' · '}historical G {seconds(reexecution.historical_generation_seconds)}
+        {' · '}T−G per revision {seconds(reexecution.execution_budget_seconds)}</p>}
+      {(Object.keys(run.rechecks).length > 0 || replay || completed?.exploration) &&
+        <details><summary>Recheck, Replay and Exploration</summary>
+          <dl className="report-timing">
+            {Object.entries(run.rechecks).map(([label, count]) => <div key={label}>
+              <dt>Recheck · {label}</dt><dd>{count}</dd>
+            </div>)}
+            {replay && <div><dt>Fixed Replay · PASS or FAIL</dt><dd>{replay.completed} / {replay.recorded}</dd></div>}
+            {completed?.exploration && <div><dt>Exploration</dt>
+              <dd>{completed.exploration.status}{completed.exploration.stop_reason && ` · ${completed.exploration.stop_reason}`}</dd></div>}
+          </dl>
+        </details>}
       {!!Object.keys(run.execution_counters ?? {}).length && <>
         <h3>Execution counts</h3>
         <dl className="report-timing">{Object.entries(run.execution_counters ?? {}).map(([key, value]) =>
           <div key={key}><dt>{counterLabels[key] ?? key}</dt><dd>{value}</dd></div>)}</dl>
       </>}
       <h3>Failing inputs</h3>
-      {failingInputs.size ? <Paged count={failingInputs.size} label="Failing input pages">{(start, end) =>
-        <ul className="report-inputs">{Array.from(failingInputs).slice(start, end).map(([key, input]) =>
-        <li key={key}><strong>{input.revision}{input.caseId && <> / {input.caseId}</>}</strong>
-          <pre>{JSON.stringify(input.input, null, 2)}</pre></li>
-      )}</ul>}</Paged> : <p>No failing input was recorded.</p>}
+      {run.failing_inputs.length ? <>
+        <ul className="report-inputs">{run.failing_inputs.map((input, index) =>
+          <li key={index}><strong>{revisionLabel(input.revision)}{input.caseId && <> / {input.caseId}</>}</strong>
+            <pre>{JSON.stringify(input.input, null, 2)}</pre></li>)}</ul>
+        <p>Sample of recorded inputs. Open Primary events and select Findings and rechecks to inspect the journal.</p>
+      </> : <p>No failing input is listed in this summary. Check Primary events for recorded evidence.</p>}
       <div className="report-review-grid">
         <section>
           <h3>Requirements used · {run.requirements}</h3>
@@ -115,30 +108,29 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
       </div>
       {!!phases.length && <><h3>Execution phases</h3><ul className="report-phases">
         {phases.map((phase, index) => <li key={index}>
-          <strong>{phase.revision === 'buggy' ? 'Buggy' : 'Fixed'} / {phase.phase ?? phase.stage}</strong>
-          {' · '}{phase.result?.status ?? 'UNKNOWN'}{' · '}{seconds(phase.result?.duration ?? null)}
-          {phase.budget != null && <small> / {seconds(phase.budget)} budget</small>}
-          {!!Object.keys(phase.result?.properties ?? {}).length && <ul>
-            {Object.entries(phase.result?.properties ?? {}).map(([id, property]) =>
-              <li key={id}>{id} · {property.examples ?? 0} examples · {property.unique_inputs ?? 0} unique inputs
-                {' · '}{property.reason}</li>)}
-          </ul>}
-          {(phase.selection || !!phase.arguments?.length || phase.result?.logs || !!phase.result?.case_results?.length) && <details>
-            <summary>Inputs and logs</summary>
-            {(phase.selection || !!phase.arguments?.length) && <pre>{JSON.stringify(phase.selection ?? phase.arguments, null, 2)}</pre>}
-            {!!phase.result?.case_results?.length && <ul>{phase.result.case_results.map((result, index) =>
-              <li key={index}><strong>{result.id ?? 'Runner'} · {result.status}</strong>
-                {result.input && <pre>{JSON.stringify(result.input, null, 2)}</pre>}
-                {result.detail && <p>{result.detail}</p>}</li>)}</ul>}
-            {phase.result?.logs && <pre>{phase.result.logs}</pre>}
+          <strong>{revisionLabel(phase.revision)} / {phaseLabel(phase.phase)}</strong>
+          {' · '}{phase.result.status ?? 'UNKNOWN'}{' · '}{phase.count} recorded · {seconds(phase.duration)}
+          {phase.result.stop_reason && <small> · {phase.result.stop_reason}</small>}
+          {phase.result?.delivered_observations != null && <details>
+            <summary>Primary evidence {phase.result.observation_delivery_incomplete ? 'incomplete' : 'delivered'}</summary>
+            <dl className="report-timing">
+              <div><dt>Runner journal</dt><dd>{phase.result.runner_observations ?? 'Unknown'}</dd></div>
+              <div><dt>Committed by Worker</dt><dd>{phase.result.delivered_observations}</dd></div>
+              {phase.result.runner_observations != null && <div><dt>Awaiting delivery</dt>
+                <dd>{phase.result.runner_observations - phase.result.delivered_observations}</dd></div>}
+              <div><dt>Journal writes</dt><dd>{seconds(phase.result.observation_journal_seconds ?? null)}</dd></div>
+              <div><dt>Transfer elapsed</dt><dd>{seconds(phase.result.observation_transfer_seconds ?? null)}</dd></div>
+            </dl>
           </details>}
+          <PropertyTable rows={Object.entries(phase.result.properties ?? {})} />
         </li>)}
       </ul></>}
       <h3>Reproducibility</h3>
       <details><summary>Prompts and recorded evidence</summary>
-        <pre>{JSON.stringify({seeds: run.settings?.seeds, reproduction: run.reproduction,
-          generation: run.events.filter(event => event.event?.prompt || event.event?.type === 'request' || event.stage === 'context')}, null, 2)}</pre>
+        {run.settings?.seeds && <pre>{JSON.stringify(run.settings.seeds, null, 2)}</pre>}
+        <p>Prompts, inputs and logs are available in Primary events.</p>
       </details>
+      <RunJournal runId={run.id} />
     </div>
   </details>;
 }
@@ -152,13 +144,13 @@ export function SessionReport({sessionId, selectedRunId}: {sessionId: string; se
     setReport(undefined);
     async function refresh() {
       try {
-        const response = await fetch(`/api/sessions/${sessionId}/report`, {signal: controller.signal});
+        const response = await fetch(`/api/sessions/${sessionId}/report?compact=true`, {signal: controller.signal});
         if (!response.ok) throw new Error();
         const data: Report = await response.json();
         if (controller.signal.aborted) return;
         setReport(data); setError(false);
         if (data.runs.some(run => !['COMPLETED', 'CANCELLED_DURING_EXECUTION', 'CANCELLED_BEFORE_START'].includes(run.status))) {
-          timer = setTimeout(refresh, 1000);
+          timer = setTimeout(refresh, 3000);
         }
       } catch {
         if (!controller.signal.aborted) { setError(true); timer = setTimeout(refresh, 1000); }
@@ -195,7 +187,10 @@ export function SessionReport({sessionId, selectedRunId}: {sessionId: string; se
         <section><h4>Short requirements</h4><pre className="report-requirements">{savedRequirements(short)}</pre></section>
       </div>
     </details>}
-    {report.runs.map((run, index) =>
-      <RunDetails key={run.id} run={run} selected={selectedRunId ? run.id === selectedRunId : index === 0} />)}
+    <Paged key={selectedRunId} count={report.runs.length} label="Run pages" size={20}
+      initialIndex={Math.max(0, report.runs.findIndex(run => run.id === selectedRunId))}>{(start, end) =>
+        report.runs.slice(start, end).map((run, index) =>
+          <RunDetails key={run.id} run={run} selected={selectedRunId ? run.id === selectedRunId : start + index === 0} />)}
+    </Paged>
   </section>;
 }

@@ -2,6 +2,8 @@
 
 ## Продолжение generation-4
 
+- [#48](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/48) — Live Monitor и Reports показывают отдельные бюджеты, статистику Hypothesis, статусы фаз и полноту свидетельств. Постраничный журнал открывается по запросу. На архиве #43 браузер получает компактный Reports размером около 22 КБ вместо 53,3 МБ. Полный Reports и ZIP сверены с #47. [Проверки и ограничения](docs/generation-4-load.md#диагностика-и-постраничный-журнал-48)
+
 - [#47](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/47) — оптимизированы Reports и ZIP. На архиве #43 пиковый RSS ZIP снизился с 1 374 до 323 МиБ, время с 13,37 до 4,47 с. Проверены исторические записи, 100 000 синтетических событий, SHA-256 и независимый пересчёт D/F/UNKNOWN. Web формирует полный ответ во временном файле и закрывает снимок SQLite до передачи клиенту. [Замеры, ограничения и воспроизведение](docs/generation-4-load.md#снижение-памяти-reports-и-zip-47)
 
 - [#46](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/46) — техническая приёмка завершена. Первичные результаты восьми архивных и двух синтетических прогонов сохранены отдельно от исходной серии, D/F/UNKNOWN пересчитаны независимо. Решение о научном применении остаётся в [#32](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/32). [Сверка и расположение данных](docs/generation-4-early-recheck.md#итоговая-техническая-приёмка)

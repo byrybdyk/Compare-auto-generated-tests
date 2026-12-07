@@ -27,6 +27,7 @@ from app import accumulated_fixture, admission_fixtures, observation_delivery, r
 from app.check_artifact import read_check
 from app.archive import TemporaryResponse, write_json_member, write_member
 from app.report_events import ReportEvents, write_document
+from app.diagnostics_view import JOURNAL_STAGES, monitor_event, report_run
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.method_c import run_search_pair
@@ -152,7 +153,7 @@ class RunSettings(BaseModel, extra="forbid"):
 
 
 def save(run_id: str, event: Event, *, observation=False) -> None:
-    if event['stage'] in {'generation', 'completed'}:
+    if event['stage'] in {'generation', 'completed', 'phase_started', 'attempt_started'}:
         event = {**event, 'at': datetime.now(timezone.utc).isoformat()}
     with sqlite3.connect(DATABASE) as db:
         payload = json.dumps(event)
@@ -291,8 +292,8 @@ def run_fixture(
         received_checks = 0
         if accumulated:
             save(run_id, {'stage': 'phase_started', 'revision': revision, 'phase': recorded_phase,
-                          'artifact_sha256': digest, 'selection': arguments,
-                          **({'delivery_id': delivery_id, 'budget': budget, 'method': settings.methods[0]}
+                          'artifact_sha256': digest, 'selection': arguments, 'budget': budget,
+                          **({'delivery_id': delivery_id, 'method': settings.methods[0]}
                              if delivery_id else {})}, observation=True)
 
         def phase_result(result):
@@ -772,7 +773,7 @@ def session(session_id: str):
 
 
 @contextmanager
-def report_snapshot(session_id):
+def report_snapshot(session_id, compact=False):
     # Freeze primary state and events together, including a terminal event whose
     # queue status update has not yet committed. No generated code is executed.
     with closing(sqlite3.connect(DATABASE)) as db:
@@ -787,7 +788,7 @@ def report_snapshot(session_id):
         captured = time()
         report = build_report(
             ({**row, 'events': ReportEvents(db, row['id']).for_report()} for row in records),
-            now=captured, include_events=False,
+            now=captured, include_events=False, prepare_run=report_run if compact else None,
         )
         summary = {'planned': len(records), 'started': sum(row['started'] for row in report['runs']),
             'completed': sum(row['status'] == 'COMPLETED' for row in records),
@@ -801,9 +802,11 @@ def report_snapshot(session_id):
 
 
 @app.get('/api/sessions/{session_id}/report')
-def session_report(session_id: str):
-    with report_snapshot(session_id) as (primary, report, db):
+def session_report(session_id: str, compact: bool = False):
+    with report_snapshot(session_id, compact) as (primary, report, db):
         report.update(session_id=session_id, summary=primary['summary'], captured_at=primary['captured_at'])
+        if compact:
+            return report
         return TemporaryResponse(lambda output: write_document(output, report, 'runs', db), 'application/json')
 
 
@@ -917,7 +920,7 @@ def is_terminal(db, run_id):
 
 
 @app.get('/api/runs/{run_id}/monitor')
-def monitor(run_id: str):
+def monitor(run_id: str, compact: bool = False):
     with sqlite3.connect(DATABASE) as db:
         db.execute('BEGIN')
         first = db.execute('SELECT id,payload FROM events WHERE run_id=? ORDER BY id LIMIT 1', (run_id,)).fetchone()
@@ -925,6 +928,9 @@ def monitor(run_id: str):
             raise HTTPException(status_code=404, detail='Unknown run')
         last = db.execute('SELECT id FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
         terminal = is_terminal(db, run_id)
+        if compact and not terminal:
+            job = db.execute('SELECT status FROM jobs WHERE run_id=?', (run_id,)).fetchone()
+            terminal = bool(job and job[0] in {'COMPLETED', 'CANCELLED_DURING_EXECUTION', 'CANCELLED_BEFORE_START'})
         timeline = db.execute(f'''SELECT id,payload FROM events WHERE run_id=? AND {MONITOR_TIMELINE}
                                   ORDER BY id DESC LIMIT 50''', (run_id,)).fetchall()
         properties = db.execute(f'''SELECT id,payload FROM events WHERE id IN (
@@ -933,25 +939,59 @@ def monitor(run_id: str):
             GROUP BY json_extract(payload,'$.revision'), json_extract(payload,'$.phase'),
                      json_extract(payload,'$.property.id')
         ) ORDER BY id''', (run_id,)).fetchall()
-    entries = dict([first, *timeline, *properties])
-    return {'entries': [{'id': key, 'event': json.loads(value)} for key, value in sorted(entries.items())],
+        markers = db.execute(f"""SELECT id,payload FROM events WHERE id IN (
+            SELECT max(id) FROM events WHERE run_id=? AND {MONITOR_STAGE} IN
+            ('generation','attempt_started','artifact_saved','generation_stopped','phase_started','phase_result',
+             'transfer_incompatible','technical_reexecution','outcome_checkpoint','provider_paused')
+            GROUP BY {MONITOR_STAGE}, json_extract(payload,'$.revision')
+        )""", (run_id,)).fetchall() if compact else []
+    entries = dict([first, *timeline, *properties, *markers])
+    return {'entries': [{'id': key, 'event': monitor_event(json.loads(value)) if compact else json.loads(value)}
+                        for key, value in sorted(entries.items())],
             'cursor': last[0], 'terminal': terminal}
 
 
 @app.get('/api/runs/{run_id}/events')
-def event_page(run_id: str, before: int | None = Query(default=None, gt=0, le=9223372036854775807)):
+def event_page(run_id: str, before: int | None = Query(default=None, gt=0, le=9223372036854775807),
+               preview: bool = False, kind: Literal['all', 'findings', 'execution', 'generation'] = 'all'):
     with sqlite3.connect(DATABASE) as db:
         upper_bound = ' AND id < ?' if before is not None else ''
         parameters = (run_id, before) if before is not None else (run_id,)
-        rows = db.execute(f'''SELECT id,payload FROM events WHERE run_id=?{upper_bound}
+        stages = JOURNAL_STAGES.get(kind)
+        if stages:
+            upper_bound += f" AND {MONITOR_STAGE} IN ({','.join('?' for _ in stages)})"
+            parameters += stages
+        fields = (f"id,{MONITOR_STAGE},json_extract(payload,'$.revision'),json_extract(payload,'$.phase'),"
+                  "coalesce(json_extract(payload,'$.result.status'),json_extract(payload,'$.reproduction'),"
+                  "json_extract(payload,'$.reason'))") if preview else 'id,payload'
+        rows = db.execute(f'''SELECT {fields} FROM events WHERE run_id=?{upper_bound}
                               ORDER BY id DESC LIMIT 101''', parameters).fetchall()
+    if preview:
+        entries = [dict(id=id, stage=stage, revision=revision, phase=phase, status=status)
+                   for id, stage, revision, phase, status in rows[:100]]
+        return {'entries': entries, 'before': rows[99][0] if len(rows) > 100 else None}
     return {'entries': [{'id': row[0], 'event': json.loads(row[1])} for row in rows[:100]],
             'before': rows[99][0] if len(rows) > 100 else None}
 
 
+@app.get('/api/runs/{run_id}/events/{event_id}')
+def event_detail(run_id: str, event_id: int, preview: bool = False):
+    if not 0 < event_id <= 9223372036854775807:
+        raise HTTPException(status_code=404, detail='Unknown event')
+    with sqlite3.connect(DATABASE) as db:
+        fields = 'substr(payload,1,131072), length(payload)>131072' if preview else 'payload'
+        row = db.execute(f'SELECT {fields} FROM events WHERE run_id=? AND id=?',
+                         (run_id, event_id)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Unknown event')
+    if preview:
+        return {'text': row[0], 'truncated': bool(row[1])}
+    return Response(row[0], media_type='application/json')
+
+
 @app.get('/api/runs/{run_id}/stream')
 async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id: str = Header(default=''),
-                 monitor_only: bool = False):
+                 monitor_only: bool = False, compact: bool = False):
     def exists():
         with sqlite3.connect(DATABASE) as db:
             return db.execute('SELECT 1 FROM events WHERE run_id=? LIMIT 1', (run_id,)).fetchone() is not None
@@ -976,7 +1016,8 @@ async def stream(run_id: str, after: int = Query(default=0, ge=0), last_event_id
             rows = db.execute(f'''SELECT id,payload FROM events WHERE run_id=? AND id>?{condition}
                                   ORDER BY id LIMIT 500''', (run_id, cursor)).fetchall()
             terminal = is_terminal(db, run_id)
-        return [{'id': row[0], 'event': json.loads(row[1])} for row in rows], terminal
+        return [{'id': row[0], 'event': monitor_event(json.loads(row[1])) if compact else json.loads(row[1])}
+                for row in rows], terminal
 
     async def events():
         cursor = after

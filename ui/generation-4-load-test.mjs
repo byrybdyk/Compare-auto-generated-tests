@@ -22,16 +22,18 @@ try {
   await primary.getByText('Primary events', {exact: true}).click();
   const reportStart = performance.now();
   await page.getByRole('link', {name: 'Open session report', exact: true}).click();
-  const findings = page.getByRole('navigation', {name: 'Failing input pages'});
-  await findings.waitFor();
-  assert.match(await findings.innerText(), new RegExp(`1.100 of ${count}`));
-  const last = performance.now();
-  await findings.getByRole('button', {name: 'Last', exact: true}).click();
-  assert.match(await findings.innerText(), new RegExp(`${count - 99}.${count} of ${count}`));
-  assert.equal(await page.locator('.report-inputs > li').count(), 100);
-  assert.match(await page.locator('.report-inputs > li').last().innerText(), new RegExp(String(count - 1)));
+  const report = page.getByRole('region', {name: 'Session comparison'});
+  const reportJournal = report.locator('details').filter({has: page.locator('summary', {hasText: /^Primary events$/})}).last();
+  await reportJournal.locator('summary').click();
+  await reportJournal.getByLabel('Event category').selectOption('findings');
+  const findings = reportJournal.getByRole('navigation', {name: 'Primary event pages'});
+  await findings.getByText('Page 1 · 100 events').waitFor();
+  const next = performance.now();
+  await findings.getByRole('button', {name: 'Older', exact: true}).click();
+  await findings.getByText('Page 2 · 100 events').waitFor();
+  assert.equal(await reportJournal.locator('ol > li').count(), 100);
   console.log(JSON.stringify({count, monitor_ms: monitorMs, first_page_ms: firstPageMs,
-    report_last_page_ms: performance.now() - last, report_total_ms: performance.now() - reportStart}));
+    report_next_page_ms: performance.now() - next, report_total_ms: performance.now() - reportStart}));
 } finally {
   await browser.close();
 }

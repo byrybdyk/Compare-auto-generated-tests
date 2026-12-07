@@ -30,7 +30,7 @@ try {
   assert.deepEqual(await comparison.locator('.report-requirements-comparison pre').allTextContents(), [full, short]);
   assert.match(await firstRun.locator('pre code').innerText(), /def oracle/);
   assert.match(await firstRun.locator('.report-inputs').innerText(), /enabled/);
-  assert.match(await firstRun.locator('.report-timing').innerText(), /Elapsed time\s+[\d.]+ s/);
+  assert.match(await firstRun.locator('.report-timing').filter({hasText: 'Elapsed time'}).innerText(), /Elapsed time\s+[\d.]+ s/);
   const download = page.waitForEvent('download');
   await page.getByRole('link', {name: 'Download session ZIP', exact: true}).click();
   assert((await stat(await (await download).path())).size > 0);

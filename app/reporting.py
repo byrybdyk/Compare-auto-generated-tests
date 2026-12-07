@@ -91,7 +91,7 @@ def partial_phases(events):
     return result
 
 
-def build_report(records, now=None, *, include_events=True):
+def build_report(records, now=None, *, include_events=True, prepare_run=None):
     """Input: ordered run settings/status/attempts/events; output is JSON serializable."""
     from time import time
     now = time() if now is None else now
@@ -175,6 +175,8 @@ def build_report(records, now=None, *, include_events=True):
                                   if event.get('revision') == revision)
                     for revision in ('buggy', 'fixed')},
             }
+        if prepare_run is not None:
+            prepare_run(row, events)
         rows.append(row)
         grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'],
                  row['protocol_version'], row['classification_version'], settings.get('generation_profile'),

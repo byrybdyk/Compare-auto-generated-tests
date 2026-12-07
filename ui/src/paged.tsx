@@ -1,19 +1,19 @@
 import {useState, type ReactNode} from 'react';
 
-const pageSize = 100;
-
-export function Paged({count, label, follow = false, children}: {
+export function Paged({count, label, follow = false, size = 100, initialIndex = 0, children}: {
   count: number;
   label: string;
   follow?: boolean;
+  size?: number;
+  initialIndex?: number;
   children: (start: number, end: number) => ReactNode;
 }) {
   const [selected, setSelected] = useState<number>();
-  const pages = Math.ceil(count / pageSize);
+  const pages = Math.ceil(count / size);
   const last = Math.max(0, pages - 1);
-  const page = Math.min(selected ?? (follow ? last : 0), last);
-  const start = page * pageSize;
-  const end = Math.min(start + pageSize, count);
+  const page = Math.min(selected ?? (follow ? last : Math.floor(initialIndex / size)), last);
+  const start = page * size;
+  const end = Math.min(start + size, count);
   return <>
     {pages > 1 && <nav aria-label={label}>
       <button type="button" disabled={page === 0} onClick={() => setSelected(0)}>First</button>

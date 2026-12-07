@@ -4,8 +4,10 @@ import { ExperimentHistory, PilotPreview, fetchHistory, type Settings } from "./
 import "./style.css";
 import {SessionReport} from './report';
 import {Paged} from './paged';
+import {RunJournal} from './journal';
+import {LiveDiagnostics, phaseLabel, revisionLabel, type DiagnosticEvent, type PropertyStats} from './diagnostics';
 
-type Event = {
+type Event = DiagnosticEvent & {
   stage: string;
   provider?: string;
   settings?: {provenance?: {model: string; digest: string; prompt_version: string}};
@@ -24,6 +26,7 @@ type Event = {
   arguments?: unknown[];
   replays?: {arguments: unknown[]; result: {status: string; logs?: string}; reproduction?: string; fixed_reproduction?: string}[];
   replay_completed?: boolean;
+  replay_counts?: {completed: number; recorded: number};
   exploration?: {status: string; logs?: string; completed_checks?: number};
   exploration_completed?: boolean;
   reproduction?: string;
@@ -31,7 +34,7 @@ type Event = {
   metrics?: {D: number | string; F: number | string};
   revision?: string;
   phase?: string;
-  property?: {id: string; examples?: number; unique_inputs?: number; reason?: string};
+  property?: PropertyStats & {id: string};
 };
 
 type RunSummary = {
@@ -53,40 +56,6 @@ function currentView(): View {
   const params = new URLSearchParams(location.search);
   const key = params.get("view");
   return key && Object.hasOwn(views, key) ? key as View : params.has("run") ? "monitor" : "new";
-}
-
-function RawEvents({runId}: {runId: string}) {
-  const [before, setBefore] = useState<number | null>(null);
-  const [page, setPage] = useState<{entries: {id: number; event: Event}[]; before: number | null}>();
-  const [error, setError] = useState("");
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    setPage(undefined);
-    setError("");
-    const query = before === null ? "" : `?before=${before}`;
-    fetch(`/api/runs/${runId}/events${query}`, {signal: controller.signal}).then(response => {
-      if (!response.ok) throw new Error("Could not read primary events.");
-      return response.json();
-    }).then(data => {
-      if (!controller.signal.aborted) setPage(data);
-    }).catch(() => {
-      if (!controller.signal.aborted) setError("Could not read primary events.");
-    });
-    return () => controller.abort();
-  }, [runId, before, open]);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Primary events</summary>
-    {open && <>
-      {error && <p role="alert">{error}</p>}
-      {page && <>
-        <button type="button" disabled={before === null} onClick={() => setBefore(null)}>Newest</button>
-        <button type="button" disabled={page.before === null} onClick={() => setBefore(page.before)}>Older</button>
-        <pre>{JSON.stringify(page.entries, null, 2)}</pre>
-      </>}
-    </>}
-  </details>;
 }
 
 function App() {
@@ -153,7 +122,7 @@ function App() {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    if (!id) return;
+    if (!id || view !== "monitor") return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     let updateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -161,6 +130,7 @@ function App() {
     const controller = new AbortController();
     let first: {id: number; event: Event} | undefined;
     const timeline = new Map<number, Event>();
+    const signals = new Map<string, {id: number; event: Event}>();
     const properties = new Map<string, {id: number; event: Event}>();
     let cursor = 0;
     let loaded = false;
@@ -168,6 +138,11 @@ function App() {
     function ingest(entry: {id: number; event: Event}) {
       const {id, event} = entry;
       first ??= entry;
+      if (['generation', 'attempt_started', 'artifact_saved', 'generation_stopped', 'phase_started',
+        'phase_result', 'transfer_incompatible', 'technical_reexecution', 'outcome_checkpoint',
+        'provider_paused', 'completed'].includes(event.stage)) {
+        signals.set(JSON.stringify([event.stage, event.revision]), entry);
+      }
       if (event.property) {
         properties.set(JSON.stringify([event.revision, event.phase, event.property.id]), entry);
       }
@@ -182,14 +157,14 @@ function App() {
       updateTimer = undefined;
       const entries = new Map(timeline);
       if (first) entries.set(first.id, first.event);
-      for (const {id, event} of properties.values()) entries.set(id, event);
+      for (const {id, event} of [...properties.values(), ...signals.values()]) entries.set(id, event);
       setEvents([...entries].sort(([left], [right]) => left - right).map(([, event]) => event));
     };
     async function reconnect() {
       try {
         source?.close();
         if (!loaded) {
-          const response = await fetch(`/api/runs/${id}/monitor`, {signal: controller.signal});
+          const response = await fetch(`/api/runs/${id}/monitor?compact=true`, {signal: controller.signal});
           if (!response.ok) throw new Error("Could not read run.");
           const data: {entries: {id: number; event: Event}[]; cursor: number; terminal: boolean} = await response.json();
           if (!active) return;
@@ -200,7 +175,7 @@ function App() {
           update();
           if (data.terminal) return;
         }
-        source = new EventSource(`/api/runs/${id}/stream?monitor_only=true&after=${cursor}`);
+        source = new EventSource(`/api/runs/${id}/stream?monitor_only=true&compact=true&after=${cursor}`);
         source.onopen = () => { if (active) setReconnecting(false); };
         source.onmessage = message => {
           if (!active) return;
@@ -239,7 +214,7 @@ function App() {
       clearTimeout(timer);
       if (updateTimer !== undefined) clearTimeout(updateTimer);
     };
-  }, [id]);
+  }, [id, view]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -474,7 +449,9 @@ function App() {
         : <a href={`/?view=reports&session=${sessionId}&run=${id}`}>Open session report</a>)}
     </section>}
 
-    <RawEvents key={id} runId={id} />
+    {view === "monitor" && <>
+    <LiveDiagnostics events={events} queueStatus={runs.find(run => run.id === id)?.status} />
+    <RunJournal key={id} runId={id} />
     <section aria-live="polite">
       {events.at(-1)?.stage === "provider_paused" && <button type="button" onClick={async () => {
         const response = await fetch(`/api/runs/${id}/resume-generation`, {
@@ -487,28 +464,20 @@ function App() {
         {" / "}{events[0].settings.provenance.prompt_version}
       </p>}
       {(() => {
-        const progress = new Map<string, NonNullable<Event["property"]>>();
-        for (const event of events) {
-          if (event.property) progress.set(`${event.revision} / ${event.phase} / ${event.property.id}`, event.property);
-        }
-        return progress.size > 0 && <ul aria-label="Property progress">
-          {[...progress].map(([label, property]) => <li key={label}>
-            {label} · {property.examples ?? 0} examples · {property.unique_inputs ?? 0} unique inputs
-            {property.reason && <> · {property.reason}</>}
-          </li>)}
-        </ul>;
-      })()}
-      {(() => {
         const timeline = events.flatMap((event, index) =>
           ["property_progress", "check_result"].includes(event.stage) ? [] : [{event, index}]);
         return <Paged key={id} count={timeline.length} label="Event pages" follow>{(start, end) =>
           timeline.slice(start, end).map(({event, index}) => <article key={index}>
         <h2>{event.stage}</h2>
+        {event.phase && event.stage !== 'recheck' && <p>{revisionLabel(event.revision)} / {phaseLabel(event.phase)}
+          {event.result?.status && ` · ${event.result.status}`}
+          {event.result?.stop_reason && ` · ${event.result.stop_reason}`}</p>}
         {event.budget !== undefined && <p>Budget {event.budget} s</p>}
         {event.code && <pre>{event.code}</pre>}
         {event.event?.type === "delta" && event.event.text && <pre>{event.event.text}</pre>}
         {event.arguments && <pre>{JSON.stringify(event.arguments, null, 2)}</pre>}
         {event.replay_completed === true && <p>Replay resolved</p>}
+        {event.replay_counts && !event.replays && <p>Fixed Replay · {event.replay_counts.completed} / {event.replay_counts.recorded} PASS or FAIL</p>}
         {event.exploration && <><p>Exploration {event.exploration.status}</p>
           {event.exploration.completed_checks !== undefined && <p>Completed checks {event.exploration.completed_checks}</p>}
           {event.exploration.logs && <pre>{event.exploration.logs}</pre>}
@@ -528,7 +497,7 @@ function App() {
           {replay.fixed_reproduction && <p>Fixed recheck {replay.fixed_reproduction}</p>}
           {replay.result.logs && <pre>{replay.result.logs}</pre>}
         </section>)}
-        {!event.replays && event.reproduction && <p>Buggy recheck {event.reproduction}</p>}
+        {!event.replays && event.reproduction && <p>{revisionLabel(event.revision ?? 'buggy')} recheck {event.reproduction}</p>}
         {!event.replays && event.fixed_reproduction && <p>Fixed recheck {event.fixed_reproduction}</p>}
         {event.metrics && <><p>D {event.metrics.D} / F {event.metrics.F}</p>
           <a href={`/api/runs/${id}/export`}>Download {events[0]?.provider ?? "Mock"} ZIP</a></>}
@@ -536,7 +505,8 @@ function App() {
       })()}
     </section>
     </>}
-    {reconnecting && <p role="status">Reconnecting Live Monitor…</p>}
+    </>}
+    {view === "monitor" && reconnecting && <p role="status">Reconnecting Live Monitor…</p>}
     {error && <p role="alert">{error}</p>}
     </main>
   </div>;
