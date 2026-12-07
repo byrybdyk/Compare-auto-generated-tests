@@ -91,7 +91,7 @@ def partial_phases(events):
     return result
 
 
-def build_report(records, now=None):
+def build_report(records, now=None, *, include_events=True):
     """Input: ordered run settings/status/attempts/events; output is JSON serializable."""
     from time import time
     now = time() if now is None else now
@@ -161,8 +161,9 @@ def build_report(records, now=None):
                'execution_counters': dict(counts),
                'phases': phases, 'reproduction': reproduction,
                'quota': {'interruptions': len(waits), 'wait_seconds': sum(closed) + open_wait,
-                         'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits},
-               'events': events}
+                         'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits}}
+        if include_events:
+            row['events'] = events
         if row['protocol_version'] == ACCUMULATED_PROTOCOL:
             row['observation_delivery_incomplete'] = incomplete_delivery(events)
             available = max(0, settings.get('budget', 120) - (generation or 0)) if generation is not None else None
@@ -178,6 +179,8 @@ def build_report(records, now=None):
         grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'],
                  row['protocol_version'], row['classification_version'], settings.get('generation_profile'),
                  row['configuration_id'])].append(row)
+        # Release the journal before the input iterator loads the next run.
+        del record, events
     intermediate = any(row['status'] != 'COMPLETED' or row.get('observation_delivery_incomplete') for row in rows)
     groups = []
     for key, planned in grouped.items():

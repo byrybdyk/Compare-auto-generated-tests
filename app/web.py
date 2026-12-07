@@ -7,7 +7,7 @@ import threading
 import platform
 from time import time
 from time import monotonic
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, closing, contextmanager, suppress
 from datetime import datetime, timezone
 from hashlib import sha256
 from http.client import HTTPException as HTTPTransportError
@@ -25,6 +25,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import accumulated_fixture, admission_fixtures, observation_delivery, run_queue
 from app.check_artifact import read_check
+from app.archive import TemporaryResponse, write_json_member, write_member
+from app.report_events import ReportEvents, write_document
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.method_c import run_search_pair
@@ -769,61 +771,64 @@ def session(session_id: str):
     return {"id": session_id, "runs": runs, 'summary': run_queue.session_summary(DATABASE, session_id)}
 
 
+@contextmanager
 def report_snapshot(session_id):
     # Freeze primary state and events together, including a terminal event whose
     # queue status update has not yet committed. No generated code is executed.
-    with sqlite3.connect(DATABASE) as db:
+    with closing(sqlite3.connect(DATABASE)) as db:
         db.execute('BEGIN')
         jobs = db.execute('SELECT run_id,number,settings,status,attempts FROM jobs WHERE session_id=? ORDER BY position', (session_id,)).fetchall()
         if not jobs:
             raise HTTPException(status_code=404, detail='Unknown session')
         cancellation = db.execute('SELECT cancel_requested_at,cancel_reason,cancel_finished_at FROM sessions WHERE session_id=?', (session_id,)).fetchone()
-        records = []
-        for run_id, number, settings, status, attempts in jobs:
-            events = [json.loads(row[0]) for row in db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id', (run_id,))]
-            records.append({'id': run_id, 'number': number, 'settings': json.loads(settings),
-                            'status': status, 'attempts': attempts, 'events': events})
-    captured = time()
-    report = build_report(records, now=captured)
-    summary = {'planned': len(records), 'started': sum(row['started'] for row in report['runs']),
-        'completed': sum(row['status'] == 'COMPLETED' for row in records),
-        'cancelled_before_start': sum(row['status'] == 'CANCELLED_BEFORE_START' for row in records),
-        'cancelled_during_execution': sum(row['status'] == 'CANCELLED_DURING_EXECUTION' for row in records),
-        'cancel_requested_at': cancellation[0], 'cancel_reason': cancellation[1], 'cancel_finished_at': cancellation[2]}
-    summary['terminal'] = summary['completed'] + summary['cancelled_before_start'] + summary['cancelled_during_execution']
-    summary['intermediate_denominator'] = summary['started'] or None
-    summary['cancellation_seconds'] = ((datetime.fromisoformat(cancellation[2]) - datetime.fromisoformat(cancellation[0])).total_seconds() if cancellation[0] and cancellation[2] else None)
-    return {'id': session_id, 'captured_at': captured, 'summary': summary, 'records': records}, report
+        records = [{'id': run_id, 'number': number, 'settings': json.loads(settings),
+                    'status': status, 'attempts': attempts}
+                   for run_id, number, settings, status, attempts in jobs]
+        captured = time()
+        report = build_report(
+            ({**row, 'events': ReportEvents(db, row['id']).for_report()} for row in records),
+            now=captured, include_events=False,
+        )
+        summary = {'planned': len(records), 'started': sum(row['started'] for row in report['runs']),
+            'completed': sum(row['status'] == 'COMPLETED' for row in records),
+            'cancelled_before_start': sum(row['status'] == 'CANCELLED_BEFORE_START' for row in records),
+            'cancelled_during_execution': sum(row['status'] == 'CANCELLED_DURING_EXECUTION' for row in records),
+            'cancel_requested_at': cancellation[0], 'cancel_reason': cancellation[1], 'cancel_finished_at': cancellation[2]}
+        summary['terminal'] = summary['completed'] + summary['cancelled_before_start'] + summary['cancelled_during_execution']
+        summary['intermediate_denominator'] = summary['started'] or None
+        summary['cancellation_seconds'] = ((datetime.fromisoformat(cancellation[2]) - datetime.fromisoformat(cancellation[0])).total_seconds() if cancellation[0] and cancellation[2] else None)
+        yield {'id': session_id, 'captured_at': captured, 'summary': summary, 'records': records}, report, db
 
 
 @app.get('/api/sessions/{session_id}/report')
 def session_report(session_id: str):
-    primary, report = report_snapshot(session_id)
-    return {**report, 'session_id': session_id, 'summary': primary['summary'], 'captured_at': primary['captured_at']}
+    with report_snapshot(session_id) as (primary, report, db):
+        report.update(session_id=session_id, summary=primary['summary'], captured_at=primary['captured_at'])
+        return TemporaryResponse(lambda output: write_document(output, report, 'runs', db), 'application/json')
 
 
 @app.get('/api/sessions/{session_id}/export')
 def export_session(session_id: str):
-    primary, report = report_snapshot(session_id)
+    with report_snapshot(session_id) as (primary, report, db):
+        return TemporaryResponse(lambda output: write_session_zip(output, primary, report, db), 'application/zip',
+                                 {'Content-Disposition': f'attachment; filename="{session_id}.zip"'})
+
+
+def write_session_zip(archive, primary, report, db):
+    session_id = primary['id']
     protocols = sorted({row['protocol_version'] for row in report['runs']})
     protocol = protocols[0] if len(protocols) == 1 else 'mixed'
     files = {}
+    json_members = {}
     def add_json(name, value):
-        files[name] = json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2).encode()
-    add_json('primary.json', primary)
-    add_json('session.json', {'id': session_id, 'summary': primary['summary'], 'runs': [{key: value for key, value in row.items() if key != 'events'} for row in primary['records']]})
-    add_json('metrics.json', report)
+        json_members[name] = value
+    add_json('session.json', {'id': session_id, 'summary': primary['summary'], 'runs': primary['records']})
     table = io.StringIO(newline='')
     writer = csv.writer(table)
     writer.writerow(['run_id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started', 'D', 'F', 'attempts', 'generation_seconds', 'phase_seconds', 'elapsed_seconds', 'quota_interruptions', 'quota_wait_seconds'])
     for row in report['runs']:
         writer.writerow([row[key] for key in ['id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started']] +
                         [row['metrics']['D'], row['metrics']['F'], row['attempts'], row['generation_seconds'], row['phase_seconds'], row['elapsed_seconds'], row['quota']['interruptions'], row['quota']['wait_seconds']])
-        prefix = 'runs/' + row['id'] + '/'
-        add_json(prefix + 'events.json', row['events'])
-        for index, event in enumerate(row['events']):
-            if 'code' in event:
-                files[prefix + f'artifacts/{index}.py'] = event['code'].encode()
     files['runs.csv'] = table.getvalue().encode()
     if protocol_v2.ACCUMULATED_PROTOCOL in protocols:
         table = io.StringIO(newline='')
@@ -864,19 +869,31 @@ def export_session(session_id: str):
         'python': platform.python_version(), 'analysis_runtime': 'Python >=3.10, standard library only',
         'source_sha256': {path.name: sha256(path.read_bytes()).hexdigest() for path in Path(__file__).parent.glob('*.py')},
         'provenance': {row['id']: row['settings'].get('provenance', {}) for row in report['runs']}})
-    archive = io.BytesIO()
     with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
+        hashes = {'primary.json': write_member(bundle, 'primary.json',
+                                               lambda output: write_document(output, primary, 'records', db)),
+                  'metrics.json': write_member(bundle, 'metrics.json',
+                                               lambda output: write_document(output, report, 'runs', db))}
+        hashes.update((name, write_json_member(bundle, name, value)) for name, value in json_members.items())
+        for row in report['runs']:
+            events = ReportEvents(db, row['id'])
+            prefix = 'runs/' + row['id'] + '/'
+            name = prefix + 'events.json'
+            hashes[name] = write_member(bundle, name, events.write_json)
+            for index, content in events.artifacts():
+                name = prefix + f'artifacts/{index}.py'
+                bundle.writestr(name, content)
+                hashes[name] = sha256(content).hexdigest()
+        for name, content in files.items():
+            bundle.writestr(name, content)
+            hashes[name] = sha256(content).hexdigest()
         bundle.writestr('manifest.json', json.dumps({'format_version': 2, 'application_version': '0.1',
             'protocol_version': protocol, 'metrics_version': METRICS_VERSION, 'session_id': session_id,
             'summary': primary['summary'], 'scientific': bool(report['scientific_groups']),
             'intermediate': report['intermediate'], 'analysis': 'python recompute.py',
             **({'observation_delivery_incomplete': True}
                if any(row.get('observation_delivery_incomplete') for row in report['runs']) else {}),
-            'files': {name: sha256(content).hexdigest() for name, content in files.items()}}))
-        for name, content in files.items():
-            bundle.writestr(name, content)
-    return Response(archive.getvalue(), media_type='application/zip',
-                    headers={'Content-Disposition': f'attachment; filename="{session_id}.zip"'})
+            'files': hashes}))
 
 
 @app.get("/api/runs/{run_id}")
