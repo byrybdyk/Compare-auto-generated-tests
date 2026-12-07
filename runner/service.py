@@ -232,7 +232,9 @@ async def start_observed_phase(phase_id: PhaseId, job: ObservedJob):
         raise HTTPException(status_code=422, detail="Expected accumulated Search or Exploration")
     journal = app.state.journal
     try:
-        started = journal.start(phase_id, job.run_id, sha256(job.model_dump_json().encode()).hexdigest())
+        exclude = {"execution_order"} if job.execution_order is None else None
+        request = job.model_dump_json(exclude=exclude)
+        started = journal.start(phase_id, job.run_id, sha256(request.encode()).hexdigest())
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     if started:
@@ -358,19 +360,33 @@ async def submit_search(job: TestJob):
     return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
-async def execute(job: TestJob, on_candidate: Callable[[list | dict], Awaitable[None]] | None = None):
+async def execute(job: TestJob, on_candidate: Callable[[list | dict], Awaitable[None]] | None = None,
+                  *, cutoff=None):
     if job.run_id in INTERRUPTED:
         return {'status': 'CANCELLED', 'logs': '', 'duration': 0, 'candidates': [], 'completed_checks': 0}
     ACTIVE_RUNS[job.run_id] = ACTIVE_RUNS.get(job.run_id, 0) + 1
     try:
-        return await execute_active(job, on_candidate)
+        return await execute_active(job, on_candidate, cutoff=cutoff)
     finally:
         ACTIVE_RUNS[job.run_id] -= 1
         if not ACTIVE_RUNS[job.run_id]:
             del ACTIVE_RUNS[job.run_id]
 
 
-async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awaitable[None]] | None = None):
+async def execute_early_recheck(job, cutoff):
+    try:
+        return await execute(job, cutoff=cutoff)
+    except HTTPException as error:
+        if error.status_code != 503:
+            raise
+    except OSError:
+        pass
+    return {'status': 'INFRASTRUCTURE_ERROR', 'stop_reason': 'RECHECK_LAUNCH_FAILED',
+            'completed_checks': 0}
+
+
+async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awaitable[None]] | None = None,
+                         *, cutoff=None):
     accumulated = job.protocol == ACCUMULATED_PROTOCOL
     candidates: dict[str, list] = {}
     completed_checks = 0
@@ -477,7 +493,10 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     if accumulated:
         now = time()
         wall_deadline = min(now + budget, getattr(job, "observation_deadline", now + budget))
-        budget = wall_deadline - now
+        if cutoff is None:
+            cutoff = (creation_started + (wall_deadline - now), wall_deadline)
+        deadline, wall_deadline = cutoff
+        budget = deadline - creation_started
         if budget <= 0:
             return {"status": "TIMEOUT", "stop_reason": "BUDGET_EXHAUSTED", "completed_checks": 0}
         command = ["-c", WATCHDOG, str(wall_deadline), *command]
@@ -513,7 +532,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                     'cleanup_seconds': finished - cleanup_started, 'candidates': [], 'completed_checks': 0}
         raise
     started = monotonic()
-    deadline = (creation_started if accumulated else started) + budget
+    if not accumulated:
+        deadline = started + budget
     output = bytearray()
     errors = bytearray()
     process = None
@@ -551,11 +571,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                     if waiting and monotonic() < deadline:
                         # The observed-phase callback commits the finding before
                         # the paused evaluator can receive its next instruction.
-                        repeat = await execute(job.model_copy(update={
+                        recheck = job.model_copy(update={
                             'phase': 'recheck' if job.phase == 'search' else 'explore_recheck',
                             'selection': {'id': finding['id'], 'input': finding['input']},
-                            'budget': max(0, deadline - monotonic()), 'execution_order': None,
-                        }))
+                            'execution_order': None,
+                        })
+                        repeat = await execute_early_recheck(recheck, cutoff)
                         early_confirmed = repeat['status'] == 'FAIL' and repeat.get('completed_checks', 0) > 0
                         await on_candidate({'counterexample_id': finding['counterexample_id'],
                                             'early_recheck': {'result': repeat,

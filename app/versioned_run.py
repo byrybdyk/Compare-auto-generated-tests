@@ -90,10 +90,8 @@ class Evaluation:
         early = {}
         if self.execution_order == EARLY_RECHECK_V1:
             early = {item['counterexample_id']: item['result'] for item in source.get('early_rechecks', [])}
-        return [
-            (case, self.confirmed(revision, case, phase, observed=early.get(case.get('counterexample_id'))))
-            for case in source.get('candidates', [])
-        ]
+        for case in source.get('candidates', []):
+            yield case, self.confirmed(revision, case, phase, observed=early.get(case.get('counterexample_id')))
 
     def tag_transfer(self, result, case):
         if result['status'] in {'ARGUMENT_INCOMPATIBLE', 'TARGET_INTERFACE_MISSING'}:
@@ -157,7 +155,7 @@ class Evaluation:
         pending = False
         fixed_replays_complete = True
         replay_interrupted = False
-        buggy_confirmations = self.confirmations('buggy', buggy, 'recheck') if self.typed else [
+        buggy_confirmations = list(self.confirmations('buggy', buggy, 'recheck')) if self.typed else [
             (case, None) for case in candidates
         ]
         if self.execution_order == EARLY_RECHECK_V1:

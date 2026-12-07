@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from app import observation_delivery
+from app.accumulated_metrics import metrics_from_evidence
 from app.accumulated_fixture import TARGET, artifact
 from app.protocol_v2 import ACCUMULATED_ARTIFACT, ACCUMULATED_PROTOCOL, build_artifact, read_artifact
 from app.technical_execution import EARLY_RECHECK_V1
@@ -34,7 +35,7 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
     def publish(event):
         if event['stage'] == 'completed':
             terminal.update(event)
-            return
+            event = {key: event[key] for key in ('stage', 'classification_version', 'metrics')}
         if (event['stage'] == 'recheck' and event['revision'] == 'buggy'
                 and event['reproduction'] == 'REPRODUCED'):
             reproduced.add(event['counterexample_id'])
@@ -71,7 +72,9 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
                 incomplete = (result.get('observation_delivery_incomplete', False)
                               or completed != result.get('completed_checks')
                               or len(candidates) != result.get('counters', {}).get('counterexamples'))
-                return {'result': {**result, 'candidates': candidates, 'early_rechecks': early,
+                return {'stage': 'phase_result', 'revision': revision, 'phase': phase,
+                        'artifact_sha256': digest,
+                        'result': {**result, 'candidates': candidates, 'early_rechecks': early,
                                    'observation_delivery_incomplete': incomplete,
                                    'unique_observed_property_inputs': len(inputs),
                                    'delivered_observations': written, 'transfer_seconds': transfer_seconds}}
@@ -90,7 +93,7 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
                            wall_seconds=monotonic() - started, result=result))
         if phase not in {'search', 'explore'}:
             publish({'stage': 'phase_result', 'revision': revision, 'phase': phase, 'selection': case,
-                     'budget': budget, 'result': result})
+                     'artifact_sha256': digest, 'budget': budget, 'result': result})
         return result
 
     publish(dict(stage='technical_reexecution', label=label, source_run_id=source, mode=order or ACCUMULATED_PROTOCOL,
@@ -102,6 +105,14 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
         expected_replays.sort(key=lambda ident: ident not in reproduced)
     if [case['counterexample_id'] for case in terminal['replays']] != expected_replays:
         raise ValueError('Unexpected order or missing cases in the full Replay plan')
+
+    # Read the committed evidence through a fresh connection, without checkpoint outcomes.
+    with sqlite3.connect(database) as db:
+        evidence = [json.loads(payload) for payload, in db.execute(
+            "SELECT payload FROM events WHERE run_id=? AND json_extract(payload, '$.stage') "
+            "IN ('phase_result', 'recheck', 'transfer_incompatible') ORDER BY rowid", (run_id,))]
+    if metrics_from_evidence(evidence) != terminal['metrics']:
+        raise ValueError(f'Independent metric mismatch for {label} ({run_id})')
 
     def summarize_search(result, revision):
         early = result.get('early_rechecks', [])
