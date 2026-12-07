@@ -2,6 +2,8 @@
 
 ## Продолжение generation-4
 
+- [#49](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/49) — подготовлена инфраструктура корпуса BugsInPy. Версионированы реестр решений, техническая пара `neutral-scale` и существующий пилот `youtube-dl-1`. Прошли 12 целевых тестов, изолированное воспроизведение Buggy FAIL / Fixed PASS и сверка публичных сигнатур для обеих пар на Python 3.7.17. Исходная проверка пилота также подтвердила извлечение текста Buggy и JSON-вызов. Научная группа пуста, формирование корпуса в [#34](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/34) зависит от [#32](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/32). [Команды и ограничения](docs/bugsinpy-candidate-manifest.md)
+
 - [#48](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/48) — Live Monitor и Reports показывают отдельные бюджеты, статистику Hypothesis, статусы фаз и полноту свидетельств. Постраничный журнал открывается по запросу. На архиве #43 браузер получает компактный Reports размером около 22 КБ вместо 53,3 МБ. Полный Reports и ZIP сверены с #47. [Проверки и ограничения](docs/generation-4-load.md#диагностика-и-постраничный-журнал-48)
 
 - [#47](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/47) — оптимизированы Reports и ZIP. На архиве #43 пиковый RSS ZIP снизился с 1 374 до 323 МиБ, время с 13,37 до 4,47 с. Проверены исторические записи, 100 000 синтетических событий, SHA-256 и независимый пересчёт D/F/UNKNOWN. Web формирует полный ответ во временном файле и закрывает снимок SQLite до передачи клиенту. [Замеры, ограничения и воспроизведение](docs/generation-4-load.md#снижение-памяти-reports-и-zip-47)

@@ -37,13 +37,19 @@ def _text(content, description):
     return text
 
 
-def validate_manifest(path):
+def load_manifest(path):
     path = Path(path).resolve()
     data = json.loads(path.read_text(encoding="utf-8"))
     validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
     error = next(validator.iter_errors(data), None)
     if error is not None:
         raise ValueError(f"{error.json_path}: {error.message}")
+    return data
+
+
+def _validated_material(path):
+    path = Path(path).resolve()
+    data = load_manifest(path)
     Target(**data["interface"])
     if data["buggy"]["commit"] == data["fixed"]["commit"]:
         raise ValueError("the Buggy and Fixed revisions must be distinct")
@@ -52,8 +58,26 @@ def validate_manifest(path):
         raise ValueError("candidate regression evidence must record Buggy FAIL and Fixed PASS")
 
     excluded_from_context = [
-        regression["source"], regression["evidence"], data["context"]["review"], data["license"]["evidence"],
+        regression["evidence"], data["context"]["review"], data["license"]["evidence"],
+        *data.get("patches", []),
     ]
+    if "source" in regression:
+        excluded_from_context.append(regression["source"])
+    if "qa" in data:
+        recipe = data["qa"]["recipe"]
+        excluded_from_context.append(recipe)
+        recipe_text = _read_file(path.parent, recipe).decode("utf-8")
+        for revision in ("buggy", "fixed"):
+            entry = data[revision]
+            if not any(line.split()[:2] == ["FROM", entry["image"]] for line in recipe_text.splitlines()):
+                raise ValueError(f"{revision} base image does not match the QA recipe")
+            if archive := entry.get("archive"):
+                if entry["commit"] not in archive["url"] or not any(
+                    line.startswith("ADD ")
+                    and f"--checksum=sha256:{archive['sha256']} {archive['url']} " in line
+                    for line in recipe_text.splitlines()
+                ):
+                    raise ValueError(f"{revision} archive does not match the QA recipe")
     sources = {}
     for revision in ("buggy", "fixed"):
         entry = data[revision]
@@ -66,6 +90,11 @@ def validate_manifest(path):
     for reference in excluded_from_context:
         _read_file(path.parent, reference)
     private_digests = {reference["sha256"] for reference in excluded_from_context}
+    private_digests.update(hashlib.sha256(source).hexdigest() for source in sources.get("fixed", {}).values())
+    if "archive_member" in regression:
+        private_digests.add(regression["archive_member"]["sha256"])
+    if "qa" in data:
+        private_digests.add(data["qa"]["module_sha256"]["fixed"])
     revision_digests = {
         hashlib.sha256(source).hexdigest()
         for revision in sources.values() for source in revision.values()
@@ -77,7 +106,7 @@ def validate_manifest(path):
             raise ValueError(f"context source is not an explicit Buggy snapshot: {name}")
         source = sources["buggy"][name]
         if hashlib.sha256(source).hexdigest() in private_digests:
-            raise ValueError(f"context source duplicates non-context evidence: {name}")
+            raise ValueError(f"context source duplicates Fixed or non-context evidence: {name}")
         context_sources.append(_text(source, name))
     context = "\n\n".join(context_sources)
     requirements = {
@@ -89,7 +118,11 @@ def validate_manifest(path):
         raise ValueError("requirements must not duplicate source or non-context evidence")
     if requirements["Full"] == requirements["Short"]:
         raise ValueError("Full and Short must be distinct requirements snapshots")
+    return data, context, requirements
 
+
+def validate_manifest(path):
+    data, context, requirements = _validated_material(path)
     measurements = {}
     for method, prompt in ACCUMULATED_PROMPTS.items():
         schema = response_schema(method, ACCUMULATED_ARTIFACT)
@@ -111,9 +144,17 @@ def validate_manifest(path):
     }
 
 
+def model_input(path, variant):
+    """Return only the checked public contract and the selected generation texts."""
+    data, context, requirements = _validated_material(path)
+    if data["status"] != "candidate":
+        raise ValueError("excluded pairs cannot be exported")
+    return {"target": data["interface"], "context": context, "requirements": requirements[variant]}
+
+
 def inspect_local_images(path, docker_cli="docker"):
     """Find both pinned images and confirm their local platform. No pull or run."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = load_manifest(path)
     result = {}
     for revision in ("buggy", "fixed"):
         entry = data[revision]

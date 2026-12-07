@@ -88,5 +88,16 @@
                                     },
                        "buggy":  "FAIL",
                        "fixed":  "PASS"
-                   }
+                   },
+    "qa": {
+        "recipe": {
+            "path": "Dockerfile",
+            "sha256": "89d65e572c766a9e0cab35c5189e79e1d7eda6920a090bcd9fddc58331ca6bd6"
+        },
+        "test": "regression.Regression.test_signed_multiplier",
+        "module_sha256": {
+            "buggy": "48315965cb8c304c43650748fa07a7c18913cee1bb6be8dc4ea56d6116deabc0",
+            "fixed": "74f7ee3b13391996559f7e63742bba6cf87da2c014b005b036d546faa9c9b2c8"
+        }
+    }
 }

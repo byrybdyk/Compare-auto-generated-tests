@@ -3,15 +3,26 @@
   "title": "BugsInPy candidate pair manifest",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "purpose", "id", "status", "reason", "defect_class", "upstream", "license", "interface", "buggy", "fixed", "requirements", "context", "regression"],
+  "required": ["schema_version", "purpose", "id", "status", "reason", "upstream", "license", "interface", "buggy", "fixed", "requirements", "context", "regression"],
   "properties": {
     "schema_version": {"const": 1},
-    "purpose": {"enum": ["synthetic", "bugsinpy-candidate"]},
+    "purpose": {"enum": ["synthetic", "bugsinpy-pilot", "bugsinpy-candidate"]},
     "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"},
     "status": {"enum": ["candidate", "excluded"]},
     "reason": {"$ref": "#/$defs/text"},
     "defect_class": {"$ref": "#/$defs/text"},
     "upstream": {"type": "string", "pattern": "^https://"},
+    "bugsinpy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "bug_id", "catalog_commit", "catalog_python"],
+      "properties": {
+        "project": {"$ref": "#/$defs/text"},
+        "bug_id": {"type": "integer", "minimum": 1},
+        "catalog_commit": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+        "catalog_python": {"$ref": "#/$defs/text"}
+      }
+    },
     "license": {
       "type": "object",
       "additionalProperties": false,
@@ -54,17 +65,43 @@
     "regression": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source", "evidence", "buggy", "fixed"],
+      "required": ["evidence", "buggy", "fixed"],
+      "oneOf": [{"required": ["source"]}, {"required": ["archive_member"]}],
       "properties": {
         "source": {"$ref": "#/$defs/file"},
+        "archive_member": {"$ref": "#/$defs/file"},
         "evidence": {"$ref": "#/$defs/file"},
         "buggy": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
         "fixed": {"enum": ["PASS", "FAIL", "UNKNOWN"]}
       }
+    },
+    "patches": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/file"}},
+    "qa": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recipe", "test", "module_sha256"],
+      "properties": {
+        "recipe": {"$ref": "#/$defs/file"},
+        "test": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$"},
+        "module_sha256": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["buggy", "fixed"],
+          "properties": {
+            "buggy": {"$ref": "#/$defs/sha256"},
+            "fixed": {"$ref": "#/$defs/sha256"}
+          }
+        }
+      }
     }
   },
+  "allOf": [
+    {"if": {"properties": {"purpose": {"const": "bugsinpy-pilot"}}}, "then": {"required": ["qa", "bugsinpy"]}},
+    {"if": {"properties": {"regression": {"required": ["archive_member"]}}}, "then": {"required": ["qa"]}}
+  ],
   "$defs": {
     "text": {"type": "string", "minLength": 1},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "file": {
       "type": "object",
       "additionalProperties": false,
@@ -85,7 +122,16 @@
         "platform": {"type": "string", "pattern": "^linux/(?:amd64|arm64)$"},
         "dependencies": {"$ref": "#/$defs/file"},
         "environment": {"$ref": "#/$defs/file"},
-        "sources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/file"}}
+        "sources": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/file"}},
+        "archive": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "sha256"],
+          "properties": {
+            "url": {"type": "string", "pattern": "^https://"},
+            "sha256": {"$ref": "#/$defs/sha256"}
+          }
+        }
       }
     }
   }

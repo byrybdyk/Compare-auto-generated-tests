@@ -6,10 +6,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from checks.corpus.manifest import validate_manifest
+from app.pilot_targets import TARGETS
+from checks.corpus.catalog import validate_catalog
+from checks.corpus.manifest import model_input, validate_manifest
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "neutral"
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class CorpusManifestTests(unittest.TestCase):
@@ -47,6 +50,63 @@ class CorpusManifestTests(unittest.TestCase):
             self.save()
             with self.assertRaisesRegex(ValueError, "requirements"):
                 validate_manifest(self.path)
+
+    def test_fixed_bytes_cannot_be_relabelled_as_buggy(self):
+        source = self.data["buggy"]["sources"][0]
+        fixed = self.data["fixed"]["sources"][0]
+        shutil.copyfile(self.root / fixed["path"], self.root / source["path"])
+        source["sha256"] = fixed["sha256"]
+        self.save()
+        with self.assertRaisesRegex(ValueError, "Fixed"):
+            model_input(self.path, "Full")
+
+    def test_patch_cannot_be_exported_as_requirements(self):
+        reference = self.data["requirements"]["Short"]
+        patch = self.root / "fix.patch"
+        shutil.copyfile(self.root / reference["path"], patch)
+        self.data["patches"] = [dict(reference, path=patch.name)]
+        self.save()
+        with self.assertRaisesRegex(ValueError, "requirements"):
+            model_input(self.path, "Short")
+
+    def test_catalog_records_exclusion_and_replacement_within_group(self):
+        path = self.root.parent / "corpus.json"
+        decision = {
+            "id": self.data["id"], "manifest": "neutral/manifest.json",
+            "action": "include", "reason": "Exercise catalog decisions",
+        }
+        replacement = dict(self.data, id="replacement")
+        (self.root / "replacement.json").write_text(json.dumps(replacement), encoding="utf-8")
+        replace = dict(decision, action="replace", id="replacement", replaces=self.data["id"],
+                       manifest="neutral/replacement.json")
+        exclude = {"id": "replacement", "action": "exclude", "reason": "Exercise exclusion"}
+        catalog = {"schema_version": 1, "technical": [decision, replace, exclude],
+                   "pilot": [], "scientific": []}
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        self.assertEqual(validate_catalog(path)["technical"], [])
+        catalog.update(technical=[], scientific=[decision])
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "purpose"):
+            validate_catalog(path)
+
+    def test_pilot_catalog_and_web_context_agree(self):
+        catalog = validate_catalog(ROOT / "corpus.json")
+        self.assertEqual(catalog["pilot"], ["youtube-dl-1"])
+        self.assertEqual(catalog["scientific"], [])
+        pilot = ROOT / "pilots" / "youtube-dl-1"
+        for variant in ("Full", "Short"):
+            material = model_input(pilot / "manifest.json", variant)
+            self.assertEqual(material, {
+                "target": TARGETS["youtube-dl-1"],
+                "context": (pilot / "buggy-context.txt").read_text(encoding="utf-8"),
+                "requirements": (pilot / f"{variant.lower()}.txt").read_text(encoding="utf-8"),
+            })
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        copies = [line.split()[1:-1] for line in dockerfile.splitlines()
+                  if line.startswith("COPY ") and line.endswith(" /pilot/")]
+        self.assertEqual(copies, [[
+            "pilots/youtube-dl-1/buggy-context.txt", "pilots/youtube-dl-1/full.txt", "pilots/youtube-dl-1/short.txt",
+        ]])
 
     def test_measurement_counts_json_escaping_and_utf8_bytes_separately(self):
         original = validate_manifest(self.path)

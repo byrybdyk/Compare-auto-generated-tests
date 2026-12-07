@@ -1,3 +1,6 @@
-pilots/youtube-dl-1/buggy-context.txt text eol=lf
+pilots/youtube-dl-1/*.txt text eol=lf
+pilots/youtube-dl-1/license.txt -text
+pilots/youtube-dl-1/README.md text eol=lf
+pilots/youtube-dl-1/Dockerfile text eol=lf
 checks/codex/*.sh text eol=lf
 checks/ollama-container/*.sh text eol=lf
