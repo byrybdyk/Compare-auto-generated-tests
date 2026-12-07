@@ -46,6 +46,22 @@ digest/version. Sessions retain image, route, observer hash and observed Linux/
 GPU/driver environment alongside prompt/schema/parameter hashes and actual
 per-run offload/context. Historical sessions/results remain unchanged.
 
+On generation-4, Web depends on Runner only. The Mock and Codex launch commands
+select Web and Runner explicitly. The Ollama launcher checks its own service and
+preserves the Codex configuration of an existing Web container. Requests to
+create a new session use the selected provider's readiness result. This leaves
+the private bridge, NVIDIA reservation, pinned model and storage paths in place.
+
+| Compose option | Effect on startup |
+|---|---|
+| An Ollama profile | Makes Ollama opt-in for every generic Compose startup and changes existing launcher commands. |
+| A separate Ollama override | Requires an extra file for Ollama startup and moves its service definition. The existing Codex override remains useful for attaching the Gateway secret only when requested. |
+| Explicit service targets | Keeps the existing service definitions and storage. Targeting `web runner` starts the base, and targeting `ollama` waits for Ollama independently. |
+
+Use explicit targets for the base and Ollama, with the existing secret override
+for Codex. The availability matrix uses isolated Compose resources and tests
+the public provider readiness and session creation endpoints.
+
 Native installation is retained for recovery/reference, but its owned server
 and observer are stopped after acceptance. Main app/current checks no longer
 depend on Windows Ollama. Codex remains optional protected WSL2; #9 login and

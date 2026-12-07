@@ -23,7 +23,7 @@ model or CPU fallback. [Protocol](../../docs/adr/0007-versioned-generation-contr
 ```
 
 Creates the configured storage directories, starts the official service,
-provisions 3b only if absent, builds/starts the app and verifies the full pinned
+provisions 3b only if absent, starts the base services first and verifies the full pinned
 digest. Defaults are `.local/ollama/models` and `.local/ollama/cuda-cache`.
 Set `BENCHMARK_OLLAMA_MODELS_DIR` and `BENCHMARK_OLLAMA_CUDA_CACHE_DIR` in a
 local `.env` or PowerShell to reuse an existing installation, including the
@@ -31,9 +31,32 @@ first PC's historical E: directories. A changed upstream tag is a failed
 admission, not permission to substitute a digest. On an already provisioned
 installation `docker compose up -d --build` is sufficient.
 
-Explicit Mock-only development can start `docker compose up -d --no-deps --build
-web runner`; Ollama is then unavailable, rather than substituted with another
-inference configuration.
+For Mock-only development run `docker compose up -d --build --wait web runner`.
+This starts the application and Runner without starting Ollama. The Ollama
+launcher above preserves a running Web container and its optional Codex
+trust configuration. Use the [Codex launcher](../codex/README.md) to enable
+the WSL Gateway independently. A provider unavailable at submission returns
+HTTP 503 with its readiness reason. Mock remains available and the selected
+provider or model is never substituted.
+
+To check the provider startup combinations without model generation:
+
+```powershell
+node checks/ollama-container/provider-topology-test.mjs
+./checks/ollama-container/check-provider-independence.ps1 -Browser
+```
+
+The integration check uses its own Compose project and SQLite volume.
+It exercises Mock without either external provider, Ollama with the existing
+pinned model mounted read-only, and Codex through a test HTTPS endpoint that
+only answers readiness. It checks simultaneous readiness, a stopped Gateway,
+an authorization error, a TLS hostname mismatch and an empty model directory.
+Each failed readiness check must reject a new run for that provider with the
+same reason and create no session. The optional browser pass uses a
+temporary loopback port and controlled readiness and sign-in responses.
+The test uses the local pinned Ollama image and GPU. When Docker's automatic
+address pools are exhausted, supply two free CIDR ranges using
+`-DefaultSubnet` and `-GenerationSubnet`.
 
 The UI is at
 http://127.0.0.1:8000; Worker uses service DNS. Ollama has no published API port.

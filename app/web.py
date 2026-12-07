@@ -665,13 +665,21 @@ async def cancel_session(session_id: str, x_benchmark_intent: str = Header(defau
     return {'status': 'cancellation_requested'}
 
 
+def provider_unavailability(provider):
+    factories = {'Codex': CodexProvider, 'Ollama': OllamaProvider}
+    if provider == 'Mock':
+        return None
+    try:
+        factories[provider]().readiness()
+    except GenerationFailure as error:
+        return error.code
+    return None
+
+
 @app.get("/api/providers/codex")
 def codex_status():
-    try:
-        CodexProvider().readiness()
-    except GenerationFailure as error:
-        return {"ready": False, "model": CODEX_MODEL, "reason": error.code}
-    return {"ready": True, "model": CODEX_MODEL}
+    reason = provider_unavailability('Codex')
+    return {"ready": reason is None, "model": CODEX_MODEL, **({"reason": reason} if reason else {})}
 
 
 @app.post("/api/providers/codex/login")
@@ -689,11 +697,8 @@ def codex_login(x_benchmark_intent: str = Header(default="")):
 @app.get('/api/providers/ollama')
 def ollama_status():
     details = ollama_provenance()
-    try:
-        OllamaProvider().readiness()
-    except GenerationFailure as error:
-        return {**details, 'ready': False, 'reason': error.code}
-    return {**details, 'ready': True}
+    reason = provider_unavailability('Ollama')
+    return {**details, 'ready': reason is None, **({'reason': reason} if reason else {})}
 
 
 @app.post('/api/runs/{run_id}/cancel-generation', status_code=202)
@@ -728,6 +733,8 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
         if settings.methods != ['A', 'C'] or settings.requirements != ['Full', 'Short']:
             raise HTTPException(status_code=422, detail='ADMISSION_MATRIX_REQUIRED')
         admission_fixtures.load(settings.defect)
+    if reason := provider_unavailability(settings.provider):
+        raise HTTPException(status_code=503, detail=reason)
     if settings.provider == 'Codex':
         configuration['provenance'] = codex_provenance(settings.generation_profile, admission=admission)
     elif settings.provider == 'Ollama':

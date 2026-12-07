@@ -93,7 +93,10 @@ function App() {
   const [provider, setProvider] = useState<"Mock" | "Ollama" | "Codex">("Mock");
   const [codexLogin, setCodexLogin] = useState<{url: string; user_code: string}>();
   const [startingCodexLogin, setStartingCodexLogin] = useState(false);
-  const [providerStatus, setProviderStatus] = useState("");
+  const [providerStatuses, setProviderStatuses] = useState<
+    Partial<Record<"Ollama" | "Codex", {message: string; ready: boolean}>>
+  >({});
+  const providerStatus = provider === "Mock" ? undefined : providerStatuses[provider];
   const [scenario, setScenario] = useState("success");
   const [view, setView] = useState<View>(currentView);
   const [theme, setTheme] = useState(() => localStorage.getItem("benchmark-theme") === "dark" ? "dark" : "light");
@@ -286,7 +289,14 @@ function App() {
              ...(provider !== 'Mock' ? {master_seed: masterSeed, queue_order: queueOrder, generation_profile: profile} : {}),
              scenario: provider === "Mock" ? scenario : undefined}),
       });
-      if (!response.ok) throw new Error("Could not start run.");
+      if (!response.ok) {
+        const detail = response.status === 503 ? (await response.json()).detail : undefined;
+        if (provider !== "Mock" && typeof detail === "string" && /^[A-Z_]+$/.test(detail)) {
+          recordProviderStatus(provider, false, detail);
+          return;
+        }
+        throw new Error(typeof detail === "string" ? detail : "Could not start run.");
+      }
       const data: {id: string; session_id: string} = await response.json();
       setRuns([]);
       setSessionSummary(undefined);
@@ -297,6 +307,25 @@ function App() {
     } finally {
       setStarting(false);
     }
+  }
+
+  function recordProviderStatus(target: "Ollama" | "Codex", ready: boolean, reason?: string, model?: string) {
+    const codexReasons: Record<string, string> = {
+      AUTH_REQUIRED: "Sign in to ChatGPT in the WSL Generation Service.",
+      MODEL_MISMATCH: "GPT-6.2 Sol is unavailable for this ChatGPT account.",
+      READINESS_BUSY: "Codex readiness check is busy. Check the connection again.",
+    };
+    let message: string;
+    if (ready) {
+      message = model ? `Ready: ${model}` : "Ready";
+    } else if (target === "Ollama") {
+      message = reason ? `Ollama unavailable: ${reason}` : "Ollama unavailable";
+    } else {
+      const code = reason ?? "SERVICE_UNAVAILABLE";
+      message = codexReasons[code] ?? (code === "SERVICE_UNAVAILABLE"
+        ? "WSL Generation Service unavailable." : `Codex unavailable: ${code}`);
+    }
+    setProviderStatuses(previous => ({...previous, [target]: {message, ready}}));
   }
 
   return <div className="layout">
@@ -321,11 +350,10 @@ function App() {
         onChange={event => {
           setProvider(event.target.value === "Codex" ? "Codex" : event.target.value === "Ollama" ? "Ollama" : "Mock");
           setCodexLogin(undefined);
-          setProviderStatus("");
         }}>
         <option>Mock</option><option value="Ollama">Ollama</option><option>Codex</option>
       </select>
-      {provider === "Mock" && <><label htmlFor="mock-scenario">Mock scenario</label><select id="mock-scenario" value={scenario} onChange={event => setScenario(event.target.value)}>
+      {provider === "Mock" && <><p role="status">Ready</p><label htmlFor="mock-scenario">Mock scenario</label><select id="mock-scenario" value={scenario} onChange={event => setScenario(event.target.value)}>
         <option value="success">Success</option><option value="quota_recover">Quota recovers</option>
         <option value="network_error">Network error</option><option value="authorization_error">Authorization required</option>
         <option value="unknown_error">Unknown provider error</option><option value="incomplete">Incomplete response</option>
@@ -353,10 +381,10 @@ function App() {
             const response = await fetch("/api/providers/ollama");
             if (!response.ok) throw new Error();
             const status = await response.json();
-            setProviderStatus(status.ready ? `Ready: ${status.model} / ${status.digest}` : `Ollama unavailable: ${status.reason}`);
-          } catch { setProviderStatus("Ollama unavailable"); }
+            recordProviderStatus("Ollama", status.ready, status.reason, `${status.model} / ${status.digest}`);
+          } catch { recordProviderStatus("Ollama", false); }
         }}>Check Ollama connection</button>
-        {providerStatus && <p role="status">{providerStatus}</p>}
+        <p role="status">{providerStatus?.message ?? "Readiness not checked"}</p>
       </>}
       {provider === "Codex" && <>
         <p>GPT-6.2 Sol</p>
@@ -366,14 +394,12 @@ function App() {
             if (!response.ok) throw new Error();
             const status = await response.json();
             if (status.ready) setCodexLogin(undefined);
-            setProviderStatus(status.ready ? "Ready" : status.reason === "AUTH_REQUIRED"
-              ? "Sign in to ChatGPT in the WSL Generation Service." : status.reason === "MODEL_MISMATCH"
-              ? "GPT-6.2 Sol is unavailable for this ChatGPT account." : "WSL Generation Service unavailable.");
+            recordProviderStatus("Codex", status.ready, status.reason);
           } catch {
-            setProviderStatus("WSL Generation Service unavailable.");
+            recordProviderStatus("Codex", false);
           }
         }}>Check Codex connection</button>
-        {providerStatus && <p role="status">{providerStatus}</p>}
+        <p role="status">{providerStatus?.message ?? "Readiness not checked"}</p>
         {!codexLogin && <button type="button" disabled={startingCodexLogin} onClick={async () => {
           setStartingCodexLogin(true);
           try {
@@ -383,7 +409,7 @@ function App() {
             if (!response.ok) throw new Error();
             setCodexLogin(await response.json());
           } catch {
-            setProviderStatus("Could not start the official ChatGPT sign-in.");
+            setError("Could not start the official ChatGPT sign-in.");
           } finally {
             setStartingCodexLogin(false);
           }
@@ -410,7 +436,8 @@ function App() {
     {provider === "Mock" && (copyDefect === undefined || copyDefect === "score-fixture") ?
       <button disabled={starting} onClick={() => void start("score-fixture")}>Run experiment</button> : null}
     {copyDefect !== "score-fixture" &&
-      <button disabled={starting || !valid} onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>}
+      <button disabled={starting || !valid || providerStatus?.ready === false}
+        onClick={() => void start("youtube-dl-1")}>Run BugsInPy pilot</button>}
     </div>
     </>}
     {(view === "experiments" || ((view === "reports" || view === "monitor") && !id)) &&

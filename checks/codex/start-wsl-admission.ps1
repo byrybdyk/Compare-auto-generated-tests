@@ -1,6 +1,20 @@
-param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex, [switch] $RestartGateway, [switch] $PrepareLogin)
+param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex, [switch] $RestartGateway,
+      [switch] $PrepareLogin, [switch] $RenewCertificate)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+Push-Location $repo
+try {
+    $runningWeb = docker compose ps --status running -q web
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Compose services.' }
+    if ($runningWeb) {
+        docker compose up -d --wait runner
+    } else {
+        docker compose up -d --build --wait web runner
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Web and Runner startup failed.' }
+} finally {
+    Pop-Location
+}
 $stage = Join-Path $repo '.scratch/strict-wsl'
 if (-not (Test-Path (Join-Path $stage 'codex'))) {
     & (Join-Path $PSScriptRoot 'stage-wsl-admission.ps1')
@@ -10,12 +24,24 @@ $linuxPath = wsl.exe -d $Distribution -- wslpath -u ($repo.Replace('\', '/'))
 if ($LASTEXITCODE -ne 0 -or -not $linuxPath) { throw 'Cannot resolve the repository path in WSL' }
 $linuxRepo = $linuxPath.Trim()
 $runtime = "$linuxRepo/.scratch/strict-wsl"
-if ($RestartGateway) {
+$listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18444 -State Listen -ErrorAction SilentlyContinue
+$certificateNearExpiry = $false
+if ($listener -and -not $RenewCertificate) {
+    wsl.exe -d $Distribution -- sh -c 'openssl x509 -checkend 300 -noout -in ~/.local/state/compare-v01-admission-gateway/ca.pem >/dev/null 2>&1'
+    $certificateNearExpiry = $LASTEXITCODE -ne 0
+}
+if ($RestartGateway -or $RenewCertificate -or $certificateNearExpiry) {
     wsl.exe -d $Distribution -- python3 "$linuxRepo/checks/codex/restart_gateway.py"
     if ($LASTEXITCODE -ne 0) { throw 'Protected gateway reload failed.' }
+    $deadline = [DateTime]::UtcNow.AddSeconds(12)
+    while ($listener -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 200
+        $listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18444 -State Listen -ErrorAction SilentlyContinue
+    }
+    if ($listener) { throw 'Port 18444 did not close after the protected gateway stopped.' }
 }
 
-if (-not (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18444 -State Listen -ErrorAction SilentlyContinue)) {
+if (-not $listener) {
     if (-not $EnableCodex) {
         wsl.exe -d $Distribution -- sh "$linuxRepo/checks/codex/run-strict-wsl-auth.sh" status $runtime
         if ($LASTEXITCODE -ne 0) {
@@ -25,6 +51,7 @@ if (-not (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18444 -State L
     $quoted = @($Distribution, "$linuxRepo/checks/codex/run-wsl-gateway.sh", $runtime) |
         ForEach-Object { "'" + $_.Replace("'", "''") + "'" }
     $launch = "wsl.exe -d $($quoted[0]) -- sh $($quoted[1]) $($quoted[2])"
+    if ($RenewCertificate) { $launch += ' --renew' }
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($launch))
     $gateway = Start-Process powershell.exe -ArgumentList '-NoProfile','-EncodedCommand',$encoded `
         -WindowStyle Hidden -PassThru `
@@ -47,24 +74,33 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Cannot load the gateway certificate.' }
         $token = (wsl.exe -d $Distribution -- sh -c 'cat ~/.local/state/compare-v01-admission-gateway/token').Trim()
         if ($LASTEXITCODE -ne 0 -or $token.Length -lt 32) { throw 'Cannot load the gateway token.' }
+        $previousConfig = [Environment]::GetEnvironmentVariable('BENCHMARK_CODEX_GATEWAY_CONFIG_JSON')
         $env:BENCHMARK_CODEX_GATEWAY_CONFIG_JSON = @{certificate = $cert + "`n"; token = $token;
             url = 'https://host.docker.internal:18444'} | ConvertTo-Json -Compress
         try {
-            docker compose -f compose.yaml -f compose.codex.yaml up -d --build --wait
+            docker compose -f compose.yaml -f compose.codex.yaml up -d --build --wait web runner
+            if ($LASTEXITCODE -ne 0) { throw 'Web and Runner startup failed.' }
+            # Compose can retain the old environment-backed secret with an unchanged service config.
+            $env:BENCHMARK_CODEX_GATEWAY_CONFIG_JSON |
+                docker compose exec -T web python -c "import json, os, sys; sys.exit(json.load(sys.stdin) != json.load(open(os.environ['CODEX_GATEWAY_CONFIG'])))"
+            if ($LASTEXITCODE -ne 0) {
+                docker compose -f compose.yaml -f compose.codex.yaml up -d --no-deps --force-recreate --wait web
+            }
         }
         finally {
-            Remove-Item Env:BENCHMARK_CODEX_GATEWAY_CONFIG_JSON -ErrorAction SilentlyContinue
+            [Environment]::SetEnvironmentVariable('BENCHMARK_CODEX_GATEWAY_CONFIG_JSON', $previousConfig)
         }
-    } else {
-        docker compose up -d --wait
+        if ($LASTEXITCODE -ne 0) { throw 'Docker Compose services did not start.' }
     }
-    if ($LASTEXITCODE -ne 0) { throw 'Docker Compose services did not start.' }
     if ($EnableCodex -and -not $PrepareLogin) {
         $status = $null
-        $statusDeadline = [DateTime]::UtcNow.AddSeconds(25)
+        $statusDeadline = [DateTime]::UtcNow.AddSeconds(40)
         do {
-            try { $status = Invoke-RestMethod 'http://127.0.0.1:8000/api/providers/codex' -TimeoutSec 20; break }
-            catch { Start-Sleep -Milliseconds 100 }
+            try {
+                $status = Invoke-RestMethod 'http://127.0.0.1:8000/api/providers/codex' -TimeoutSec 15
+                if ($status.ready -or $status.reason -notin 'READINESS_BUSY','SERVICE_UNAVAILABLE') { break }
+            } catch { }
+            Start-Sleep -Milliseconds 300
         } while ([DateTime]::UtcNow -lt $statusDeadline)
         if ($null -eq $status) { throw 'Worker HTTP readiness did not recover after Compose recreation.' }
         if ($status.ready) {

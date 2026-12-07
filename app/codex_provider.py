@@ -35,7 +35,7 @@ ERRORS = {
     "AUTH_REQUIRED", "BUDGET_EXHAUSTED", "INCOMPLETE_RESPONSE", "INVALID_RESULT",
     "ISOLATION_VIOLATION", "MODEL_MISMATCH", "PROVIDER_ERROR", "PROVIDER_UNAVAILABLE",
     "RESULT_TOO_LARGE", "SERVICE_UNAVAILABLE", "WAITING_FOR_QUOTA",
-    'CANCELLED',
+    'CANCELLED', 'READINESS_BUSY',
 }
 METHOD_PROMPTS = {
     "A": (
@@ -161,8 +161,13 @@ class CodexProvider:
             raise GenerationFailure("SERVICE_UNAVAILABLE") from exc
 
     def readiness(self):
-        with self.request("/readyz", 12) as response:
-            data = json.load(response)
+        try:
+            with self.request("/readyz", 12) as response:
+                data = json.load(response)
+        except ValueError as exc:
+            raise GenerationFailure("INVALID_READINESS") from exc
+        except (OSError, HTTPException) as exc:
+            raise GenerationFailure("SERVICE_UNAVAILABLE") from exc
         if data != {"status": "ready", "model": MODEL}:
             raise GenerationFailure("MODEL_MISMATCH")
 
