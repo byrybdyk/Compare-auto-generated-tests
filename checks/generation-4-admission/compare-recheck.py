@@ -184,12 +184,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--archives', type=Path)
-    parser.add_argument('--edges-only', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--edges-only', action='store_true')
+    modes.add_argument('--archives-only', action='store_true')
     args = parser.parse_args()
+    if args.archives_only and not args.archives:
+        parser.error('--archives-only requires --archives')
     args.output.mkdir()
     observation_delivery.ROOT = 'http://127.0.0.1:8000/observations'
     seeds = dict(hypothesis_search=17, hypothesis_explore=17)
-    cases = [('synthetic', 'synthetic-typed', artifact('C'), seeds, 115, None)]
+    cases = [] if args.archives_only else [('synthetic', 'synthetic-typed', artifact('C'), seeds, 115, None)]
     if args.edges_only:
         cases = [(name, 'synthetic-typed', synthetic_edge(name), seeds, 114, None)
                  for name in ('no-findings', 'unstable-first', 'recheck-timeout', 'fixed-failure')]

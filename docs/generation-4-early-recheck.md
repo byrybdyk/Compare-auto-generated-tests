@@ -43,3 +43,27 @@ PYTHONPATH=/workspace python /workspace/checks/generation-4-admission/compare-re
 | FAIL в Fixed Exploration | 3 находки, F=UNKNOWN | Первый FAIL подтверждён за 1,309 с от старта Exploration. Все 3 находки сохранены. F=1 |
 
 Во всех 18 запусках сверены последовательности и контрольные суммы доставки. 30 целевых unit-тестов прошли, один пропущен в Python-образе Runner. Количество уникальных входов, исходы Recheck/Replay, использование бюджета, seed, историческое G и SHA-256 исходных архивов и артефактов доступны в агрегатах. Первичные события и их SHA-256 сохранены локально в `.scratch/issue-46/`. Модельных запросов было 0. [Агрегаты](../checks/generation-4-admission/issue-46/results.json) · [SHA-256](../checks/generation-4-admission/issue-46/SHA256SUMS)
+
+
+## Итоговая техническая приёмка
+
+Первичные Fixed Replay для основной серии со старого Runner восстановить из исторической SQLite не удалось. При восполнении серии SQLite на Windows bind mount остановилась с ошибкой ввода-вывода после двух завершённых синтетических прогонов, до первого архивного Fixed Replay. Синтетические результаты использованы повторно. Восемь незавершённых архивных ячеек исполнены последовательно на контрольном Runner `fb1ba74b4a40643e526cb12eaf9c5e3154647cb0` с SQLite внутри файловой системы Linux. Исторические результаты и прерванная попытка сохранены отдельно. Модельных запросов было 0.
+
+Сверены SHA-256 исходных ZIP и артефактов, исторические seed, G и T−G, seed свойств в журнале, порядок 809 попыток Fixed Replay и соответствие их типизированным входам. Устойчивый порядок учитывает строгие подтверждения на Buggy, затем порядок обнаружения. Контрпримеры за пределами исполненного префикса сохранились в первичных находках и учтены как NOT_RUN. Хеши цепочек и сводок фаз, запись до Recheck и продолжение проверок после подтверждения сверены по журналам. Независимый пересчёт `execution-4` совпал с итогом каждого из 10 завершённых прогонов.
+
+| Архивная пара C | PASS в штатном Replay | PASS в приоритетном Replay | D штатный → приоритетный | F в обоих |
+|---|---:|---:|---|---|
+| intervals Full | 96 | 99 | UNKNOWN → 1 | UNKNOWN |
+| intervals Short | 107 | 102 | UNKNOWN → 1 | UNKNOWN |
+| reservations Full | 101 | 99 | UNKNOWN → 1 | UNKNOWN |
+| reservations Short | 99 | 99 | UNKNOWN → 1 | UNKNOWN |
+
+T−G ограничивает исполнение на каждой ревизии. Запись журнала, доставка и очистка могут продолжаться после завершения исполнения. Во всех архивных ячейках бюджет Fixed исчерпан на Replay, Exploration отсутствует. Количество выполненных проверок зависит от пропускной способности хоста. Режим технический, решение о научном применении остаётся в #32.
+
+Первичные данные доступны локально в `.scratch/issue-46/recovered-primary/events.sqlite` и `.scratch/issue-46/archive-native/events.sqlite`. Хеши этих SQLite включены в [агрегаты повторной серии](../checks/generation-4-admission/issue-46/verified-reruns.json). [SHA-256 агрегатов](../checks/generation-4-admission/issue-46/verified-reruns.SHA256SUMS)
+
+```sh
+PYTHONPATH=. python checks/generation-4-admission/verify-recheck.py \
+  checks/generation-4-admission/evidence/technical \
+  .scratch/issue-46/recovered-primary .scratch/issue-46/archive-native
+```
