@@ -36,7 +36,9 @@ try {
   const row = page.getByRole("article").filter({hasText: session});
   await row.getByRole("link", {name: "Open report"}).click();
   await page.getByRole("heading", {name: "Reports"}).waitFor();
-  await page.getByRole("link", {name: "Download Mock ZIP"}).waitFor();
+  const sessionZip = page.getByRole("link", {name: "Download session ZIP", exact: true});
+  await sessionZip.waitFor();
+  assert.equal(await sessionZip.getAttribute("href"), `/api/sessions/${session}/export`);
   await page.goto(new URL(`?run=${runId}`, page.url()).href);
   await page.getByRole("heading", {name: "Live Monitor"}).waitFor();
   await page.getByRole("link", {name: "Download Mock ZIP"}).waitFor();

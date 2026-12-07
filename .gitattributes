@@ -4,3 +4,4 @@ pilots/youtube-dl-1/README.md text eol=lf
 pilots/youtube-dl-1/Dockerfile text eol=lf
 checks/codex/*.sh text eol=lf
 checks/ollama-container/*.sh text eol=lf
+tests/test_gateway_certificate.sh text eol=lf
