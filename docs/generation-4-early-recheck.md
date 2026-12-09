@@ -58,7 +58,7 @@ PYTHONPATH=/workspace python /workspace/checks/generation-4-admission/compare-re
 | reservations Full | 101 | 99 | UNKNOWN → 1 | UNKNOWN |
 | reservations Short | 99 | 99 | UNKNOWN → 1 | UNKNOWN |
 
-T−G ограничивает исполнение на каждой ревизии. Запись журнала, доставка и очистка могут продолжаться после завершения исполнения. Во всех архивных ячейках бюджет Fixed исчерпан на Replay, Exploration отсутствует. Количество выполненных проверок зависит от пропускной способности хоста. Режим технический, решение о научном применении остаётся в #32.
+T−G ограничивает исполнение на каждой ревизии. Запись журнала, доставка и очистка могут продолжаться после завершения исполнения. Во всех архивных ячейках бюджет Fixed исчерпан на Replay, Exploration отсутствует. Количество выполненных проверок зависит от пропускной способности хоста. На основе этого технического режима в #32 зафиксировано расписание будущего научного профиля. [Расписание Recheck](experiment-decisions.md#воспроизводимость-находок)
 
 Первичные данные доступны локально в `.scratch/issue-46/recovered-primary/events.sqlite` и `.scratch/issue-46/archive-native/events.sqlite`. Хеши этих SQLite включены в [агрегаты повторной серии](../checks/generation-4-admission/issue-46/verified-reruns.json). [SHA-256 агрегатов](../checks/generation-4-admission/issue-46/verified-reruns.SHA256SUMS)
 
