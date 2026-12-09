@@ -10,6 +10,7 @@ from http.client import IncompleteRead
 from unittest.mock import patch
 
 from app.ollama_provider import DIGEST, MODEL, OllamaConfiguration, OllamaProvider
+from app.ollama_technical import OllamaTechnicalProvider
 from app.codex_provider import GenerationFailure
 
 CONTEXT = {'buggy_code': 'def identity(value): return value', 'requirements': 'Return the supplied value.',
@@ -50,13 +51,46 @@ class Transport:
             return Response(json.dumps({'models': [{'name': MODEL, 'digest': DIGEST, 'context_length': 4096, 'size_vram': 2163568803}]}).encode())
         self.loaded = True
         text = json.dumps(self.result)
-        events = [{'model': MODEL, 'message': {'content': text[:13]}, 'done': False},
-                  {'model': MODEL, 'message': {'content': text[13:]}, 'done': False},
-                  {'model': MODEL, 'message': {'content': ''}, 'done': True, 'done_reason': 'stop'}]
+        events = [{'model': MODEL, 'message': {'content': part}, 'done': False}
+                  for part in ([text[:13]] + [text[i:i + 8192] for i in range(13, len(text), 8192)])]
+        events.append({'model': MODEL, 'message': {'content': ''}, 'done': True, 'done_reason': 'stop'})
         return Response(b'\n'.join(json.dumps(e).encode() for e in events) + b'\n')
 
 
 class OllamaProviderTests(unittest.TestCase):
+    def test_technical_profile_builds_large_checks4_artifacts_with_unchanged_prompts(self):
+        source = C_RESULT['source'] + 'def another(value): return identity(value) == value\n'
+        properties = [C_RESULT['checks'][0], {**C_RESULT['checks'][0], 'id': 'another', 'oracle': 'another',
+                                             'strategy': 'another_strategy'}]
+        source += 'def another_strategy(): return strategy()\n' + '# ' + 'x' * 17000 + '\n'
+        for method, result in (
+            ('C', {'checks': properties, 'source': source}),
+            ('A', {'checks': [{**A_RESULT['checks'][0], 'args': [{'$tuple': [1, {'$dict': [['x', 2]]}]}]}],
+                   'source': A_RESULT['source']}),
+        ):
+            with self.subTest(method=method):
+                provider = OllamaTechnicalProvider(OllamaConfiguration(), warm=True)
+                transport = Transport(result)
+                original = transport.open
+                transport.open = lambda request, timeout: (
+                    Response(b'{"version":"0.40.21"}') if request.full_url.endswith('/version')
+                    else original(request, timeout))
+                provider.opener = transport
+                events = []
+                artifact, _ = provider.generate(CONTEXT, 2, method, events.append)
+                request = next(event for event in events if event['type'] == 'request')
+                self.assertEqual(request['prompt_version'], 'universal-4')
+                self.assertEqual(request['body']['messages'][0]['content'], provider.prompts[method])
+                self.assertNotIn('maxItems', request['body']['format']['properties']['checks'])
+                self.assertFalse(request['body']['think'])
+                self.assertFalse(request['body']['truncate'])
+                self.assertFalse(request['body']['shift'])
+                self.assertIn('checks-4', artifact)
+                self.assertTrue(artifact.endswith(result['source']))
+                self.assertEqual(sum(event['type'] == 'response_line' for event in events),
+                                 sum(event['type'] == 'delta' for event in events) + 1)
+                self.assertFalse(any(url.endswith('/generate') for url, _, _ in transport.calls))
+
     def test_explicit_context_and_output_limits_reach_chat_and_validate_runtime(self):
         context = 8192
         provider = OllamaProvider(OllamaConfiguration(MODEL, DIGEST, context, 2048))
