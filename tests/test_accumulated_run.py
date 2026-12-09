@@ -6,6 +6,44 @@ from app.technical_execution import EARLY_RECHECK_V1
 
 
 class AccumulatedRunTests(unittest.TestCase):
+    def test_limited_replay_freezes_prioritized_unique_plan_before_fixed(self):
+        cases = [{'id': prop, 'input': {'args': [value], 'kwargs': {}}, 'counterexample_id': str(index)}
+                 for index, (prop, value) in enumerate([('a', 1), ('b', 1), ('a', 2), ('a', 2)])]
+        for fixed_findings, expected_f in (([], 'UNKNOWN'), ([cases[0]], 1)):
+            with self.subTest(expected_f=expected_f):
+                events, fixed_calls = [], []
+
+                def execute(revision, code, digest, budget, phase, selection):
+                    if phase == 'search':
+                        return {'status': 'TIMEOUT', 'duration': budget, 'completed_checks': 4,
+                                'candidates': cases, 'early_rechecks': [
+                                    {'counterexample_id': '2', 'result': {'status': 'FAIL', 'completed_checks': 1}}]}
+                    self.assertTrue(any(event['stage'] == 'replay_plan' for event in events))
+                    self.assertEqual((revision, code), ('fixed', 'immutable'))
+                    fixed_calls.append((phase, selection, budget))
+                    if phase == 'explore':
+                        return {'status': 'FAIL' if fixed_findings else 'PASS', 'duration': 1,
+                                'completed_checks': 1, 'candidates': fixed_findings}
+                    return {'status': 'FAIL' if phase == 'explore_recheck' else 'PASS',
+                            'duration': 1, 'completed_checks': 1}
+
+                run_versioned('C', {}, 120, lambda *_: ('immutable', 20), execute, events.append,
+                              protocol='generation-4', execution_order=EARLY_RECHECK_V1, replay_limit=1)
+                plan = next(event for event in events if event['stage'] == 'replay_plan')
+                self.assertEqual([case['counterexample_id'] for case in plan['selected']], ['2', '1'])
+                self.assertEqual((plan['unique_findings'], plan['omitted']), (3, 1))
+                self.assertEqual([phase for phase, _, _ in fixed_calls[:3]], ['replay', 'replay', 'explore'])
+                self.assertEqual(fixed_calls[0][2], 100)
+                self.assertLessEqual(fixed_calls[2][2], 98)
+                self.assertEqual(events[-1]['buggy']['candidates'], cases)
+                self.assertEqual(events[-1]['metrics'], {'D': 1, 'F': expected_f})
+
+    def test_replay_limit_requires_the_technical_execution_order(self):
+        for order, limit in ((None, 1), (EARLY_RECHECK_V1, True), (EARLY_RECHECK_V1, 2)):
+            with self.subTest(order=order, limit=limit), self.assertRaisesRegex(ValueError, 'Replay limit'):
+                run_versioned('C', {}, 120, None, None, None, protocol='generation-4',
+                              execution_order=order, replay_limit=limit)
+
     def test_early_confirmation_prioritizes_replay_even_after_search_deadline(self):
         cases = [{'id': identifier, 'input': {'args': [value], 'kwargs': {}},
                   'counterexample_id': str(value)}

@@ -1,10 +1,11 @@
 """Batch evaluation under the existing separate Buggy and Fixed budgets."""
+from collections import Counter
 from hashlib import sha256
 from time import monotonic
 
 from app.protocol_v2 import (ACCUMULATED_EXECUTION, ACCUMULATED_PROTOCOL, CLASSIFICATION_VERSION,
                              TYPED_EXECUTION, TYPED_PROTOCOL, canonical)
-from app.technical_execution import EARLY_RECHECK_V1
+from app.technical_execution import EARLY_RECHECK_V1, LIMITED_REPLAY_V1, REPLAY_LIMITS
 
 DEFINITE_MODEL_FAILURES = {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'}
 SUBSTANTIVE = {'PASS', 'FAIL'}
@@ -27,7 +28,7 @@ def check_status(result):
 
 
 class Evaluation:
-    def __init__(self, budget, execute, publish, code, protocol=None, *, execution_order=None):
+    def __init__(self, budget, execute, publish, code, protocol=None, *, execution_order=None, replay_limit=None):
         self.budgets = {'buggy': budget, 'fixed': budget}
         self.deadlines = {}
         self.execute = execute
@@ -42,6 +43,7 @@ class Evaluation:
         self.fixed_replay_recheck_interrupted = False
         self.observation_delivery_incomplete = False
         self.execution_order = execution_order
+        self.replay_limit = replay_limit
 
     def phase(self, revision, phase, case=None):
         start = monotonic()
@@ -148,6 +150,24 @@ class Evaluation:
                   next((result['status'] for result in (buggy, fixed) if result['status'] not in SUBSTANTIVE), None))
         return {'buggy': buggy, 'fixed': fixed, 'execution_completed': fixed_complete, 'reason': reason}
 
+    def plan_replay(self, confirmed):
+        counts, selected, seen = Counter(), [], set()
+        for case, reproduced in confirmed:
+            key = input_key(case)
+            if key in seen:
+                continue
+            seen.add(key)
+            if counts[case['id']] < self.replay_limit:
+                selected.append((case, reproduced))
+                counts[case['id']] += 1
+        plan = {'stage': 'replay_plan', 'version': LIMITED_REPLAY_V1, 'limit_per_property': self.replay_limit,
+                'artifact_sha256': self.digest, 'unique_findings': len(seen),
+                'omitted': len(seen) - len(selected),
+                'selected': [{'counterexample_id': case['counterexample_id'], **selection(case)}
+                             for case, _ in selected]}
+        self.publish(plan)
+        return selected, plan
+
     def run_c(self):
         buggy = self.phase('buggy', 'search')
         candidates = buggy.get('candidates', [])
@@ -160,6 +180,10 @@ class Evaluation:
         ]
         if self.execution_order == EARLY_RECHECK_V1:
             buggy_confirmations.sort(key=lambda item: not item[1])
+        plan = None
+        if self.replay_limit is not None:
+            buggy_confirmations, plan = self.plan_replay(buggy_confirmations)
+            pending = bool(plan['omitted'])
         fixed_failures = []
         for case, confirmation in buggy_confirmations:
             reliable = confirmation if self.typed else self.confirmed('buggy', case)
@@ -207,21 +231,27 @@ class Evaluation:
             if (not candidates and not buggy.get('completed_checks', 0)
                     and buggy['status'] in DEFINITE_MODEL_FAILURES) or detection_complete:
                 self.outcomes['D'] = 0
-        if self.outcomes['F'] != 1 and search_valid and fixed_replays_complete and exploration_complete:
+        exhaustive = plan is None or not plan['omitted']
+        if self.outcomes['F'] != 1 and exhaustive and search_valid and fixed_replays_complete and exploration_complete:
             self.outcomes['F'] = 0
         observed_results = [buggy, *(case['result'] for case in replays), explore] if self.typed else [buggy, explore]
         reason = ('TRANSFER_INCOMPATIBLE' if self.transfer_failures else
                   next((result['status'] for result in observed_results
                         if result['status'] not in SUBSTANTIVE | {'NOT_RUN'}), None))
         return {'buggy': buggy, 'replays': replays, 'exploration': explore, 'replay_completed': fixed_replays_complete,
-                'exploration_completed': exploration_complete, 'reason': reason}
+                'exploration_completed': exploration_complete, 'reason': reason,
+                **({'replay_plan': plan} if plan is not None else {})}
 
 
-def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None, execution_order=None):
+def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None, execution_order=None,
+                  replay_limit=None):
     if execution_order is not None and (
         execution_order != EARLY_RECHECK_V1 or protocol != ACCUMULATED_PROTOCOL or method != 'C'
     ):
         raise ValueError('Unsupported technical execution order')
+    if replay_limit is not None and (execution_order != EARLY_RECHECK_V1 or type(replay_limit) is not int
+                                     or replay_limit not in REPLAY_LIMITS):
+        raise ValueError('Unsupported technical Replay limit')
     publish({'stage': 'generation', 'budget': budget})
     code, used = generate(context, budget)
     classification = CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
@@ -229,7 +259,8 @@ def run_versioned(method, context, budget, generate, execute, publish, *, protoc
         publish({'stage': 'completed', 'reason': 'BUDGET_EXHAUSTED',
                  'classification_version': classification, 'metrics': {'D': 0, 'F': 'UNKNOWN'}})
         return
-    lifecycle = Evaluation(budget - used, execute, publish, code, protocol, execution_order=execution_order)
+    lifecycle = Evaluation(budget - used, execute, publish, code, protocol, execution_order=execution_order,
+                           replay_limit=replay_limit)
     result = lifecycle.run_a() if method == 'A' else lifecycle.run_c()
     if lifecycle.observation_delivery_incomplete:
         lifecycle.outcomes = {key: 1 if value == 1 else 'UNKNOWN' for key, value in lifecycle.outcomes.items()}

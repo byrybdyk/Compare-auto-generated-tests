@@ -19,7 +19,8 @@ from app.versioned_run import run_versioned
 from reexecute import verified_cases
 
 
-def compare(output, label, defect, code, seeds, generation, order, *, total=120, source=None):
+def compare(output, label, defect, code, seeds, generation, order, *, total=120, source=None,
+            replay_limit=None, archived_search=None, baseline_replays=None):
     run_id = uuid4().hex
     database = output / 'events.sqlite'
     with sqlite3.connect(database) as db:
@@ -31,6 +32,7 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
     terminal = {}
     revision_started = {}
     reproduced = set()
+    exploration_properties = set()
 
     def publish(event):
         if event['stage'] == 'completed':
@@ -43,6 +45,12 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
             db.execute('INSERT INTO events VALUES (?, ?)', (run_id, json.dumps(event)))
 
     def execute(revision, code, digest, budget, phase, case):
+        if revision == 'buggy' and archived_search is not None:
+            if phase != 'search':
+                raise ValueError('Archived search must include all Buggy Recheck decisions')
+            publish({'stage': 'phase_result', 'revision': revision, 'phase': phase,
+                     'artifact_sha256': digest, 'result': archived_search})
+            return archived_search
         payload = dict(run_id=run_id, defect=defect, revision=revision, environment='python-3.7',
                        protocol=ACCUMULATED_PROTOCOL, phase=phase, budget=budget, code=code,
                        artifact_sha256=digest, selection=case,
@@ -58,6 +66,8 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
                 if 'check_result' in event:
                     check = event['check_result']
                     completed += check['status'] in {'PASS', 'FAIL'}
+                    if phase == 'explore' and check['status'] in {'PASS', 'FAIL'}:
+                        exploration_properties.add(check['id'])
                     if 'input' in check:
                         inputs.add(json.dumps([check['id'], check['input']], separators=(',', ':')))
                 elif 'early_recheck' in event:
@@ -88,7 +98,7 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
                               headers={'Content-Type': 'application/json'})
             with urlopen(request, timeout=budget + 25) as response:
                 result = json.load(response)
-        phases.append(dict(revision=revision, phase=phase, status=result['status'],
+        phases.append(dict(revision=revision, phase=phase, status=result['status'], budget=budget,
                            elapsed_ms=round((monotonic() - revision_started[revision]) * 1000),
                            wall_seconds=monotonic() - started, result=result))
         if phase not in {'search', 'explore'}:
@@ -97,14 +107,25 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
         return result
 
     publish(dict(stage='technical_reexecution', label=label, source_run_id=source, mode=order or ACCUMULATED_PROTOCOL,
-                 artifact_sha256=sha256(code.encode()).hexdigest(), seeds=seeds, T=total, G=generation))
+                 artifact_sha256=sha256(code.encode()).hexdigest(), seeds=seeds, T=total, G=generation,
+                 replay_limit=replay_limit))
     run_versioned('C', None, total, lambda *_: (code, generation), execute, publish,
-                  protocol=ACCUMULATED_PROTOCOL, execution_order=order)
+                  protocol=ACCUMULATED_PROTOCOL, execution_order=order, replay_limit=replay_limit)
     expected_replays = [case['counterexample_id'] for case in terminal['buggy'].get('candidates', [])]
     if order:
         expected_replays.sort(key=lambda ident: ident not in reproduced)
+    if replay_limit is not None:
+        counts = Counter()
+        properties = {case['counterexample_id']: case['id'] for case in terminal['buggy']['candidates']}
+        limited = []
+        for ident in expected_replays:
+            prop = properties[ident]
+            if counts[prop] < replay_limit:
+                limited.append(ident)
+                counts[prop] += 1
+        expected_replays = limited
     if [case['counterexample_id'] for case in terminal['replays']] != expected_replays:
-        raise ValueError('Unexpected order or missing cases in the full Replay plan')
+        raise ValueError('Unexpected order or missing cases in the Replay plan')
 
     # Read the committed evidence through a fresh connection, without checkpoint outcomes.
     with sqlite3.connect(database) as db:
@@ -145,7 +166,27 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
                    wall_seconds_by_revision={revision: sum(item['wall_seconds'] for item in phases
                                                           if item['revision'] == revision)
                                              for revision in ('buggy', 'fixed')})
-    (output / f'{label}-{summary["mode"]}.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+    if replay_limit is not None:
+        plan = terminal['replay_plan']
+        baseline_replays = baseline_replays or {}
+        selected = set(expected_replays)
+        summary.update(mode=plan['version'], replay_limit=replay_limit, replay_omitted=plan['omitted'],
+                       selected=len(selected), selected_confirmed=len(selected & reproduced),
+                       omitted_confirmed=len(reproduced - selected),
+                       finding_properties=len(set(properties.values())),
+                       replay_properties=len({case['id'] for case in terminal['replays']
+                                              if case['result']['status'] in {'PASS', 'FAIL'}}),
+                       exploration_properties=len(exploration_properties),
+                       exploration_budget_seconds=next((item['budget'] for item in phases
+                                                        if item['phase'] == 'explore'), None),
+                       exploration_seconds=sum(item['wall_seconds'] for item in phases if item['phase'] == 'explore'),
+                       replay_seconds=sum(item['wall_seconds'] for item in phases if item['phase'] == 'replay'),
+                       omitted_baseline_outcomes=Counter(result for ident, result in baseline_replays.items()
+                                                         if ident not in selected),
+                       selected_baseline_unobserved=len(selected - baseline_replays.keys()))
+    suffix = f'-{replay_limit}' if replay_limit is not None else ''
+    (output / f'{label}-{summary["mode"]}{suffix}.json').write_text(
+        json.dumps(summary, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(summary), flush=True)
     return summary
 
