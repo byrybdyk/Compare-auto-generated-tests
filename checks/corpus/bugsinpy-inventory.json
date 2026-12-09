@@ -1,0 +1,1734 @@
+{
+  "schema_version": 1,
+  "status": "preliminary",
+  "control_commit": "202d8c62612e596a41f4c6bd86d33a8c9816a021",
+  "source": {
+    "repository": "https://github.com/soarsmu/BugsInPy",
+    "commit": "11c5f1eea954a42132cfd06bf257766a7963e0fd"
+  },
+  "scope": {
+    "bug_ids": [
+      1
+    ],
+    "projects": 17
+  },
+  "candidates": [
+    {
+      "project": "PySnooper",
+      "bug_id": 1,
+      "upstream": "https://github.com/cool-RR/PySnooper",
+      "bugsinpy_path": "projects/PySnooper/bugs/1",
+      "revisions": {
+        "buggy": "e21a31162f4c54be693d8ca8260e42393b39abd3",
+        "fixed": "56f22f8ffe1c6b2be4d2cf3ad1987fdb66113da2"
+      },
+      "environment": {
+        "catalog_python": "3.8.1",
+        "pythonpath": null,
+        "requirements": [],
+        "setup_commands": [
+          "python setup.py install"
+        ]
+      },
+      "regression": {
+        "path": "tests/test_chinese.py",
+        "runner_commands": [
+          "pytest -q -s tests/test_chinese.py::test_chinese"
+        ],
+        "upstream_repository": "cool-RR/PySnooper",
+        "selectors": [
+          "test_chinese"
+        ],
+        "fixed": {
+          "blob_sha": "269c8df65c2c6045c5e5e460bd4d05b05f32c32d",
+          "selectors_found": [
+            "test_chinese"
+          ]
+        },
+        "buggy": {
+          "blob_sha": null,
+          "selectors_found": null
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "pysnooper.snoop",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Пустой requirements.txt, pytest нужен раннеру. Сверить локаль и кодировку вывода."
+      },
+      "risks": {
+        "external_services": "В раннере нет внешнего адреса. Проверить импорты и фикстуры.",
+        "state": "Трассировка, файловый вывод и кодировка среды.",
+        "interface_compatibility": "Сверить публичный декоратор и параметры вывода в обеих ревизиях."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "Не удалось получить файл теста из Buggy. Наличие файла и селектора в этой ревизии не подтверждено."
+      ]
+    },
+    {
+      "project": "ansible",
+      "bug_id": 1,
+      "upstream": "https://github.com/ansible/ansible",
+      "bugsinpy_path": "projects/ansible/bugs/1",
+      "revisions": {
+        "buggy": "25c5388fdec9e56517a93feb5e8d485680946c25",
+        "fixed": "343ffaa18b63c92e182b16c3ad84b8d81ca4df69"
+      },
+      "environment": {
+        "catalog_python": "3.6.9",
+        "pythonpath": "ansible/build/lib/",
+        "requirements": [
+          "ansible-base==2.10.0.dev0",
+          "argcomplete==1.11.1",
+          "cffi==1.14.0",
+          "cryptography==2.9.2",
+          "importlib-metadata==1.6.0",
+          "Jinja2==3.0.0a1",
+          "MarkupSafe==2.0.0a1",
+          "pycparser==2.20",
+          "PyYAML==5.3.1",
+          "six==1.14.0",
+          "zipp==3.1.0"
+        ],
+        "setup_commands": [
+          "python setup.py install",
+          "pip3 install pytest==3.10.1"
+        ]
+      },
+      "regression": {
+        "path": "test/units/galaxy/test_collection.py",
+        "runner_commands": [
+          "pytest test/units/galaxy/test_collection.py::test_verify_collections_no_version"
+        ],
+        "upstream_repository": "ansible/ansible",
+        "selectors": [
+          "test_verify_collections_no_version"
+        ],
+        "fixed": {
+          "blob_sha": "1fced76933958afa81d4da8304baf8d45b7634a1",
+          "selectors_found": [
+            "test_verify_collections_no_version"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "f6b285cca03a496081a44f7e6f06a6968defb364",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "ansible-galaxy collection verify",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "Python 3.6.9, setup.py install и отдельный pytest 3.10.1. Сверить PYTHONPATH и доступность старых пакетов."
+      },
+      "risks": {
+        "external_services": "Galaxy API является потенциальной зависимостью публичной команды. Проверить, какие обращения подменяет исходный unit-тест.",
+        "state": "Пути коллекций, конфигурация Galaxy и каталог HOME.",
+        "interface_compatibility": "Регрессия вызывает внутреннюю функцию; подтвердить достижимость поведения через CLI и совпадение его параметров."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "black",
+      "bug_id": 1,
+      "upstream": "https://github.com/psf/black",
+      "bugsinpy_path": "projects/black/bugs/1",
+      "revisions": {
+        "buggy": "26c9465a22c732ab1e17b0dec578fa3432e9b558",
+        "fixed": "c0a7582e3d4cc8bec3b7f5a6c52b36880dcb57d7"
+      },
+      "environment": {
+        "catalog_python": "3.8.3",
+        "pythonpath": null,
+        "requirements": [
+          "aiohttp==3.6.2",
+          "aiohttp-cors==0.7.0",
+          "alabaster==0.7.12",
+          "appdirs==1.4.3",
+          "async-timeout==3.0.1",
+          "attrs==19.3.0",
+          "Babel==2.8.0",
+          "-e git+https://github.com/psf/black.git@26c9465a22c732ab1e17b0dec578fa3432e9b558#egg=black",
+          "bleach==3.1.4",
+          "certifi==2019.11.28",
+          "cffi==1.14.0",
+          "cfgv==3.1.0",
+          "chardet==3.0.4",
+          "click==7.1.1",
+          "commonmark==0.9.1",
+          "coverage==5.0.4",
+          "cryptography==2.8",
+          "dataclasses==0.6",
+          "distlib==0.3.0",
+          "docutils==0.15",
+          "entrypoints==0.3",
+          "filelock==3.0.12",
+          "flake8==3.7.9",
+          "flake8-bugbear==20.1.4",
+          "flake8-mypy==17.8.0",
+          "identify==1.4.13",
+          "idna==2.9",
+          "imagesize==1.2.0",
+          "Jinja2==2.11.1",
+          "keyring==21.2.0",
+          "MarkupSafe==1.1.1",
+          "mccabe==0.6.1",
+          "multidict==4.7.5",
+          "mypy==0.770",
+          "mypy-extensions==0.4.3",
+          "nodeenv==1.3.5",
+          "packaging==20.3",
+          "pathspec==0.7.0",
+          "pkginfo==1.5.0.1",
+          "pre-commit==2.2.0",
+          "pycodestyle==2.5.0",
+          "pycparser==2.20",
+          "pyflakes==2.1.1",
+          "Pygments==2.6.1",
+          "pyparsing==2.4.6",
+          "pytz==2019.3",
+          "PyYAML==5.3.1",
+          "readme-renderer==25.0",
+          "recommonmark==0.6.0",
+          "regex==2020.2.20",
+          "requests==2.23.0",
+          "requests-toolbelt==0.9.1",
+          "setuptools-scm==3.5.0",
+          "six==1.14.0",
+          "snowballstemmer==2.0.0",
+          "Sphinx==2.4.4",
+          "sphinxcontrib-applehelp==1.0.2",
+          "sphinxcontrib-devhelp==1.0.2",
+          "sphinxcontrib-htmlhelp==1.0.3",
+          "sphinxcontrib-jsmath==1.0.1",
+          "sphinxcontrib-qthelp==1.0.3",
+          "sphinxcontrib-serializinghtml==1.1.4",
+          "toml==0.10.0",
+          "tqdm==4.44.1",
+          "twine==3.1.1",
+          "typed-ast==1.4.0",
+          "typing-extensions==3.7.4.1",
+          "urllib3==1.25.8",
+          "virtualenv==20.0.15",
+          "webencodings==0.5.1",
+          "yarl==1.4.2"
+        ],
+        "setup_commands": [
+          "touch tests/__init__.py"
+        ]
+      },
+      "regression": {
+        "path": "tests/test_black.py",
+        "runner_commands": [
+          "python -m unittest -q tests.test_black.BlackTestCase.test_works_in_mono_process_only_environment"
+        ],
+        "upstream_repository": "psf/black",
+        "selectors": [
+          "test_works_in_mono_process_only_environment"
+        ],
+        "fixed": {
+          "blob_sha": "a0e57dc72d4a14e20b7a24162ed3ee3ec6a6072f",
+          "selectors_found": [
+            "test_works_in_mono_process_only_environment"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "11bba1fea0759089a6caf9c9d56000c765362b9e",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "black CLI",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Проверить старые зависимости и возможность запуска без многопроцессного пула; setup.sh добавляет tests/__init__.py."
+      },
+      "risks": {
+        "external_services": "В раннере нет внешнего адреса. Проверить, нужен ли доступ к сети транзитивно.",
+        "state": "Пул процессов, цикл событий, временные файлы и рабочий каталог.",
+        "interface_compatibility": "Внутренняя точка reformat_many; проверить эквивалентный вызов CLI на обеих ревизиях."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "cookiecutter",
+      "bug_id": 1,
+      "upstream": "https://github.com/cookiecutter/cookiecutter",
+      "bugsinpy_path": "projects/cookiecutter/bugs/1",
+      "revisions": {
+        "buggy": "c15633745df6abdb24e02746b82aadb20b8cdf8c",
+        "fixed": "7f6804c4953a18386809f11faf4d86898570debc"
+      },
+      "environment": {
+        "catalog_python": "3.6.9",
+        "pythonpath": "cookiecutter/build/lib/",
+        "requirements": [
+          "appdirs==1.4.4",
+          "arrow==0.15.6",
+          "binaryornot==0.4.4",
+          "certifi==2020.4.5.2",
+          "chardet==3.0.4",
+          "click==7.1.2",
+          "-e git+https://github.com/cookiecutter/cookiecutter@c15633745df6abdb24e02746b82aadb20b8cdf8c#egg=cookiecutter",
+          "distlib==0.3.0",
+          "filelock==3.0.12",
+          "idna==2.9",
+          "importlib-metadata==1.6.1",
+          "importlib-resources==2.0.1",
+          "Jinja2==2.11.2",
+          "jinja2-time==0.2.0",
+          "MarkupSafe==1.1.1",
+          "packaging==20.4",
+          "pkg-resources==0.0.0",
+          "pluggy==0.13.1",
+          "poyo==0.5.0",
+          "py==1.8.1",
+          "pyparsing==2.4.7",
+          "python-dateutil==2.8.1",
+          "python-slugify==4.0.0",
+          "requests==2.23.0",
+          "six==1.15.0",
+          "text-unidecode==1.3",
+          "toml==0.10.1",
+          "tox==3.15.2",
+          "urllib3==1.25.9",
+          "virtualenv==20.0.23",
+          "zipp==3.1.0"
+        ],
+        "setup_commands": [
+          "python setup.py develop"
+        ]
+      },
+      "regression": {
+        "path": "tests/test_generate_context.py",
+        "runner_commands": [
+          "tox tests/test_generate_context.py::test_generate_context_decodes_non_ascii_chars"
+        ],
+        "upstream_repository": "cookiecutter/cookiecutter",
+        "selectors": [
+          "test_generate_context_decodes_non_ascii_chars"
+        ],
+        "fixed": {
+          "blob_sha": "69d0148454380a28f3c7e5ff3695530b2aa14a6e",
+          "selectors_found": [
+            "test_generate_context_decodes_non_ascii_chars"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "26e7d4d68ed78f1dc6cf8096ac5ec650dc7e5310",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "cookiecutter CLI / cookiecutter.main.cookiecutter",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Старые Python и tox. Буквальную команду tox из каталога и её конфигурацию нужно проверить."
+      },
+      "risks": {
+        "external_services": "Публичный CLI поддерживает удалённые шаблоны. Для офлайн-проверки выяснить, какие локальные фикстуры использует тест.",
+        "state": "Локальные шаблоны, пути, файлы контекста и кодировка.",
+        "interface_compatibility": "Тест на generate_context; сверить, наблюдается ли то же поведение через публичную точку входа."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "fastapi",
+      "bug_id": 1,
+      "upstream": "https://github.com/tiangolo/fastapi",
+      "bugsinpy_path": "projects/fastapi/bugs/1",
+      "revisions": {
+        "buggy": "766157bfb4e7dfccba09ab398e8ec444d14e947c",
+        "fixed": "3397d4d69a9c2d64c1219fcbf291ea5697a4abb8"
+      },
+      "environment": {
+        "catalog_python": "3.8.3",
+        "pythonpath": null,
+        "requirements": [
+          "aiofiles==0.5.0",
+          "aiosqlite==0.13.0",
+          "aniso8601==7.0.0",
+          "appdirs==1.4.4",
+          "async-exit-stack==1.0.1",
+          "async-generator==1.10",
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "autoflake==1.3.1",
+          "bcrypt==3.1.7",
+          "black==19.10b0",
+          "certifi==2020.4.5.2",
+          "cffi==1.14.0",
+          "chardet==3.0.4",
+          "click==7.1.2",
+          "colorama==0.4.3",
+          "coverage==5.1",
+          "databases==0.3.2",
+          "dnspython==1.16.0",
+          "docutils==0.16",
+          "email-validator==1.1.1",
+          "fastapi==0.55.1",
+          "flake8==3.8.2",
+          "Flask==1.1.2",
+          "flit==2.3.0",
+          "flit-core==2.3.0",
+          "future==0.18.2",
+          "graphene==2.1.8",
+          "graphql-core==2.3.2",
+          "graphql-relay==2.0.1",
+          "h11==0.9.0",
+          "idna==2.9",
+          "importlib-metadata==1.6.1",
+          "isort==4.3.21",
+          "itsdangerous==1.1.0",
+          "Jinja2==2.11.2",
+          "joblib==0.15.1",
+          "livereload==2.6.2",
+          "lunr==0.5.8",
+          "Markdown==3.2.2",
+          "markdown-include==0.5.1",
+          "MarkupSafe==1.1.1",
+          "mccabe==0.6.1",
+          "mkdocs==1.1.2",
+          "mkdocs-material==5.2.3",
+          "mkdocs-material-extensions==1.0",
+          "more-itertools==8.3.0",
+          "mypy==0.780",
+          "mypy-extensions==0.4.3",
+          "nltk==3.5",
+          "orjson==3.0.2",
+          "packaging==20.4",
+          "passlib==1.7.2",
+          "pathspec==0.8.0",
+          "peewee==3.13.3",
+          "pluggy==0.13.1",
+          "promise==2.3",
+          "py==1.8.1",
+          "pycodestyle==2.6.0",
+          "pycparser==2.20",
+          "pydantic==1.5.1",
+          "pyflakes==2.2.0",
+          "Pygments==2.6.1",
+          "PyJWT==1.7.1",
+          "pymdown-extensions==7.1",
+          "pyparsing==2.4.7",
+          "pytest==5.4.3",
+          "pytest-cov==2.9.0",
+          "python-multipart==0.0.5",
+          "pytoml==0.1.21",
+          "PyYAML==5.3.1",
+          "regex==2020.6.8",
+          "requests==2.23.0",
+          "Rx==1.6.1",
+          "shellingham==1.3.2",
+          "six==1.15.0",
+          "SQLAlchemy==1.3.17",
+          "starlette==0.13.2",
+          "toml==0.10.1",
+          "tornado==6.0.4",
+          "tqdm==4.46.1",
+          "typed-ast==1.4.1",
+          "typer==0.2.1",
+          "typer-cli==0.0.9",
+          "typing-extensions==3.7.4.2",
+          "ujson==3.0.0",
+          "urllib3==1.25.9",
+          "uvicorn==0.11.5",
+          "wcwidth==0.2.4",
+          "websockets==8.1",
+          "Werkzeug==1.0.1",
+          "zipp==3.1.0"
+        ],
+        "setup_commands": []
+      },
+      "regression": {
+        "path": "tests/test_jsonable_encoder.py",
+        "runner_commands": [
+          "pytest tests/test_jsonable_encoder.py::test_encode_model_with_default"
+        ],
+        "upstream_repository": "fastapi/fastapi",
+        "selectors": [
+          "test_encode_model_with_default"
+        ],
+        "fixed": {
+          "blob_sha": "adee443a8943c52c5349d78b534ef24ff0cf54a6",
+          "selectors_found": [
+            "test_encode_model_with_default"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "f94771aaeed94ed8bdca1853635e226bf73c1f6d",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "fastapi.encoders.jsonable_encoder",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Исторические Pydantic и Starlette; сверить разрешение зависимостей без обновления API."
+      },
+      "risks": {
+        "external_services": "Раннер указывает на тест кодирования. Уточнить, требуется ли запуск ASGI-приложения или внешние сервисы.",
+        "state": "Поля моделей Pydantic, значения по умолчанию и параметры сериализации.",
+        "interface_compatibility": "До адаптера сравнить сигнатуры и параметры кодирования, изменённые между ревизиями."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "httpie",
+      "bug_id": 1,
+      "upstream": "https://github.com/jakubroztocil/httpie/",
+      "bugsinpy_path": "projects/httpie/bugs/1",
+      "revisions": {
+        "buggy": "001bda19450ad85c91345eea3cfa3991e1d492ba",
+        "fixed": "5300b0b490b8db48fac30b5e32164be93dc574b7"
+      },
+      "environment": {
+        "catalog_python": "3.7.3",
+        "pythonpath": null,
+        "requirements": [
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "blinker==1.4",
+          "brotlipy==0.7.0",
+          "certifi==2020.4.5.1",
+          "cffi==1.14.0",
+          "chardet==3.0.4",
+          "click==7.1.2",
+          "colorama==0.4.3",
+          "decorator==4.4.2",
+          "Flask==1.1.2",
+          "httpbin==0.7.0",
+          "idna==2.9",
+          "importlib-metadata==1.6.0",
+          "itsdangerous==1.1.0",
+          "Jinja2==2.11.2",
+          "MarkupSafe==1.1.1",
+          "mock==4.0.2",
+          "more-itertools==8.3.0",
+          "packaging==20.4",
+          "pluggy==0.13.1",
+          "py==1.8.1",
+          "pycparser==2.20",
+          "Pygments==2.6.1",
+          "pyparsing==2.4.7",
+          "pytest==3.2.1",
+          "pytest-httpbin==1.0.0",
+          "raven==6.10.0",
+          "requests==2.0.0",
+          "six==1.15.0",
+          "urllib3==1.25.9",
+          "wcwidth==0.1.9",
+          "Werkzeug==1.0.1",
+          "zipp==3.1.0"
+        ],
+        "setup_commands": []
+      },
+      "regression": {
+        "path": "tests/test_downloads.py",
+        "runner_commands": [
+          "pytest tests/test_downloads.py::TestDownloadUtils::test_unique_filename"
+        ],
+        "upstream_repository": "httpie/cli",
+        "selectors": [
+          "test_unique_filename"
+        ],
+        "fixed": {
+          "blob_sha": "e09bdde327e4e109db979e41ae5490918c53a404",
+          "selectors_found": [
+            "test_unique_filename"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "2d973c33e6956eab25eac75058ad6e2dc2c11b1e",
+          "selectors_found": [
+            "test_unique_filename"
+          ]
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "http CLI, режим загрузки файла",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Старый pytest и Requests. Проверить импорт и запуск с зафиксированными пакетами."
+      },
+      "risks": {
+        "external_services": "Режим загрузки CLI обычно обращается к HTTP, но тест утилиты может обходиться без этого. Сверить локальные фикстуры.",
+        "state": "Проверить временный каталог, имена уже существующих файлов и очистку.",
+        "interface_compatibility": "Тестирует утилиту HTTPie; подтвердить доступность эффекта через одну и ту же команду CLI."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта."
+      ]
+    },
+    {
+      "project": "keras",
+      "bug_id": 1,
+      "upstream": "https://github.com/keras-team/keras",
+      "bugsinpy_path": "projects/keras/bugs/1",
+      "revisions": {
+        "buggy": "331d5b0102ab0cc79cece1f03cc551d8105db3c9",
+        "fixed": "8e23a3ec47a2ccbf6cdd222a80886c6b9f17264f"
+      },
+      "environment": {
+        "catalog_python": "3.7.3",
+        "pythonpath": "",
+        "requirements": [
+          "absl-py==0.9.0",
+          "apipkg==1.5",
+          "astor==0.8.1",
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "colorama==0.4.3",
+          "execnet==1.7.1",
+          "flaky==3.6.1",
+          "gast==0.2.2",
+          "google-pasta==0.2.0",
+          "grpcio==1.29.0",
+          "h5py==2.10.0",
+          "importlib-metadata==1.6.0",
+          "Keras==2.2.4",
+          "keras-applications==1.0.8",
+          "keras-preprocessing==1.1.2",
+          "Markdown==3.2.2",
+          "more-itertools==8.3.0",
+          "numpy==1.19.0rc2",
+          "opt-einsum==3.2.1",
+          "packaging==20.4",
+          "pandas==1.0.4",
+          "pluggy==0.13.1",
+          "protobuf==3.12.2",
+          "py==1.8.1",
+          "pyparsing==2.4.7",
+          "pytest==5.4.3",
+          "pytest-forked==1.1.3",
+          "pytest-xdist==1.32.0",
+          "python-dateutil==2.8.1",
+          "pytz==2020.1",
+          "pyyaml==5.3.1",
+          "scipy==1.5.0rc1",
+          "six==1.15.0",
+          "tensorboard==1.15.0",
+          "tensorflow==1.15.0",
+          "tensorflow-estimator==1.15.1",
+          "termcolor==1.1.0",
+          "wcwidth==0.2.3",
+          "Werkzeug==1.0.1",
+          "wrapt==1.12.1",
+          "zipp==3.1.0"
+        ],
+        "setup_commands": []
+      },
+      "regression": {
+        "path": "tests/keras/initializers_test.py",
+        "runner_commands": [
+          "pytest tests/keras/initializers_test.py::test_statefulness"
+        ],
+        "upstream_repository": "keras-team/keras",
+        "selectors": [
+          "test_statefulness"
+        ],
+        "fixed": {
+          "blob_sha": "4c82228cf34f03425bc4e5b476b2e14aefd26bc3",
+          "selectors_found": [
+            "test_statefulness"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "b5cbfd9b23eb3136e1826caefb81aa775933706c",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "keras.initializers",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "TensorFlow 1.15.0 и NumPy 1.19.0rc2. Сверить исторические CPU wheels, архитектуру и backend."
+      },
+      "risks": {
+        "external_services": "В раннере нет внешнего адреса. Проверить отсутствие загрузки моделей или данных при импорте и тесте.",
+        "state": "Генераторы случайных чисел, seed, состояние backend и вычислительный граф.",
+        "interface_compatibility": "Сверить вызовы классов и представление результатов; сравнение тензоров зависит от backend."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "luigi",
+      "bug_id": 1,
+      "upstream": "https://github.com/spotify/luigi",
+      "bugsinpy_path": "projects/luigi/bugs/1",
+      "revisions": {
+        "buggy": "1164eb6b85b8a70f596dbb99452bec513e72c12e",
+        "fixed": "aec5dc2ed8db53fc282a0bd24aabe59031b6d1ba"
+      },
+      "environment": {
+        "catalog_python": "3.8.3",
+        "pythonpath": "luigi",
+        "requirements": [
+          "aiofiles==0.5.0",
+          "aiohttp==3.6.2",
+          "aniso8601==7.0.0",
+          "appdirs==1.4.4",
+          "arrow==0.15.6",
+          "async-exit-stack==1.0.1",
+          "async-generator==1.10",
+          "async-timeout==3.0.1",
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "Automat==20.2.0",
+          "bandit==1.6.2",
+          "bcrypt==3.1.7",
+          "beautifulsoup4==4.9.1",
+          "binaryornot==0.4.4",
+          "black==19.10b0",
+          "blinker==1.4",
+          "Brotli==1.0.7",
+          "certifi==2020.4.5.1",
+          "cffi==1.14.0",
+          "chardet==3.0.4",
+          "click==7.1.2",
+          "colorama==0.4.3",
+          "constantly==15.1.0",
+          "cookiecutter==1.7.2",
+          "coverage==5.1",
+          "cryptography==2.9.2",
+          "cssselect==1.1.0",
+          "defusedxml==0.6.0",
+          "distlib==0.3.0",
+          "dnspython==1.16.0",
+          "docopt==0.6.2",
+          "docutils==0.16",
+          "filelock==3.0.12",
+          "flake8==3.8.3",
+          "Flask==1.1.2",
+          "gitdb==4.0.5",
+          "GitPython==3.1.3",
+          "graphql-core==2.3.2",
+          "graphql-relay==2.0.1",
+          "gunicorn==20.0.4",
+          "h11==0.8.1",
+          "h2==3.2.0",
+          "hdfs==2.5.8",
+          "hpack==3.0.0",
+          "hstspreload==2020.6.9",
+          "httpcore==0.3.0",
+          "httptools==0.1.1",
+          "httpx==0.11.1",
+          "hyperframe==5.2.0",
+          "hyperlink==19.0.0",
+          "idna==2.9",
+          "idna-ssl==1.1.0",
+          "importlib-metadata==1.6.1",
+          "incremental==17.5.0",
+          "Jinja2==2.11.2",
+          "jinja2-time==0.2.0",
+          "kaitaistruct==0.8",
+          "ldap3==2.7",
+          "linecache2==1.0.0",
+          "lockfile==0.12.2",
+          "-e git+https://github.com/spotify/luigi.git@1164eb6b85b8a70f596dbb99452bec513e72c12e#egg=luigi",
+          "lxml==4.5.1",
+          "MarkupSafe==1.1.1",
+          "mccabe==0.6.1",
+          "mock==4.0.2",
+          "more-itertools==8.3.0",
+          "multidict==4.7.6",
+          "nose==1.3.7",
+          "numpy==1.18.4",
+          "packaging==20.4",
+          "pager==3.3",
+          "parsel==1.6.0",
+          "passlib==1.7.2",
+          "pathspec==0.8.0",
+          "pbr==5.4.5",
+          "Pillow==7.1.2",
+          "pipenv==2020.6.2",
+          "pluggy==0.13.1",
+          "poyo==0.5.0",
+          "priority==1.3.0",
+          "promise==2.3",
+          "Protego==0.1.16",
+          "protobuf==3.11.3",
+          "psutil==5.7.0",
+          "publicsuffix2==2.20191221",
+          "py==1.8.1",
+          "py-cpuinfo==5.0.0",
+          "pyasn1==0.4.8",
+          "pyasn1-modules==0.2.8",
+          "pycodestyle==2.6.0",
+          "pycparser==2.20",
+          "pydantic==1.5.1",
+          "PyDispatcher==2.0.5",
+          "pydivert==2.1.0",
+          "pyflakes==2.2.0",
+          "PyHamcrest==2.0.2",
+          "pylibversion==0.1.0",
+          "pyOpenSSL==19.1.0",
+          "pyparsing==2.4.7",
+          "pyperclip==1.8.0",
+          "pyserial==3.4",
+          "pytest==5.4.3",
+          "pytest-benchmark==3.2.3",
+          "pytest-cov==2.9.0",
+          "pytest-sanic==1.6.1",
+          "pytest-sugar==0.9.3",
+          "python-daemon==2.1.2",
+          "python-dateutil==2.8.1",
+          "python-json-logger==0.1.11",
+          "python-slugify==4.0.0",
+          "pywin32==227",
+          "PyYAML==5.3.1",
+          "queuelib==1.5.0",
+          "regex==2020.5.14",
+          "requests==2.23.0",
+          "requests-async==0.5.0",
+          "rfc3986==1.4.0",
+          "ruamel.yaml==0.16.10",
+          "ruamel.yaml.clib==0.2.0",
+          "Rx==1.6.1",
+          "sanic==20.3.0",
+          "selenium==3.0.2",
+          "service-identity==18.1.0",
+          "six==1.15.0",
+          "smmap==3.0.4",
+          "sniffio==1.1.0",
+          "SOAPpy==0.12.22",
+          "sortedcontainers==2.1.0",
+          "soupsieve==2.0.1",
+          "stevedore==2.0.0",
+          "structlog==20.1.0",
+          "termcolor==1.1.0",
+          "testfixtures==6.14.1",
+          "text-unidecode==1.3",
+          "toml==0.10.1",
+          "tornado==5.0",
+          "towncrier==19.2.0",
+          "tox==3.15.2",
+          "traceback2==1.4.0",
+          "typed-ast==1.4.1",
+          "typing-extensions==3.7.4.2",
+          "unittest2==1.1.0",
+          "urllib3==1.25.9",
+          "urwid==2.1.0",
+          "uvicorn==0.11.5",
+          "virtualenv==20.0.21",
+          "virtualenv-clone==0.5.4",
+          "w3lib==1.22.0",
+          "wcwidth==0.1.9",
+          "websockets==8.1",
+          "Werkzeug==1.0.1",
+          "wsproto==0.15.0",
+          "wstools==0.4.8",
+          "yarl==1.4.2",
+          "zipp==3.1.0",
+          "zope.interface==5.1.0",
+          "zstandard==0.13.0"
+        ],
+        "setup_commands": []
+      },
+      "regression": {
+        "path": "test/server_test.py",
+        "runner_commands": [
+          "pytest test/server_test.py::MetricsHandlerTest::test_get"
+        ],
+        "upstream_repository": "spotify/luigi",
+        "selectors": [
+          "test_get"
+        ],
+        "fixed": {
+          "blob_sha": "633210206415498e173bee755800e9a65a33c9b4",
+          "selectors_found": [
+            "test_get"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "d2eefb41cbe369a88460908cc391fd79c39a6f34",
+          "selectors_found": [
+            "test_get"
+          ]
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "HTTP-интерфейс метрик планировщика Luigi",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "Большой снимок зависимостей и старый Tornado; проверить необходимость всех пакетов и запуск тестовой службы."
+      },
+      "risks": {
+        "external_services": "Проверить, достаточно ли loopback и локального тестового приложения; внешняя служба сбора метрик не подтверждена.",
+        "state": "Реестр метрик, состояние планировщика и порты тестового сервера.",
+        "interface_compatibility": "Проверить маршрут, формат ответа и возможность использовать один контракт в обеих ревизиях."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта."
+      ]
+    },
+    {
+      "project": "matplotlib",
+      "bug_id": 1,
+      "upstream": "https://github.com/matplotlib/matplotlib",
+      "bugsinpy_path": "projects/matplotlib/bugs/1",
+      "revisions": {
+        "buggy": "c404d1f716e8aaefd4d7371ff49673e9c1f7f07c",
+        "fixed": "5324adaec6a7fd3d78dea7b28451d5f6e95392a6"
+      },
+      "environment": {
+        "catalog_python": "3.8.1",
+        "pythonpath": null,
+        "requirements": [],
+        "setup_commands": [
+          "pip install Cython",
+          "python -mpip install -ve ."
+        ]
+      },
+      "regression": {
+        "path": "lib/matplotlib/tests/test_bbox_tight.py",
+        "runner_commands": [
+          "pytest lib/matplotlib/tests/test_bbox_tight.py::test_noop_tight_bbox"
+        ],
+        "upstream_repository": "matplotlib/matplotlib",
+        "selectors": [
+          "test_noop_tight_bbox"
+        ],
+        "fixed": {
+          "blob_sha": "235e02461f37a9922322609342a1eea3178f2024",
+          "selectors_found": [
+            "test_noop_tight_bbox"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "4d52580e8b5d197ed04fc3f7e3d81172ba3f481e",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "matplotlib.figure.Figure.savefig",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "Требования пусты, setup.sh устанавливает Cython без версии и собирает проект. Проверить нативные библиотеки и режим без дисплея."
+      },
+      "risks": {
+        "external_services": "В раннере нет внешнего адреса. Проверить источники шрифтов и тестовых ресурсов.",
+        "state": "Графический backend, шрифты, кэш и временные файлы.",
+        "interface_compatibility": "Проверить одинаковые параметры savefig и формат вывода; внутренний renderer не считать публичным интерфейсом."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "pandas",
+      "bug_id": 1,
+      "upstream": "https://github.com/pandas-dev/pandas",
+      "bugsinpy_path": "projects/pandas/bugs/1",
+      "revisions": {
+        "buggy": "3fd150c9e6e3a1a39622577745a7d821611c09d3",
+        "fixed": "e41ee47a90bb1d8a1fa28fcefcd45ed8ef5cb946",
+        "buggy_catalog_ref": "3fd150c"
+      },
+      "environment": {
+        "catalog_python": "3.8.3",
+        "pythonpath": null,
+        "requirements": [
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "colorama==0.4.3",
+          "cycler==0.10.0",
+          "Cython==0.29.19",
+          "hypothesis==5.15.1",
+          "kiwisolver==1.2.0",
+          "matplotlib==3.2.1",
+          "more-itertools==8.3.0",
+          "numpy==1.18.4",
+          "packaging==20.4",
+          "-e git+https://github.com/pandas-dev/pandas@e41ee47a90bb1d8a1fa28fcefcd45ed8ef5cb946#egg=pandas",
+          "pluggy==0.13.1",
+          "py==1.8.1",
+          "pyparsing==2.4.7",
+          "pytest==5.4.2",
+          "python-dateutil==2.8.1",
+          "pytz==2020.1",
+          "six==1.15.0",
+          "sortedcontainers==2.1.0",
+          "wcwidth==0.1.9"
+        ],
+        "setup_commands": [
+          "python setup.py build_ext --inplace --force"
+        ]
+      },
+      "regression": {
+        "path": "pandas/tests/dtypes/test_dtypes.py",
+        "runner_commands": [
+          "pytest pandas/tests/dtypes/test_dtypes.py::TestCategoricalDtype::test_not_string"
+        ],
+        "upstream_repository": "pandas-dev/pandas",
+        "selectors": [
+          "test_not_string"
+        ],
+        "fixed": {
+          "blob_sha": "2684aa2c590d971972c2c7d0135f2261fd169711",
+          "selectors_found": [
+            "test_not_string"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "b55ff92e3f6a42d5321c6a95ec962a1267ce884e",
+          "selectors_found": [
+            "test_not_string"
+          ]
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "pandas.api.types.is_string_dtype",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "Сборка C-расширений на исторических NumPy и Cython. Полный Buggy SHA разрешён из сокращённого ID каталога."
+      },
+      "risks": {
+        "external_services": "В раннере нет внешнего адреса. Проверить зависимость теста от общих фикстур.",
+        "state": "Типы данных и возможные различия платформы при сборке расширений.",
+        "interface_compatibility": "Проверить экспорт функции и одинаковый способ создания CategoricalDtype."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта."
+      ]
+    },
+    {
+      "project": "sanic",
+      "bug_id": 1,
+      "upstream": "https://github.com/huge-success/sanic",
+      "bugsinpy_path": "projects/sanic/bugs/1",
+      "revisions": {
+        "buggy": "e7001b00747b659f7042b0534802b936ee8a53e0",
+        "fixed": "44973125c15304b4262c51c78b5a86bd1daafa86"
+      },
+      "environment": {
+        "catalog_python": "3.8.3",
+        "pythonpath": "sanic",
+        "requirements": [
+          "aiofiles==0.5.0",
+          "aiohttp==3.6.2",
+          "aniso8601==7.0.0",
+          "appdirs==1.4.4",
+          "arrow==0.15.6",
+          "async-exit-stack==1.0.1",
+          "async-generator==1.10",
+          "async-timeout==3.0.1",
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "Automat==20.2.0",
+          "bandit==1.6.2",
+          "bcrypt==3.1.7",
+          "beautifulsoup4==4.9.1",
+          "binaryornot==0.4.4",
+          "black==19.10b0",
+          "blinker==1.4",
+          "Brotli==1.0.7",
+          "certifi==2020.4.5.1",
+          "cffi==1.14.0",
+          "chardet==3.0.4",
+          "click==7.1.2",
+          "colorama==0.4.3",
+          "constantly==15.1.0",
+          "cookiecutter==1.7.2",
+          "coverage==5.1",
+          "cryptography==2.9.2",
+          "cssselect==1.1.0",
+          "defusedxml==0.6.0",
+          "distlib==0.3.0",
+          "dnspython==1.16.0",
+          "filelock==3.0.12",
+          "flake8==3.8.3",
+          "Flask==1.1.2",
+          "gitdb==4.0.5",
+          "GitPython==3.1.3",
+          "graphql-core==2.3.2",
+          "graphql-relay==2.0.1",
+          "gunicorn==20.0.4",
+          "h11==0.9.0",
+          "h2==3.2.0",
+          "hpack==3.0.0",
+          "hstspreload==2020.6.9",
+          "httpcore==0.3.0",
+          "httptools==0.1.1",
+          "httpx==0.11.1",
+          "hyperframe==5.2.0",
+          "hyperlink==19.0.0",
+          "idna==2.9",
+          "idna-ssl==1.1.0",
+          "incremental==17.5.0",
+          "Jinja2==2.11.2",
+          "jinja2-time==0.2.0",
+          "kaitaistruct==0.8",
+          "ldap3==2.7",
+          "lxml==4.5.1",
+          "MarkupSafe==1.1.1",
+          "mccabe==0.6.1",
+          "more-itertools==8.3.0",
+          "multidict==4.7.6",
+          "numpy==1.18.4",
+          "packaging==20.4",
+          "pager==3.3",
+          "parsel==1.6.0",
+          "passlib==1.7.2",
+          "pathspec==0.8.0",
+          "pbr==5.4.5",
+          "pipenv==2020.6.2",
+          "pluggy==0.13.1",
+          "poyo==0.5.0",
+          "priority==1.3.0",
+          "promise==2.3",
+          "Protego==0.1.16",
+          "protobuf==3.11.3",
+          "publicsuffix2==2.20191221",
+          "py==1.8.1",
+          "py-cpuinfo==5.0.0",
+          "pyasn1==0.4.8",
+          "pyasn1-modules==0.2.8",
+          "pycodestyle==2.6.0",
+          "pycparser==2.20",
+          "pydantic==1.5.1",
+          "PyDispatcher==2.0.5",
+          "pydivert==2.1.0",
+          "pyflakes==2.2.0",
+          "PyHamcrest==2.0.2",
+          "pylibversion==0.1.0",
+          "pyOpenSSL==19.1.0",
+          "pyparsing==2.4.7",
+          "pyperclip==1.8.0",
+          "pyserial==3.4",
+          "pytest==5.2.1",
+          "pytest-benchmark==3.2.3",
+          "pytest-cov==2.9.0",
+          "pytest-sanic==1.6.1",
+          "pytest-sugar==0.9.3",
+          "python-dateutil==2.8.1",
+          "python-json-logger==0.1.11",
+          "python-slugify==4.0.0",
+          "pywin32==227",
+          "PyYAML==5.3.1",
+          "queuelib==1.5.0",
+          "regex==2020.5.14",
+          "rfc3986==1.4.0",
+          "ruamel.yaml==0.16.10",
+          "ruamel.yaml.clib==0.2.0",
+          "Rx==1.6.1",
+          "-e git+https://github.com/huge-success/sanic@e7001b00747b659f7042b0534802b936ee8a53e0#egg=sanic",
+          "service-identity==18.1.0",
+          "six==1.15.0",
+          "smmap==3.0.4",
+          "sniffio==1.1.0",
+          "SOAPpy==0.12.22",
+          "sortedcontainers==2.1.0",
+          "soupsieve==2.0.1",
+          "stevedore==2.0.0",
+          "structlog==20.1.0",
+          "termcolor==1.1.0",
+          "testfixtures==6.14.1",
+          "text-unidecode==1.3",
+          "toml==0.10.1",
+          "tornado==6.0.4",
+          "towncrier==19.2.0",
+          "tox==3.15.2",
+          "typed-ast==1.4.1",
+          "urllib3==1.25.9",
+          "urwid==2.1.0",
+          "uvicorn==0.11.5",
+          "virtualenv==20.0.21",
+          "virtualenv-clone==0.5.4",
+          "w3lib==1.22.0",
+          "wcwidth==0.1.9",
+          "websockets==8.1",
+          "Werkzeug==1.0.1",
+          "wsproto==0.15.0",
+          "wstools==0.4.8",
+          "yarl==1.4.2",
+          "zope.interface==5.1.0",
+          "zstandard==0.13.0"
+        ],
+        "setup_commands": [
+          "python setup.py build",
+          "python setup.py install",
+          "pip3 install -e .[dev]",
+          "pip3 install -e .",
+          "pip3 install -e .[test]"
+        ]
+      },
+      "regression": {
+        "path": "tests/test_blueprints.py",
+        "runner_commands": [
+          "pytest tests/test_blueprints.py::test_bp_middleware_order"
+        ],
+        "upstream_repository": "sanic-org/sanic",
+        "selectors": [
+          "test_bp_middleware_order"
+        ],
+        "fixed": {
+          "blob_sha": "69a2118ab42bdf4bb8bb4b4128b768007190d96d",
+          "selectors_found": [
+            "test_bp_middleware_order"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "47b2b90705b9c2a35234753d3efcf9b005ede8f4",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "sanic.Sanic и sanic.Blueprint",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "Несколько editable-установок с extras и старый асинхронный стек; сверить разрешение зависимостей."
+      },
+      "risks": {
+        "external_services": "Проверить, поднимает ли тестовый клиент сервер на loopback и воспроизводится ли запуск в изоляции #49.",
+        "state": "Порядок регистрации middleware, состояние приложения, цикл событий и порты.",
+        "interface_compatibility": "Сверить регистрацию blueprint, API тестового клиента и наблюдаемый порядок вызовов."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "scrapy",
+      "bug_id": 1,
+      "upstream": "https://github.com/scrapy/scrapy",
+      "bugsinpy_path": "projects/scrapy/bugs/1",
+      "revisions": {
+        "buggy": "c57512fa669e6f6b1b766a7639206a380f0d10ce",
+        "fixed": "9d9dea0d69709ef0f7aef67ddba1bd7bda25d273"
+      },
+      "environment": {
+        "catalog_python": "3.8.3",
+        "pythonpath": null,
+        "requirements": [
+          "appdirs==1.4.4",
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "Automat==20.2.0",
+          "bcrypt==3.1.7",
+          "cffi==1.14.0",
+          "colorama==0.4.3",
+          "constantly==15.1.0",
+          "cryptography==2.9.2",
+          "cssselect==1.1.0",
+          "defusedxml==0.6.0",
+          "h2==3.2.0",
+          "hpack==3.0.0",
+          "hyperframe==5.2.0",
+          "hyperlink==19.0.0",
+          "idna==2.9",
+          "incremental==17.5.0",
+          "lxml==4.5.1",
+          "more-itertools==8.3.0",
+          "packaging==20.4",
+          "parsel==1.6.0",
+          "pbr==5.4.5",
+          "pluggy==0.13.1",
+          "priority==1.3.0",
+          "Protego==0.1.16",
+          "py==1.8.1",
+          "pyasn1==0.4.8",
+          "pyasn1-modules==0.2.8",
+          "pycparser==2.20",
+          "PyDispatcher==2.0.5",
+          "PyHamcrest==2.0.2",
+          "pyOpenSSL==19.1.0",
+          "pyparsing==2.4.7",
+          "pyserial==3.4",
+          "pytest==5.4.2",
+          "pywin32==227",
+          "queuelib==1.5.0",
+          "Scrapy==2.1.0",
+          "service-identity==18.1.0",
+          "six==1.15.0",
+          "SOAPpy==0.12.22",
+          "testfixtures==6.14.1",
+          "Twisted==20.3.0",
+          "w3lib==1.22.0",
+          "wcwidth==0.1.9",
+          "wstools==0.4.8",
+          "zope.interface==5.1.0"
+        ],
+        "setup_commands": [
+          "pip install Twisted",
+          "pip install pytest",
+          "pip install Pillow",
+          "pip install utils",
+          "pip install mitmproxy",
+          "pip install leveldb"
+        ]
+      },
+      "regression": {
+        "path": "tests/test_spidermiddleware_offsite.py",
+        "runner_commands": [
+          "python -m unittest -q tests.test_spidermiddleware_offsite.TestOffsiteMiddleware4._get_spiderargs",
+          "python -m unittest -q tests.test_spidermiddleware_offsite.TestOffsiteMiddleware4.test_process_spider_output"
+        ],
+        "upstream_repository": "scrapy/scrapy",
+        "selectors": [
+          "_get_spiderargs",
+          "test_process_spider_output"
+        ],
+        "fixed": {
+          "blob_sha": "51c328943b51e7e34f327a285d08cd03cf8d2d80",
+          "selectors_found": [
+            "_get_spiderargs",
+            "test_process_spider_output"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "7511aa568c1b8c311dc02d40ecbd2884fc3e4162",
+          "selectors_found": [
+            "_get_spiderargs",
+            "test_process_spider_output"
+          ]
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "scrapy.Spider и настройки Scrapy",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "В setup.sh незакреплённые пакеты, включая Twisted, Pillow и leveldb. Раннер отдельно вызывает _get_spiderargs; проверить, является ли это исполнимым unittest-методом."
+      },
+      "risks": {
+        "external_services": "В тесте middleware проверить использование локальных объектов Request; публичный запуск паука может обращаться к сети.",
+        "state": "Настройки crawler, сигналы, reactor и очередь запросов.",
+        "interface_compatibility": "Тест напрямую вызывает middleware; подтвердить наблюдаемость через документированные настройки и единый публичный вызов."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "Наличие определения _get_spiderargs не подтверждает, что это самостоятельно запускаемый тест."
+      ]
+    },
+    {
+      "project": "spacy",
+      "bug_id": 1,
+      "upstream": "https://github.com/explosion/spaCy",
+      "bugsinpy_path": "projects/spacy/bugs/1",
+      "revisions": {
+        "buggy": "9ce059dd067ecc3f097d04023e3cfa0d70d35bb8",
+        "fixed": "a987e9e45d4084f30964a4cec9914ae6ed25a73c"
+      },
+      "environment": {
+        "catalog_python": "3.7.7",
+        "pythonpath": null,
+        "requirements": [
+          "# Our libraries",
+          "cymem>=2.0.2,<2.1.0",
+          "preshed>=3.0.2,<3.1.0",
+          "thinc==7.4.0",
+          "blis>=0.4.0,<0.5.0",
+          "murmurhash>=0.28.0,<1.1.0",
+          "wasabi>=0.4.0,<1.1.0",
+          "srsly>=1.0.2,<1.1.0",
+          "catalogue>=0.0.7,<1.1.0",
+          "# Third party dependencies",
+          "numpy>=1.15.0",
+          "requests>=2.13.0,<3.0.0",
+          "plac>=0.9.6,<1.2.0",
+          "pathlib==1.0.1; python_version < \"3.4\"",
+          "tqdm>=4.38.0,<5.0.0",
+          "# Optional dependencies",
+          "jsonschema>=2.6.0,<3.1.0",
+          "# Development dependencies",
+          "cython>=0.25",
+          "pytest>=4.6.5",
+          "pytest-timeout>=1.3.0,<2.0.0",
+          "mock>=2.0.0,<3.0.0",
+          "flake8>=3.5.0,<3.6.0"
+        ],
+        "setup_commands": [
+          "pip3 install -r requirements.txt",
+          "python setup.py build_ext --inplace"
+        ]
+      },
+      "regression": {
+        "path": "spacy/tests/test_errors.py",
+        "runner_commands": [
+          "py.test spacy/tests/test_errors.py::test_add_codes"
+        ],
+        "upstream_repository": "explosion/spaCy",
+        "selectors": [
+          "test_add_codes"
+        ],
+        "fixed": {
+          "blob_sha": "ba24f44562465fc4be72cca81af2c3e24a174c56",
+          "selectors_found": [
+            "test_add_codes"
+          ]
+        },
+        "buggy": {
+          "blob_sha": null,
+          "selectors_found": null
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": null,
+        "status": "unknown"
+      },
+      "containerization": {
+        "complexity": "high",
+        "reproducibility": "Открытые диапазоны зависимостей и сборка расширений. Проверить согласованный набор Python, Cython и NumPy."
+      },
+      "risks": {
+        "external_services": "Проверить офлайн-установку и необходимость моделей; раннер указывает на тест ошибок.",
+        "state": "Состояние классов ошибок и порядок инициализации модуля.",
+        "interface_compatibility": "Тест охватывает spacy.errors.add_codes; публичность этой утилиты и доступный внешний контракт не подтверждены."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "Не удалось получить файл теста из Buggy. Наличие файла и селектора в этой ревизии не подтверждено."
+      ]
+    },
+    {
+      "project": "thefuck",
+      "bug_id": 1,
+      "upstream": "https://github.com/nvbn/thefuck",
+      "bugsinpy_path": "projects/thefuck/bugs/1",
+      "revisions": {
+        "buggy": "2ced7a7f33ae0bec3ffc7a43ce95330bdf6cfcb9",
+        "fixed": "444908ce1c17767ef4aaf9e0b4950497914f7f63"
+      },
+      "environment": {
+        "catalog_python": "3.7.0",
+        "pythonpath": null,
+        "requirements": [
+          "atomicwrites==1.4.0",
+          "attrs==19.3.0",
+          "bleach==3.1.5",
+          "certifi==2020.4.5.1",
+          "chardet==3.0.4",
+          "colorama==0.4.3",
+          "decorator==4.4.2",
+          "docutils==0.16",
+          "flake8==3.8.2",
+          "idna==2.9",
+          "importlib-metadata==1.6.0",
+          "keyring==21.2.1",
+          "mccabe==0.6.1",
+          "mock==4.0.2",
+          "more-itertools==8.3.0",
+          "packaging==20.4",
+          "pexpect==4.8.0",
+          "pkginfo==1.5.0.1",
+          "pluggy==0.13.1",
+          "psutil==5.7.0",
+          "ptyprocess==0.6.0",
+          "py==1.8.1",
+          "py-cpuinfo==5.0.0",
+          "pycodestyle==2.6.0",
+          "pyflakes==2.2.0",
+          "Pygments==2.6.1",
+          "pypandoc==1.5",
+          "pyparsing==2.4.7",
+          "pyte==0.8.0",
+          "pytest==5.4.2",
+          "pytest-benchmark==3.2.3",
+          "pytest-docker-pexpect==0.9",
+          "pytest-mock==3.1.0",
+          "pywin32-ctypes==0.2.0",
+          "readme-renderer==26.0",
+          "requests==2.23.0",
+          "requests-toolbelt==0.9.1",
+          "six==1.15.0",
+          "-e git+https://github.com/nvbn/thefuck@2ced7a7f33ae0bec3ffc7a43ce95330bdf6cfcb9#egg=thefuck",
+          "tqdm==4.46.0",
+          "twine==3.1.1",
+          "urllib3==1.25.9",
+          "wcwidth==0.1.9",
+          "webencodings==0.5.1",
+          "win-unicode-console==0.5",
+          "zipp==3.1.0"
+        ],
+        "setup_commands": []
+      },
+      "regression": {
+        "path": "tests/rules/test_pip_unknown_command.py",
+        "runner_commands": [
+          "pytest tests/rules/test_pip_unknown_command.py::test_get_new_command"
+        ],
+        "upstream_repository": "nvbn/thefuck",
+        "selectors": [
+          "test_get_new_command"
+        ],
+        "fixed": {
+          "blob_sha": "36d23dafbc14bb9f11889cb3c88bfcc84f411eeb",
+          "selectors_found": [
+            "test_get_new_command"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "22abef269c353157e2842c14414d56f0a5f3fd8f",
+          "selectors_found": [
+            "test_get_new_command"
+          ]
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "thefuck CLI",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Проверить старый pytest, shell и доступность ожидаемого pip."
+      },
+      "risks": {
+        "external_services": "Провайдер команд pip может зависеть от локальной установки; сетевое обращение для теста не подтверждено.",
+        "state": "История и конфигурация shell, PATH, локальный pip.",
+        "interface_compatibility": "Правило коррекции является внутренним; проверить стабильный вход CLI и способ передать текст предыдущей команды."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта."
+      ]
+    },
+    {
+      "project": "tornado",
+      "bug_id": 1,
+      "upstream": "https://github.com/tornadoweb/tornado",
+      "bugsinpy_path": "projects/tornado/bugs/1",
+      "revisions": {
+        "buggy": "6a5a0bfa370b6c0d3dbbf9589a560a98202d2baa",
+        "fixed": "4677c54cc18bbfbdf0f4dadf11610fab6203fd63"
+      },
+      "environment": {
+        "catalog_python": "3.7.0",
+        "pythonpath": "",
+        "requirements": [
+          "tornado==6.0.4"
+        ],
+        "setup_commands": [
+          "pip install unittest",
+          "pip install python-gettext"
+        ]
+      },
+      "regression": {
+        "path": "tornado/test/websocket_test.py",
+        "runner_commands": [
+          "python -m unittest -q tornado.test.websocket_test.WebSocketTest.test_nodelay"
+        ],
+        "upstream_repository": "tornadoweb/tornado",
+        "selectors": [
+          "test_nodelay"
+        ],
+        "fixed": {
+          "blob_sha": "d4b7a741234bc1cc12b573ff50a3e66fcd28e021",
+          "selectors_found": [
+            "test_nodelay"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "715ecf1e1c8f0a1b33d130aa1325d0f9b1a81e69",
+          "selectors_found": []
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "tornado.websocket.WebSocketHandler.set_nodelay",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Проверить loopback-сокеты, setup.sh с pip install unittest и риск импорта установленного Tornado вместо checkout."
+      },
+      "risks": {
+        "external_services": "Публичная проверка WebSocket может требовать локальной пары сервер/клиент. Удалённая служба не подтверждена.",
+        "state": "Цикл I/O, сокет, порядок соединения и закрытия.",
+        "interface_compatibility": "Сверить наличие и сигнатуру метода, а также одинаковый способ наблюдать настройку сокета."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта.",
+        "В полученном файле Buggy отсутствует одноимённое определение теста. Проверить перенос исходного теста Fixed как неизменного артефакта QA в обе среды."
+      ]
+    },
+    {
+      "project": "tqdm",
+      "bug_id": 1,
+      "upstream": "https://github.com/tqdm/tqdm",
+      "bugsinpy_path": "projects/tqdm/bugs/1",
+      "revisions": {
+        "buggy": "8cc777fe8401a05d07f2c97e65d15e4460feab88",
+        "fixed": "c0dcf39b046d1b4ff6de14ac99ad9a1b10487512"
+      },
+      "environment": {
+        "catalog_python": "3.6.9",
+        "pythonpath": "tqdm/build/lib/",
+        "requirements": [
+          "attrs==19.3.0",
+          "coverage==5.1",
+          "flake8==3.8.3",
+          "importlib-metadata==1.6.1",
+          "mccabe==0.6.1",
+          "more-itertools==8.3.0",
+          "nose==1.3.7",
+          "packaging==20.4",
+          "pkg-resources==0.0.0",
+          "pluggy==0.13.1",
+          "py==1.8.1",
+          "pycodestyle==2.6.0",
+          "pyflakes==2.2.0",
+          "pyparsing==2.4.7",
+          "pytest==5.4.3",
+          "six==1.15.0",
+          "tqdm==4.44.1",
+          "wcwidth==0.2.4",
+          "zipp==3.1.0"
+        ],
+        "setup_commands": [
+          "python setup.py install",
+          "pip3 install nose",
+          "pip3 install flake8",
+          "pip3 install coverage",
+          "pip3 install pytest"
+        ]
+      },
+      "regression": {
+        "path": "tqdm/tests/tests_contrib.py",
+        "runner_commands": [
+          "python3 -m pytest tqdm/tests/tests_contrib.py::test_enumerate"
+        ],
+        "upstream_repository": "tqdm/tqdm",
+        "selectors": [
+          "test_enumerate"
+        ],
+        "fixed": {
+          "blob_sha": "fea4675bb72842fc90358068f24a2a6dbf13e3e7",
+          "selectors_found": [
+            "test_enumerate"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "f84e26a70ab4c220916c7453094d309f3f1a9283",
+          "selectors_found": [
+            "test_enumerate"
+          ]
+        },
+        "execution_evidence": null
+      },
+      "public_interface": {
+        "entry_point": "tqdm.contrib.tenumerate",
+        "status": "proposed"
+      },
+      "containerization": {
+        "complexity": "medium",
+        "reproducibility": "Python 3.6.9 и незакреплённые инструменты в setup.sh; проверить, что импортируется checkout."
+      },
+      "risks": {
+        "external_services": "В раннере нет внешнего адреса. Проверить неявные импорты.",
+        "state": "Состояние итератора, вывод прогресса и режим TTY.",
+        "interface_compatibility": "Сверить сигнатуру, порядок возвращаемых значений и необходимость контролировать вывод."
+      },
+      "unverified": [
+        "Сборка, фактически разрешённые зависимости, запуск исходного теста на обеих ревизиях и совместимость публичного контракта."
+      ]
+    },
+    {
+      "project": "youtube-dl",
+      "bug_id": 1,
+      "upstream": "https://github.com/ytdl-org/youtube-dl",
+      "bugsinpy_path": "projects/youtube-dl/bugs/1",
+      "revisions": {
+        "buggy": "99036a1298089068dcf80c0985bfcc3f8c24f281",
+        "fixed": "1cc47c667419e0eadc0a6989256ab7b276852adf"
+      },
+      "environment": {
+        "catalog_python": "3.7.0",
+        "pythonpath": null,
+        "requirements": [],
+        "setup_commands": []
+      },
+      "regression": {
+        "path": "test/test_utils.py",
+        "runner_commands": [
+          "python -m unittest -q test.test_utils.TestUtil.test_match_str"
+        ],
+        "upstream_repository": "ytdl-org/youtube-dl",
+        "selectors": [
+          "test_match_str"
+        ],
+        "fixed": {
+          "blob_sha": "253a7fe176c69491df316af3925b565713e5e5c2",
+          "selectors_found": [
+            "test_match_str"
+          ]
+        },
+        "buggy": {
+          "blob_sha": "a1fe6fdb2cad56151ff1b21f210112269740cff1",
+          "selectors_found": [
+            "test_match_str"
+          ]
+        },
+        "execution_evidence": "pilots/youtube-dl-1/manifest.json"
+      },
+      "public_interface": {
+        "entry_point": "youtube_dl.utils.match_str(filter_str, dct)",
+        "status": "verified_in_49"
+      },
+      "containerization": {
+        "complexity": "low",
+        "reproducibility": "В каталоге requirements.txt пуст. В #49 сохранён технический пилот с Python 3.7.17; это отличается от 3.7.0 в каталоге."
+      },
+      "risks": {
+        "external_services": "Оригинальная проверка локальной утилиты ранее прошла без сети по свидетельствам #49.",
+        "state": "Проверка опирается на локальные аргументы функции. Состояние CLI и загрузчиков вне этого сценария.",
+        "interface_compatibility": "Публичная точка входа и сигнатура ранее сверены в #49."
+      },
+      "unverified": []
+    }
+  ]
+}
