@@ -2,7 +2,7 @@
 
 ## Продолжение generation-4
 
-- [#53](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/53) — сравнили `universal-4` и технический `universal-4-compact-1` на свежем прогретом контексте. Ministral 3B с компактным промптом прошёл `checks-4`, но Runner зафиксировал 16 технических ошибок и ноль исполненных оракулов. Granite 3B отклонена по обоим промптам. Granite 8B загрузилась с 37/41 слоями на GPU и была остановлена монитором при 2,01 ГиБ доступной RAM. Ministral 8B и Qwen3.5 4B Q8_0 отложены из-за запаса памяти. Рекомендуется завершить подбор на этой станции с отрицательным результатом. [Отчёт, ограничения и архивы](checks/ollama-generation-4/report.md)
+- [#53](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/53) — технический подбор Ollama завершён с отрицательным результатом для испытанных конфигураций и бюджета 120 с на RTX 2060. Ни один набор не дошёл до исполнения оракулов. Сохранены `ollama-technical-4`, оба промпта, модели, CUDA-кэш и семь архивов свидетельств. Основной кандидат для научного эксперимента — Codex. [Итоговый отчёт и данные](checks/ollama-generation-4/report.md)
 
 - [#52](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/52), дочерняя задача [#34](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/34) — проведена предварительная инвентаризация 17 дефектов из 17 проектов BugsInPy. Для всех записей подтверждены файл и объявление регрессии в Fixed. Для двух записей доступность файла в Buggy не подтверждена. Изолированная регрессия и публичная сигнатура подтверждены ранее только для пилота #49. Научная группа пуста, формирование корпуса зависит от [#32](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/32). [Каталог и ограничения](docs/bugsinpy-inventory.md)
 
