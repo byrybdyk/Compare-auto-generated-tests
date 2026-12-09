@@ -2,6 +2,8 @@
 
 ## Продолжение generation-4
 
+- [#44](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/44) — подготовлен отдельный стенд на `127.0.0.1:18044` для ручного запуска владельцем Codex на `intervals` и `reservations` с `scientific-generation-4-v1`. Готовность Web, Worker, Runner и WSL Gateway проверена. Реальных генераций при подготовке не было. Ручная проверка не заменяет формальный допуск. Расширение корпуса [#34](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/34) приостановлено. [Команды запуска и просмотра свидетельств](docs/generation-4-manual-scientific.md)
+
 - [#57](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/57), дочерняя задача [#37](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/37) — итоговая техническая регрессия `scientific-generation-4-v1` прошла на `3e98e630f868c32b2c97dcaab20c068f3827eaa8`. Собраны frontend, Web и Runner. Прошли 155 unit-тестов, 12 проверок корпуса, сквозные сценарии Mock и архивных артефактов, проверка 360 плановых строк анализатора и сверка исторических ZIP. Подтверждена блокировка научной очереди для реальных провайдеров. Для основного исследования остаются открыты #34 и #44. [Результаты и ограничения](DEVELOPMENT_PROGRESS.md#итоговая-техническая-регрессия-scientific-generation-4-v1-57)
 
 - Проверки #56 прошли в WSL (27 целевых тестов анализатора и манифестов) и в локальном тестовом образе без сети (155 unit-тестов). Синтетические сценарии охватывают 360 прогонов, неполные данные, исключение несовместимых строк, UNKNOWN, нулевую F и разные решения H1/H2.

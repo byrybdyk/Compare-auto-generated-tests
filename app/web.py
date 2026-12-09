@@ -2,6 +2,7 @@ import asyncio
 import csv
 import io
 import json
+import os
 import sqlite3
 import threading
 import platform
@@ -86,7 +87,7 @@ def ollama_provenance(profile='experiment'):
     }
 
 
-def codex_provenance(profile, *, admission=False):
+def codex_provenance(profile, *, admission=False, execution_order=None):
     return {
         'provider': 'Codex', 'model': CODEX_MODEL, 'profile': profile,
         'protocol_version': protocol_v2.TYPED_PROTOCOL, 'prompt_version': protocol_v2.TYPED_PROMPT,
@@ -100,8 +101,12 @@ def codex_provenance(profile, *, admission=False):
         **({'protocol_version': protocol_v2.ACCUMULATED_PROTOCOL,
             'prompt_version': protocol_v2.ACCUMULATED_PROMPT,
             'artifact_schema_version': protocol_v2.ACCUMULATED_ARTIFACT,
-            'classification_version': protocol_v2.ACCUMULATED_EXECUTION} if admission else {}),
+            'classification_version': execution_order or protocol_v2.ACCUMULATED_EXECUTION} if admission else {}),
     }
+
+
+MANUAL_SCIENTIFIC_PAIRS = frozenset({'intervals', 'reservations'})
+MANUAL_SCIENTIFIC_INTENT = 'generation-4-manual-scientific'
 
 
 class RunSettings(BaseModel, extra="forbid"):
@@ -134,11 +139,13 @@ class RunSettings(BaseModel, extra="forbid"):
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
         if self.execution_order == SCIENTIFIC_V1 and (
-            self.provider != 'Mock' or self.budget != 120
+            self.provider not in {'Mock', 'Codex'} or self.budget != 120
             or self.defect not in {'synthetic-typed', *admission_fixtures.FIXTURES}
+            or self.provider == 'Codex' and self.defect not in MANUAL_SCIENTIFIC_PAIRS
         ):
-            raise ValueError('Scientific execution is limited to generation-4 Mock until #44 and #34')
-        if self.execution_order == SCIENTIFIC_V1 and self.defect in admission_fixtures.FIXTURES:
+            raise ValueError('Scientific execution requires Mock or an allowlisted Codex technical fixture')
+        if (self.execution_order == SCIENTIFIC_V1 and self.provider == 'Mock'
+                and self.defect in admission_fixtures.FIXTURES):
             if self.generation_profile != 'technical' or self.scenario != 'success':
                 raise ValueError('Archived scientific-profile verification requires technical Mock settings')
             return self
@@ -203,9 +210,13 @@ def run_fixture(
     versioned = protocol in protocol_v2.SUPPORTED_PROTOCOLS
     accumulated = protocol == protocol_v2.ACCUMULATED_PROTOCOL
     scientific = settings.execution_order == SCIENTIFIC_V1
-    if scientific and not (accumulated and settings.provider == 'Mock'
-                           and (settings.defect == 'synthetic-typed' or archived_artifact is not None)):
-        raise ValueError('Scientific execution requires the generation-4 Mock runtime')
+    if scientific and not (accumulated and (
+        settings.provider == 'Mock' and (settings.defect == 'synthetic-typed' or archived_artifact is not None)
+        or settings.provider == 'Codex' and settings.defect in MANUAL_SCIENTIFIC_PAIRS
+        and settings.generation_profile == 'technical'
+        and os.environ.get('BENCHMARK_MANUAL_SCIENTIFIC') == '1'
+    )):
+        raise ValueError('Scientific execution requires Mock or the enabled Codex technical route')
 
     def require_active():
         if run_queue.cancelled(DATABASE, run_id):
@@ -232,7 +243,8 @@ def run_fixture(
             if not versioned:
                 raise GenerationFailure('LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME')
             if settings.provenance != codex_provenance(
-                    settings.generation_profile, admission=settings.defect in admission_fixtures.FIXTURES):
+                    settings.generation_profile, admission=settings.defect in admission_fixtures.FIXTURES,
+                    execution_order=settings.execution_order):
                 raise GenerationFailure('MODEL_MISMATCH')
             code, used = CodexProvider().generate(
                 context, budget, settings.methods[0], publish_generation, cancel, protocol=protocol)
@@ -766,10 +778,14 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
     if settings.execution_order is None:
         configuration.pop('execution_order')
     admission = settings.defect in admission_fixtures.FIXTURES
-    if settings.execution_order == SCIENTIFIC_V1 and admission:
+    manual = settings.execution_order == SCIENTIFIC_V1 and settings.provider == 'Codex'
+    if settings.execution_order == SCIENTIFIC_V1 and admission and not manual:
         raise HTTPException(status_code=403, detail='SCIENTIFIC_ARCHIVE_REEXECUTION_ONLY')
     if admission:
-        if x_benchmark_intent != 'generation-4-admission':
+        if manual and (os.environ.get('BENCHMARK_MANUAL_SCIENTIFIC') != '1'
+                       or x_benchmark_intent != MANUAL_SCIENTIFIC_INTENT):
+            raise HTTPException(status_code=403, detail='MANUAL_SCIENTIFIC_INTENT_REQUIRED')
+        if not manual and x_benchmark_intent != 'generation-4-admission':
             raise HTTPException(status_code=403, detail='ADMISSION_INTENT_REQUIRED')
         if settings.methods != ['A', 'C'] or settings.requirements != ['Full', 'Short']:
             raise HTTPException(status_code=422, detail='ADMISSION_MATRIX_REQUIRED')
@@ -777,7 +793,9 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
     if reason := provider_unavailability(settings.provider):
         raise HTTPException(status_code=503, detail=reason)
     if settings.provider == 'Codex':
-        configuration['provenance'] = codex_provenance(settings.generation_profile, admission=admission)
+        configuration['provenance'] = codex_provenance(
+            settings.generation_profile, admission=admission, execution_order=settings.execution_order,
+        )
     elif settings.provider == 'Ollama':
         configuration['provenance'] = ollama_provenance(settings.generation_profile)
     elif settings.defect == 'synthetic-typed':
@@ -1094,12 +1112,14 @@ def export(run_id: str):
     archive = io.BytesIO()
     metrics = terminal["metrics"]
     provider = events[0].get("provider", "Mock")
+    settings = events[0].get('settings', {})
     f_all = 'F_all' in metrics
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps({
             "format_version": 1, "application_version": "0.1",
             "protocol_version": events[0].get('settings', {}).get('provenance', {}).get('protocol_version', '0.1'),
-            "run_id": run_id, "provider": provider, "scientific": provider != "Mock",
+            "run_id": run_id, "provider": provider,
+            "scientific": provider != "Mock" and settings.get('generation_profile') not in {'technical', 'pilot'},
             "provenance": events[0].get('settings', {}).get('provenance', {}),
         }))
         bundle.writestr("events.json", json.dumps(events))

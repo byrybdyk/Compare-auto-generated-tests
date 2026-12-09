@@ -1,19 +1,28 @@
 param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex, [switch] $RestartGateway,
-      [switch] $PrepareLogin, [switch] $RenewCertificate)
+      [switch] $PrepareLogin, [switch] $RenewCertificate, [switch] $ManualScientific)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-Push-Location $repo
-try {
-    $runningWeb = docker compose ps --status running -q web
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Compose services.' }
-    if ($runningWeb) {
-        docker compose up -d --wait runner
-    } else {
-        docker compose up -d --build --wait web runner
-    }
-    if ($LASTEXITCODE -ne 0) { throw 'Web and Runner startup failed.' }
-} finally {
-    Pop-Location
+if ($ManualScientific -and -not $EnableCodex) { throw 'ManualScientific requires EnableCodex.' }
+$codexCompose = @('-f', 'compose.yaml', '-f', 'compose.codex.yaml')
+$webUrl = 'http://127.0.0.1:8000'
+if ($ManualScientific) {
+    $codexCompose += @('-f', 'compose.manual-scientific.yaml', '-p', 'benchmark-manual-44')
+    $webUrl = 'http://127.0.0.1:18044'
+}
+if (-not $ManualScientific) {
+    Push-Location $repo
+    try {
+        $runningWeb = docker compose ps --status running -q web
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Compose services.' }
+        if ($runningWeb) {
+            docker compose up -d --wait runner
+        } else {
+            docker compose up -d --build --wait web runner
+        }
+        if ($LASTEXITCODE -ne 0) { throw 'Web and Runner startup failed.' }
+    } finally {
+        Pop-Location
+        }
 }
 $stage = Join-Path $repo '.scratch/strict-wsl'
 if (-not (Test-Path (Join-Path $stage 'codex'))) {
@@ -78,13 +87,13 @@ try {
         $env:BENCHMARK_CODEX_GATEWAY_CONFIG_JSON = @{certificate = $cert + "`n"; token = $token;
             url = 'https://host.docker.internal:18444'} | ConvertTo-Json -Compress
         try {
-            docker compose -f compose.yaml -f compose.codex.yaml up -d --build --wait web runner
+            docker compose @codexCompose up -d --build --wait web runner
             if ($LASTEXITCODE -ne 0) { throw 'Web and Runner startup failed.' }
             # Compose can retain the old environment-backed secret with an unchanged service config.
             $env:BENCHMARK_CODEX_GATEWAY_CONFIG_JSON |
-                docker compose exec -T web python -c "import json, os, sys; sys.exit(json.load(sys.stdin) != json.load(open(os.environ['CODEX_GATEWAY_CONFIG'])))"
+                docker compose @codexCompose exec -T web python -c "import json, os, sys; sys.exit(json.load(sys.stdin) != json.load(open(os.environ['CODEX_GATEWAY_CONFIG'])))"
             if ($LASTEXITCODE -ne 0) {
-                docker compose -f compose.yaml -f compose.codex.yaml up -d --no-deps --force-recreate --wait web
+                docker compose @codexCompose up -d --no-deps --force-recreate --wait web
             }
         }
         finally {
@@ -97,7 +106,7 @@ try {
         $statusDeadline = [DateTime]::UtcNow.AddSeconds(40)
         do {
             try {
-                $status = Invoke-RestMethod 'http://127.0.0.1:8000/api/providers/codex' -TimeoutSec 15
+                $status = Invoke-RestMethod "$webUrl/api/providers/codex" -TimeoutSec 15
                 if ($status.ready -or $status.reason -notin 'READINESS_BUSY','SERVICE_UNAVAILABLE') { break }
             } catch { }
             Start-Sleep -Milliseconds 300
@@ -106,7 +115,7 @@ try {
         if ($status.ready) {
             Write-Output 'Docker Worker verified GPT-6.2 Sol readiness.'
         } elseif ($status.reason -eq 'AUTH_REQUIRED') {
-            Write-Output 'Gateway reachable. Open http://127.0.0.1:8000, select Codex and sign in.'
+            Write-Output "Gateway reachable. Open $webUrl, select Codex and sign in."
         } else {
             throw "Worker could not verify the WSL gateway ($($status.reason))."
         }
