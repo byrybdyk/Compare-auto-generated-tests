@@ -65,3 +65,10 @@ docker run --rm --network issue53-execution --tmpfs /data:rw `
 3. Сверить артефакты и наблюдения с архивами Codex для тех же фикстур. Архивы отражают другой провайдер и другое время G. Незавершённый Replay ограничивает выводы по D/F. [Технический допуск](../../docs/generation-4-admission.md) · [Архивы](../generation-4-admission/evidence/technical/SHA256SUMS) · [Кандидаты и источники](research.md).
 
 [Результаты первого этапа](report.md).
+
+Парный технический отбор сохраняет одинаковые параметры и меняет только `universal-4` на `universal-4-compact-1`. Каждый запрос использует `--fresh-warm`. При принятии артефакта сценарий выгружает модель и вызывает изолированный Runner. Пример после предварительной загрузки закреплённого тега и запуска контейнеров.
+
+```powershell
+& checks/ollama-generation-4/paired.ps1 ministral-3:3b-instruct-2512-q4_K_M `
+  f04aa1c738f64e13c625b82ae92504fc0260fa6723b509ed1ece0fa188179b1d ministral3b
+```
