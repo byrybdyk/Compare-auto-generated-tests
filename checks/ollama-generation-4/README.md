@@ -29,6 +29,8 @@ $env:PYTHONPATH = (Get-Location).Path
 $model = 'qwen3.5:4b-q4_K_M'
 $digest = 'd8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04'
 py -3 -B checks/ollama-generation-4/generate.py intervals A Full $model $digest .scratch/ollama-g4/4b-intervals-A-Full-cold
+py -3 -B checks/ollama-generation-4/generate.py intervals A Full $model $digest .scratch/ollama-g4/4b-intervals-A-Full-warm --warm
+py -3 -B checks/ollama-generation-4/generate.py intervals C Full $model $digest .scratch/ollama-g4/4b-intervals-C-Full-warm --warm
 ```
 
 Стартовые параметры для отбора — 8192 токена контекста, максимум 6144 на ответ, автоматический offload, Flash Attention, KV q8_0, thinking выключен, температура 0, seed 42. Запрос запрещает truncate и shift. `G` включает готовность, сброс модели, холодную загрузку, поток и валидацию. `--warm` требует уже загруженную модель и измеряет весь новый запрос, включая стоимость всех его фактических операций. Этот режим описывает отдельный сценарий с возможным кэшем промпта. Сравнение холодного и прогретого режима не вычитает время загрузки из измеренного G.
@@ -40,3 +42,5 @@ py -3 -B checks/ollama-generation-4/generate.py intervals A Full $model $digest 
 1. Начать с Qwen3.5 4B Q4_K_M и базового Qwen2.5-Coder 3B. Проверить холодные A/Full и C/Full на `intervals`. При штатном завершении добавить прогретую диагностику и Short. Проверить перспективные конфигурации на `reservations`.
 2. По итогам первой ступени рассмотреть Qwen2.5-Coder 7B и Qwen3.5 9B с частичным CPU-offload. Вариант 12–14B оценивать после замера скорости токенов, доступной RAM и запаса VRAM. Контрольные задачи не входят в отбор.
 3. Сверить артефакты и наблюдения с архивами Codex для тех же фикстур. Архивы отражают другой провайдер и другое время G. Незавершённый Replay ограничивает выводы по D/F. [Технический допуск](../../docs/generation-4-admission.md) · [Архивы](../generation-4-admission/evidence/technical/SHA256SUMS) · [Кандидаты и источники](research.md).
+
+[Результаты первого этапа](report.md).
