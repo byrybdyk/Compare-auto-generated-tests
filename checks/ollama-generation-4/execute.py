@@ -7,6 +7,7 @@ from pathlib import Path
 from shutil import copyfileobj
 
 from app import admission_fixtures, protocol_v2, web
+from app.ollama_technical import COMPACT_PROMPT
 
 
 def main():
@@ -37,7 +38,7 @@ def main():
     if (summary['profile'] != 'ollama-technical-4' or summary['status'] != 'artifact_accepted'
             or summary['T'] != 120 or not math.isfinite(duration) or not 0 < duration < 120
             or summary['protocol'] != protocol_v2.ACCUMULATED_PROTOCOL
-            or summary['prompt'] != protocol_v2.ACCUMULATED_PROMPT
+            or summary['prompt'] not in (protocol_v2.ACCUMULATED_PROMPT, COMPACT_PROMPT)
             or summary['execution'] != protocol_v2.ACCUMULATED_EXECUTION
             or manifest['version'] != protocol_v2.ACCUMULATED_ARTIFACT
             or manifest['target'] != context['interface'] or manifest['method'] != method):

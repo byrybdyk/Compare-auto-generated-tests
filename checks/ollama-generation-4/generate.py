@@ -50,6 +50,7 @@ def main():
     parser.add_argument('--context', type=int, default=8192)
     parser.add_argument('--predict', type=int, default=6144)
     parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--compact', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--warm', action='store_true')
     mode.add_argument('--fresh-warm', action='store_true')
@@ -59,7 +60,7 @@ def main():
     context = {'buggy_code': fixture['buggy'], 'requirements': fixture[args.requirements.lower()],
                'interface': {field: fixture[field] for field in ('module', 'name', 'signature')}}
     configuration = OllamaConfiguration(args.model, args.digest, args.context, args.predict)
-    provider = OllamaTechnicalProvider(configuration, warm=args.warm or args.fresh_warm)
+    provider = OllamaTechnicalProvider(configuration, warm=args.warm or args.fresh_warm, compact=args.compact)
     output = args.output
     output.mkdir(parents=True)
     summary = {'profile': provider.profile, 'protocol': provider.protocol, 'prompt': provider.prompt_version,

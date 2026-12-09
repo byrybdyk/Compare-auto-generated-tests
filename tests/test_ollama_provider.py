@@ -10,7 +10,8 @@ from http.client import IncompleteRead
 from unittest.mock import patch
 
 from app.ollama_provider import DIGEST, MODEL, OllamaConfiguration, OllamaProvider
-from app.ollama_technical import OllamaTechnicalProvider
+from app.ollama_technical import COMPACT_PROMPT, OllamaTechnicalProvider
+from app.protocol_v2 import ACCUMULATED_PROMPT, Target, build_artifact, read_artifact
 from app.codex_provider import GenerationFailure
 
 CONTEXT = {'buggy_code': 'def identity(value): return value', 'requirements': 'Return the supplied value.',
@@ -58,6 +59,18 @@ class Transport:
 
 
 class OllamaProviderTests(unittest.TestCase):
+    def test_compact_examples_follow_checks4_without_changing_the_default(self):
+        baseline = OllamaTechnicalProvider(OllamaConfiguration())
+        compact = OllamaTechnicalProvider(OllamaConfiguration(), compact=True)
+        self.assertEqual(baseline.prompt_version, ACCUMULATED_PROMPT)
+        self.assertEqual(compact.prompt_version, COMPACT_PROMPT)
+        for method in ('A', 'C'):
+            with self.subTest(method=method):
+                example = json.loads(compact.prompts[method].split('Example: ')[-1])
+                code = build_artifact(example, method, Target('sample_target', 'offset', '(value)'),
+                                      artifact_version=compact.artifact_version)
+                self.assertEqual(read_artifact(code)['version'], 'checks-4')
+
     def test_technical_profile_builds_large_checks4_artifacts_with_unchanged_prompts(self):
         source = C_RESULT['source'] + 'def another(value): return identity(value) == value\n'
         properties = [C_RESULT['checks'][0], {**C_RESULT['checks'][0], 'id': 'another', 'oracle': 'another',
