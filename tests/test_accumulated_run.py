@@ -7,8 +7,10 @@ from app.technical_execution import EARLY_RECHECK_V1
 
 class AccumulatedRunTests(unittest.TestCase):
     def test_limited_replay_freezes_prioritized_unique_plan_before_fixed(self):
-        cases = [{'id': prop, 'input': {'args': [value], 'kwargs': {}}, 'counterexample_id': str(index)}
-                 for index, (prop, value) in enumerate([('a', 1), ('b', 1), ('a', 2), ('a', 2)])]
+        forward = {'args': [], 'kwargs': {'x': 1, 'y': 2}}
+        reverse = {'args': [], 'kwargs': {'y': 2, 'x': 1}}
+        cases = [{'id': prop, 'input': wire, 'counterexample_id': str(index)}
+                 for index, (prop, wire) in enumerate([('a', forward), ('b', forward), ('a', reverse), ('a', reverse)])]
         for fixed_findings, expected_f in (([], 'UNKNOWN'), ([cases[0]], 1)):
             with self.subTest(expected_f=expected_f):
                 events, fixed_calls = [], []

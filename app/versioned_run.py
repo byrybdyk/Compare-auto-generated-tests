@@ -5,7 +5,7 @@ from time import monotonic
 
 from app.protocol_v2 import (ACCUMULATED_EXECUTION, ACCUMULATED_PROTOCOL, CLASSIFICATION_VERSION,
                              TYPED_EXECUTION, TYPED_PROTOCOL, canonical)
-from app.technical_execution import EARLY_RECHECK_V1, LIMITED_REPLAY_V1, REPLAY_LIMITS
+from app.technical_execution import EARLY_RECHECK_V1, LIMITED_REPLAY_V1, REPLAY_LIMITS, replay_input_key
 
 DEFINITE_MODEL_FAILURES = {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'}
 SUBSTANTIVE = {'PASS', 'FAIL'}
@@ -153,7 +153,7 @@ class Evaluation:
     def plan_replay(self, confirmed):
         counts, selected, seen = Counter(), [], set()
         for case, reproduced in confirmed:
-            key = input_key(case)
+            key = replay_input_key(case['id'], case['input'])
             if key in seen:
                 continue
             seen.add(key)

@@ -2,6 +2,7 @@ import unittest
 
 from app.accumulated_metrics import incomplete_delivery, metrics_from_evidence
 from app.reporting import build_report
+from app.technical_execution import LIMITED_REPLAY_V1
 
 
 def phase(revision, name, status='PASS', completed=1, **fields):
@@ -10,6 +11,17 @@ def phase(revision, name, status='PASS', completed=1, **fields):
 
 
 class AccumulatedMetricsTests(unittest.TestCase):
+    def test_limited_replay_does_not_conflate_ordered_keyword_inputs(self):
+        first = {'id': 'property', 'input': {'args': [], 'kwargs': {'x': 1, 'y': 2}}}
+        second = {'id': 'property', 'input': {'args': [], 'kwargs': {'y': 2, 'x': 1}}}
+        search = phase('buggy', 'search', 'FAIL', candidates=[first, second])
+        confirmation = {**phase('buggy', 'recheck', 'FAIL'), 'selection': first}
+        plan = {'stage': 'replay_plan', 'version': LIMITED_REPLAY_V1}
+        replay = {**phase('fixed', 'replay'), 'selection': second}
+        explore = phase('fixed', 'explore')
+        self.assertEqual(metrics_from_evidence([search, confirmation, plan, replay, explore]),
+                         {'D': 'UNKNOWN', 'F': 'UNKNOWN'})
+
     def test_incomplete_delivery_blocks_negatives_and_marks_report_intermediate(self):
         queued = {'stage': 'queued', 'settings': {'provenance': {'protocol_version': 'generation-4'}}}
         search = phase('buggy', 'search')

@@ -7,8 +7,7 @@ from pathlib import Path
 from runpy import run_path
 
 from app import observation_delivery
-from app.technical_execution import EARLY_RECHECK_V1, REPLAY_LIMITS
-from app.versioned_run import input_key
+from app.technical_execution import EARLY_RECHECK_V1, REPLAY_LIMITS, replay_input_key
 from reexecute import verified_cases
 
 
@@ -29,13 +28,17 @@ def baseline(evidence, label, row, digest, generation):
             or len(search['candidates']) != summary['search']['findings']
             or search['observation_chain_hash'] != summary['search']['chain_hash']):
         raise ValueError(f'Expected complete first-confirmation evidence and exhausted Buggy budget for {label}')
-    ids = {input_key(case): case['counterexample_id'] for case in search['candidates']}
+    ids = {replay_input_key(case['id'], case['input']): case['counterexample_id'] for case in search['candidates']}
     if len(ids) != len(search['candidates']):
         raise ValueError(f'Duplicate Buggy candidates in {label}')
     budget = settings['budget'] - generation
-    replays = {ids[input_key(phase['selection'])]: phase['result']['status'] for phase in phases
-               if phase['phase'] == 'replay' and phase['result'].get('completed_checks', 0)
-               and phase['result']['status'] in {'PASS', 'FAIL'}}
+    replays = {}
+    for phase in phases:
+        if (phase['phase'] == 'replay' and phase['result'].get('completed_checks', 0)
+                and phase['result']['status'] in {'PASS', 'FAIL'}):
+            selection = phase['selection']
+            key = replay_input_key(selection['id'], selection['input'])
+            replays.setdefault(ids[key], phase['result']['status'])
     return summary, {**search, 'duration': budget}, replays
 
 

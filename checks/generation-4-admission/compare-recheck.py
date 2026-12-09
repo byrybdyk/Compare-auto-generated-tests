@@ -131,7 +131,7 @@ def compare(output, label, defect, code, seeds, generation, order, *, total=120,
     with sqlite3.connect(database) as db:
         evidence = [json.loads(payload) for payload, in db.execute(
             "SELECT payload FROM events WHERE run_id=? AND json_extract(payload, '$.stage') "
-            "IN ('phase_result', 'recheck', 'transfer_incompatible') ORDER BY rowid", (run_id,))]
+            "IN ('phase_result', 'recheck', 'transfer_incompatible', 'replay_plan') ORDER BY rowid", (run_id,))]
     if metrics_from_evidence(evidence) != terminal['metrics']:
         raise ValueError(f'Independent metric mismatch for {label} ({run_id})')
 

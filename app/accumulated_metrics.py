@@ -1,5 +1,6 @@
 """Reconstruct execution-4 outcomes from recorded observations."""
 from app.protocol_v2 import canonical
+from app.technical_execution import LIMITED_REPLAY_V1, replay_input_key
 
 
 def incomplete_delivery(events):
@@ -27,6 +28,11 @@ def incomplete_delivery(events):
 
 
 def metrics_from_evidence(events):
+    limited = any(event['stage'] == 'replay_plan' and event.get('version') == LIMITED_REPLAY_V1 for event in events)
+
+    def input_key(property_id, wire_input):
+        return replay_input_key(property_id, wire_input) if limited else canonical([property_id, wire_input])
+
     phases, checks, confirmations = {}, {}, {}
     replay_attempts = {}
     pending_replays = set()
@@ -56,12 +62,12 @@ def metrics_from_evidence(events):
         if stage == 'phase_started':
             selection = event.get('selection')
             if phase == 'replay' and selection:
-                pending_replays.add((*scope, canonical([selection['id'], selection['input']])))
+                pending_replays.add((*scope, input_key(selection['id'], selection['input'])))
             if phase == 'evaluate':
                 pending_evaluations.add(scope)
             continue
         if stage == 'recheck':
-            key = canonical([event['case_id'], event['input']])
+            key = input_key(event['case_id'], event['input'])
             confirmations.setdefault((*scope, key), set()).add(event['reproduction'])
             continue
         result = event['result']
@@ -71,7 +77,7 @@ def metrics_from_evidence(events):
             pending_evaluations.discard(scope)
             selection = event.get('selection')
             if selection:
-                key = canonical([selection['id'], selection['input']])
+                key = input_key(selection['id'], selection['input'])
                 observed = (*scope, key)
                 status = result.get('status') if result.get('completed_checks', 0) else None
                 confirmation = phase in {'recheck', 'explore_recheck'}
@@ -91,14 +97,14 @@ def metrics_from_evidence(events):
         cases = result.get('case_results', []) if stage == 'phase_result' else [result]
         for case in cases:
             if 'id' in case and 'input' in case:
-                key = canonical([case['id'], case['input']])
+                key = input_key(case['id'], case['input'])
                 checks.setdefault((*scope, key), set()).add(case['status'])
 
     def reproduced(digest, revision, phase, key):
         return confirmations.get((digest, revision, phase, key)) == {'REPRODUCED'}
 
     def keys(result, field, statuses=None):
-        return {canonical([case['id'], case['input']]) for case in result.get(field, [])
+        return {input_key(case['id'], case['input']) for case in result.get(field, [])
                 if 'input' in case and (statuses is None or case['status'] in statuses)}
 
     def usable(result):
