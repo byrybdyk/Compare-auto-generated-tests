@@ -37,6 +37,27 @@ py -3 -B checks/ollama-generation-4/generate.py intervals C Full $model $digest 
 
 Каталог запроса содержит поток ответа, параметры и диагностические события, замеры ресурсов и SHA-256. При успешной валидации сохраняются `checks.py` и остаток `120 − G` для каждой ревизии. Команда прекращает ожидание по дедлайну. После оборванного запроса перед следующим кандидатом проверить остановку обработки по журналу контейнера и `ollama ps`. Если остановку подтвердить не удаётся, перезапустить только тестовый контейнер.
 
+`--fresh-warm` выгружает раннер, затем загружает веса запросом `/api/generate` без промпта. Режим записывает время предзагрузки и сумму `preload_plus_G` отдельно от G запроса. Для независимого контекста терминальный кадр должен показать `prompt_eval_cached_count=0`. Этот замер диагностирует прогретый сервис и не заменяет холодный бюджет.
+
+## Изолированное исполнение
+
+Офлайн-команда `execute.py` принимает каталог запроса с прошедшим валидацию `checks.py` и его SHA-256. Она передаёт исходный артефакт в штатный Runner с `execution-4`, фиксированным seed-планом 63041 и независимым бюджетом `120 − G` для каждой ревизии. Buggy и Fixed остаются в сетевой изоляции штатных evaluator-контейнеров. Команда создаёт компактный результат и полный архив исполнения, сохраняя происхождение Ollama.
+
+```powershell
+docker network create --internal --subnet 10.253.53.0/29 issue53-execution
+docker run -d --name issue53-stage2-runner --network issue53-execution --network-alias runner `
+  --read-only --tmpfs /observations:rw -v /var/run/docker.sock:/var/run/docker.sock `
+  --mount "type=bind,source=$($PWD.Path)/runner,target=/src/runner,readonly" `
+  --mount "type=bind,source=$($PWD.Path)/app,target=/src/app,readonly" gen4-final-51-runner
+docker run --rm --network issue53-execution --tmpfs /data:rw `
+  --mount "type=bind,source=$($PWD.Path),target=/work,readonly" `
+  --mount "type=bind,source=$($PWD.Path)/.scratch/ollama-g4,target=/results" `
+  -e PYTHONPATH=/work gen4-final-51-web python -B `
+  /work/checks/ollama-generation-4/execute.py /work/.scratch/ollama-g4/accepted-request /results/request-execution
+```
+
+Для повторной серии использовать существующую внутреннюю сеть и запустить ранее остановленный Runner. Перед запуском проверить, что закреплённые локальные runtime-образы Buggy и Fixed соответствуют [сборке технических фикстур](../generation-4-admission/build-images.py).
+
 ## Порядок подбора
 
 1. Начать с Qwen3.5 4B Q4_K_M и базового Qwen2.5-Coder 3B. Проверить холодные A/Full и C/Full на `intervals`. При штатном завершении добавить прогретую диагностику и Short. Проверить перспективные конфигурации на `reservations`.
