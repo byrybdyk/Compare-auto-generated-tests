@@ -73,7 +73,9 @@ export function RunJournal({runId}: {runId: string}) {
             setError('');
             setPayload(undefined);
             setSelected(selected === entry.id ? undefined : entry.id);
-          }}>{[entry.id, entry.stage, entry.revision, entry.phase, entry.status].filter(value => value != null).join(' · ')}</button>
+          }}>{[entry.id, entry.stage, entry.revision, entry.phase,
+            entry.status === 'NOT_RECHECKED' && ['counterexample', 'finding', 'exploration_finding'].includes(entry.stage)
+              ? 'NOT_RECHECKED at discovery' : entry.status].filter(value => value != null).join(' · ')}</button>
           {selected === entry.id && (payload !== undefined ? <>
             <pre>{payload.text}</pre>
             {payload.truncated && <a href={`${base}/${entry.id}`} download={`event-${entry.id}.json`}>Download complete event</a>}

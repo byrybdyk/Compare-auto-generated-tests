@@ -48,17 +48,12 @@ def report_run(run, events):
     phases, remaining, failing = report_phases(run.pop('phases'), run['method'])
     run.pop('reproduction')
     evidence = {}
-    rechecks = {}
     for event in events:
         stage = event['stage']
         if event.get('code') and 'artifact_saved' not in evidence:
             evidence['artifact_saved'] = {'code': event['code']}
         if stage in {'context', 'artifact_saved', 'check', 'technical_reexecution', 'completed'}:
             evidence[stage] = monitor_event(event)
-        if stage == 'recheck':
-            status = event.get('reproduction', 'UNKNOWN')
-            key = f"{event.get('revision', 'unknown')} / {status}"
-            rechecks[key] = rechecks.get(key, 0) + 1
         recorded_input = event.get('input')
         if recorded_input is None:
             recorded_input = event.get('arguments')
@@ -73,7 +68,7 @@ def report_run(run, events):
             if phase['result'].get('status') == 'FAIL':
                 failing.append({'revision': phase['revision'], 'input': evidence['check']['check']['arguments']})
                 break
-    run.update(phases=phases, remaining=remaining, evidence=evidence, failing_inputs=failing, rechecks=rechecks)
+    run.update(phases=phases, remaining=remaining, evidence=evidence, failing_inputs=failing)
 
 
 def report_phases(phases, method):

@@ -121,7 +121,14 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
         waits = [event for event in events if event['stage'] == 'quota_wait']
         closed = [event.get('wait_seconds', 0) for event in events if event['stage'] in {'quota_probe', 'quota_wait_closed'}]
         open_wait = (max(0, now - waits[-1]['waiting_since']) if record['status'] == 'WAITING_FOR_QUOTA' and waits else 0)
-        reproduction = [event for event in events if 'reproduction' in event or 'fixed_reproduction' in event]
+        reproduction = []
+        rechecks = defaultdict(int)
+        for event in events:
+            if 'reproduction' in event or 'fixed_reproduction' in event:
+                reproduction.append(event)
+            if event['stage'] == 'recheck':
+                key = f"{event.get('revision', 'unknown')} / {event.get('reproduction', 'UNKNOWN')}"
+                rechecks[key] += 1
         timings = generation_timing(events)
         legacy_generation = [event['generation_seconds'] for event in events if event['stage'] == 'buggy' and 'generation_seconds' in event]
         generation = (sum(attempt['elapsed_seconds'] for attempt in timings) if timings else
@@ -166,7 +173,7 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
                'elapsed_seconds': elapsed,
                'phase_timing_source': timing_source,
                'execution_counters': dict(counts),
-               'phases': phases, 'reproduction': reproduction,
+               'phases': phases, 'reproduction': reproduction, 'rechecks': dict(rechecks),
                'quota': {'interruptions': len(waits), 'wait_seconds': sum(closed) + open_wait,
                          'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits}}
         if include_events:
