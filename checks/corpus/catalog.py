@@ -1,6 +1,7 @@
 """Verify the corpus decision log and report active pair IDs by group."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,7 +16,7 @@ FIELDS = {
 }
 
 
-def validate_catalog(path):
+def validate_catalog(path, *, include_manifests=False):
     path = Path(path).resolve()
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) != {"schema_version", *PURPOSES} or data["schema_version"] != 1:
@@ -51,14 +52,16 @@ def validate_catalog(path):
             validate_manifest(manifest)
             if pair["id"] != defect or pair["purpose"] != purpose:
                 raise ValueError(f"manifest ID or purpose mismatch for {defect} in {group}")
-            active[defect] = pair
+            active[defect] = {
+                **pair, "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+            } if include_manifests else pair
             seen.add(defect)
         for defect, pair in active.items():
             if pair["status"] != "candidate" or "qa" not in pair:
                 raise ValueError(f"active pair {defect} requires a candidate manifest and QA recipe")
             if group == "scientific" and "bugsinpy" not in pair:
                 raise ValueError(f"scientific pair {defect} requires BugsInPy provenance")
-        result[group] = list(active)
+        result[group] = active if include_manifests else list(active)
     return result
 
 

@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import json
 import shutil
 import subprocess
@@ -8,6 +9,119 @@ import unittest
 from pathlib import Path
 
 from checks.ac_analysis import CONDITIONS, analyze
+
+
+def protocol_fixture():
+    classes = {f"fixture-{index:02}": "edge" if index < 15 else "state" for index in range(30)}
+    return {
+        "purpose": "synthetic", "execution_order": "scientific-generation-4-v1",
+        "defect_classes": classes, "session_status": "completed",
+        "runs": [
+            dict(defect=defect, method=method, requirements=requirements, repeat=repeat,
+                 D=int(method == "C" and requirements == "Full" and index < 24),
+                 F=int(index == 0 and repeat == 1), F_all=int(index == 0 and repeat == 1),
+                 quota_affected=False)
+            for index, defect in enumerate(classes)
+            for method, requirements in CONDITIONS for repeat in range(1, 4)
+        ],
+    }
+
+
+class ProtocolAnalysisTests(unittest.TestCase):
+    def test_full_matrix_and_zero_events(self):
+        data = protocol_fixture()
+        result = analyze(data)
+        self.assertEqual(result["matrix"]["observed_runs"], 360)
+        self.assertEqual(result["hypotheses"]["H1"]["statistical_decision"], "confirmed")
+        self.assertEqual(result["hypotheses"]["H2"]["statistical_decision"], "indeterminate")
+        for row in data["runs"]:
+            row.update(F=0, F_all=0)
+        result = analyze(data)
+        self.assertTrue(result["hypotheses"]["H1"]["corpus_threshold_met"])
+        self.assertEqual(result["hypotheses"]["H1"]["statistical_decision"], "indeterminate")
+
+    def test_interim_design_keeps_missing_slots_and_unknown_in_denominators(self):
+        data = protocol_fixture()
+        missing_defect = "fixture-29"
+        data["runs"] = [row for row in data["runs"] if row["defect"] != missing_defect]
+        for row in data["runs"]:
+            if row["defect"] == "fixture-00" and row["method"] == "C" and row["requirements"] == "Full":
+                row.update(D="UNKNOWN", F="UNKNOWN", F_all="UNKNOWN", quota_affected=True)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            analyze(data)
+        result = analyze(data, allow_incomplete=True)
+        self.assertEqual(result["matrix"]["missing_runs"], 12)
+        self.assertEqual(result["hypotheses"]["H1"]["statistical_decision"], "indeterminate")
+        main = result["main"]
+        d = main["conditions"]["C/Full"]["D"]
+        self.assertEqual((d["planned_runs"], d["unknown_runs"], d["defined_runs"]), (90, 6, 84))
+        contrast = main["contrasts"]["C/Full-A/Full"]["D"]
+        self.assertEqual((contrast["lower"], contrast["upper"]), (22 / 30, 25 / 30))
+        filtered = result["excluding_quota"]["conditions"]["C/Full"]["D"]
+        self.assertEqual((filtered["excluded_runs"], filtered["empty_cells"]), (3, 1))
+
+    def test_h1_violation_with_zero_f_and_independent_h2_confirmation(self):
+        data = protocol_fixture()
+        for row in data["runs"]:
+            row.update(
+                D=int(row["method"] == "A" and row["requirements"] == "Full"
+                      and row["defect"] != "fixture-00"),
+                F=0, F_all=0,
+            )
+        result = analyze(data)
+        self.assertEqual(result["hypotheses"]["H1"]["statistical_decision"], "not_confirmed")
+        self.assertEqual(result["hypotheses"]["H2"]["statistical_decision"], "confirmed")
+
+    def test_zero_confirmed_f_with_variable_unknown_does_not_confirm_risk(self):
+        data = protocol_fixture()
+        for row in data["runs"]:
+            value = "UNKNOWN" if row["F"] == 1 else 0
+            row.update(F=value, F_all=value)
+        result = analyze(data)
+        self.assertTrue(result["main"]["conditions"]["C/Full"]["F"]["upper_interval_usable"])
+        self.assertEqual(result["hypotheses"]["H1"]["statistical_decision"], "indeterminate")
+
+    def test_risk_alone_can_violate_h1_with_degenerate_advantage(self):
+        data = protocol_fixture()
+        for row in data["runs"]:
+            is_c_full = (row["method"], row["requirements"]) == ("C", "Full")
+            failure = int(is_c_full and row["defect"] != "fixture-00")
+            row.update(D=int(is_c_full), F=failure, F_all=failure)
+        result = analyze(data)
+        d = result["main"]["contrasts"]["C/Full-A/Full"]["D"]
+        self.assertEqual(d["lower_interval95"], [1, 1])
+        self.assertFalse(d["lower_interval_usable"])
+        h1 = result["hypotheses"]["H1"]
+        self.assertTrue(h1["violated_under_all_unknown_assignments"])
+        self.assertEqual(h1["statistical_decision"], "not_confirmed")
+
+    def test_protocol_csv_and_json_are_reproducible_and_include_phase_coverage(self):
+        data = protocol_fixture()
+        row = next(row for row in data["runs"]
+                   if row["method"] == "C" and row["requirements"] == "Full" and row["F"] == 0)
+        row.update(replay_coverage=dict(saved=6, selected=5, completed=4, omitted=1,
+                                        finding_properties=2, replay_properties=1,
+                                        exploration_properties=3, exploration_checks=16),
+                   replay_completed=False, exploration_completed=True, F_all="UNKNOWN")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, csv_path, json_path = (root / f"report.{suffix}" for suffix in ("input", "csv", "json"))
+            source.write_text(json.dumps(data), encoding="utf-8")
+            command = [sys.executable, "-m", "checks.ac_analysis", str(source),
+                       "--csv", str(csv_path), "--json", str(json_path)]
+            subprocess.check_call(command)
+            first = (csv_path.read_bytes(), json_path.read_bytes())
+            subprocess.check_call(command)
+            self.assertEqual(first, (csv_path.read_bytes(), json_path.read_bytes()))
+            result = json.loads(first[1])
+            coverage = result["main"]["phase_coverage"]["C/Full"]
+            self.assertEqual(coverage["completed_per_selected"], 0.8)
+            self.assertEqual(coverage["completed_per_saved"], 4 / 6)
+            self.assertEqual(coverage["exploration_checks"], 16)
+            self.assertEqual(result["main"]["conditions"]["C/Full"]["F_all"]["unknown_runs"], 1)
+            with csv_path.open(encoding="utf-8", newline="") as file:
+                kinds = {row["kind"] for row in csv.DictReader(file)}
+            self.assertTrue({"matrix", "hypothesis", "phase_coverage"} <= kinds)
 
 
 def fixture():
@@ -102,38 +216,53 @@ class AnalysisTests(unittest.TestCase):
                 analyze(data, confidence=confidence)
 
     def test_scientific_filter_requires_real_provider_experiment_and_catalog_membership(self):
-        data = fixture()
+        data = protocol_fixture()
+        classes = data.pop("defect_classes")
         data["purpose"] = "scientific"
-        admitted = [dict(row, provider="Codex", generation_profile="experiment")
-                    for row in data["runs"] if row["defect"] == "x"]
-        data["runs"] = admitted + [
-            dict(admitted[0], **changes) for changes in (
-                {"provider": "Mock"}, {"provider": None}, {"generation_profile": "pilot"},
-                {"generation_profile": "technical"}, {"generation_profile": None},
-                {"defect": "youtube-dl-1"}, {"defect": "neutral-scale"},
-            )
-        ]
-        with self.assertRaisesRegex(ValueError, "no eligible rows"):
-            analyze(data, draws=20)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             neutral = Path(__file__).resolve().parents[1] / "checks/corpus/fixtures/neutral"
             shutil.copytree(neutral, root / "fixture")
-            manifest = root / "fixture/manifest.json"
-            pair = json.loads(manifest.read_text(encoding="utf-8"))
-            pair.update(id="x", purpose="bugsinpy-candidate", bugsinpy={
-                "project": "test-catalog", "bug_id": 1, "catalog_commit": "a" * 40, "catalog_python": "3.7.17",
-            })
-            manifest.write_text(json.dumps(pair), encoding="utf-8")
+            pair = json.loads((root / "fixture/manifest.json").read_text(encoding="utf-8"))
+            entries, digests = [], {}
+            for index, (defect, name) in enumerate(classes.items(), 1):
+                manifest = root / "fixture" / f"{defect}.json"
+                pair.update(id=defect, defect_class=name, purpose="bugsinpy-candidate", bugsinpy={
+                    "project": "test-catalog", "bug_id": index, "catalog_commit": "a" * 40,
+                    "catalog_python": "3.7.17",
+                })
+                manifest.write_text(json.dumps(pair), encoding="utf-8")
+                digests[defect] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+                entries.append(dict(action="include", id=defect, manifest=f"fixture/{defect}.json",
+                                    reason="Exercise selection with a synthetic catalog"))
             corpus = root / "corpus.json"
             corpus.write_text(json.dumps({
-                "schema_version": 1, "technical": [], "pilot": [],
-                "scientific": [{"action": "include", "id": "x", "manifest": "fixture/manifest.json",
-                                "reason": "Exercise software selection with a synthetic catalog"}],
+                "schema_version": 1, "technical": [], "pilot": [], "scientific": entries,
             }), encoding="utf-8")
-            result = analyze(data, draws=20, corpus=corpus)
-        self.assertEqual(result["selection"]["eligible_runs"], 4)
-        self.assertEqual(result["selection"]["exclusion_counts"], {"provider": 2, "profile": 3, "corpus": 2})
+            data["corpus_sha256"] = digest = hashlib.sha256(corpus.read_bytes()).hexdigest()
+            kwargs = dict(corpus=corpus, frozen_sha256=digest)
+            for row in data["runs"]:
+                row.update(provider="Codex", generation_profile="experiment", protocol_version="generation-4",
+                           execution_order=data["execution_order"], defect_manifest_sha256=digests[row["defect"]])
+            first = data["runs"][0]
+            data["runs"].extend(dict(first, **changes) for changes in (
+                {"provider": "Mock"}, {"generation_profile": "pilot"}, {"generation_profile": "technical"},
+                {"protocol_version": "0.1"}, {"execution_order": None}, {"defect": "youtube-dl-1"},
+            ))
+            result = analyze(data, **kwargs)
+            self.assertEqual(result["selection"]["eligible_runs"], 360)
+            self.assertEqual(result["selection"]["exclusion_counts"], {
+                "provider": 1, "profile": 2, "execution_order": 1, "protocol_version": 1, "corpus": 1,
+            })
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                analyze(data, corpus=corpus, frozen_sha256="0" * 64)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                analyze(dict(data, runs=[*data["runs"], first]), **kwargs)
+            with self.assertRaisesRegex(ValueError, "requires scientific-generation-4-v1"):
+                analyze(dict(data, execution_order=None), **kwargs)
+            first["defect_manifest_sha256"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "pair manifest"):
+                analyze(data, **kwargs)
 
     def test_bootstrap_preserves_paired_differences(self):
         data = fixture()
