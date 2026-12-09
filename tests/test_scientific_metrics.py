@@ -125,6 +125,16 @@ class ScientificMetrics(unittest.TestCase):
         ev.add('generation_stopped', reason='INVALID_RESULT')
         self.assertEqual(ev.outcomes(), {'D': 0, 'F': 'UNKNOWN', 'F_all': 'UNKNOWN'})
 
+    def test_artifact_error_does_not_hide_unverified_exception(self):
+        ev = Evidence('A')
+        ev.add('phase_result', revision='buggy', phase='evaluate',
+               result={'status': 'ARTIFACT_CONTRACT', 'completed_checks': 0,
+                       'counters': {'unexpected_exception_unverified': 1}})
+        ev.phase('fixed', 'evaluate')
+        result = scientific_outcomes(ev.events, 'A', incomplete=False)
+        self.assertEqual(result['metrics'], {'D': 'UNKNOWN', 'F': 0, 'F_all': 0})
+        self.assertIn('UNEXPECTED_EXCEPTION_UNVERIFIED', result['unknown_reasons']['D'])
+
     def test_interrupted_mandatory_recheck_blocks_exploration(self):
         events, calls = [], []
         finding = {**case(1), 'counterexample_id': 'first'}

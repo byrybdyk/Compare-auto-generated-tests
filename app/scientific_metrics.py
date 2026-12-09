@@ -78,7 +78,8 @@ def scientific_outcomes(events, method, *, incomplete):
                     'REPRODUCED' if status == 'FAIL' else 'UNSTABLE' if status == 'PASS' else 'NOT_RECHECKED')
         elif stage in {'phase_result', 'phase_skipped', 'check_result'}:
             result = event['result']
-            if result.get('status') == 'UNEXPECTED_EXCEPTION_UNVERIFIED':
+            if (result.get('status') == 'UNEXPECTED_EXCEPTION_UNVERIFIED'
+                    or result.get('counters', {}).get('unexpected_exception_unverified')):
                 ambiguous_exception.add(revision)
             if stage != 'check_result':
                 at_budget = result.get('stop_reason') == 'BUDGET_EXHAUSTED' or result.get('status') == 'TIMEOUT'
@@ -162,6 +163,7 @@ def scientific_outcomes(events, method, *, incomplete):
          and (method == 'A' or replay_complete) else 'UNKNOWN')
     F_all = F if F != 0 or len(passed) == len(findings) else 'UNKNOWN'
     model_failure = (not buggy.get('completed_checks')
+                     and 'buggy' not in ambiguous_exception
                      and buggy.get('status') in {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'})
     def ended(result):
         return (usable(result) and (result.get('complete') or result.get('status') == 'TIMEOUT')

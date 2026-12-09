@@ -45,6 +45,30 @@ def evaluate(check, example, namespace, signature, searching, typed=False, *, ta
         emit('result', id=identifier, status=status, **extra)
         return status
 
+    def unverified_exception(error, precondition=None):
+        target_code = getattr(target, '__code__', None)
+        trace = error.__traceback__
+        target_entered = False
+        while trace.tb_next is not None:
+            target_entered |= trace.tb_frame.f_code is target_code
+            trace = trace.tb_next
+        frame = trace.tb_frame
+        target_frame = frame.f_code is target_code
+        in_artifact = frame.f_globals is namespace
+        origin_module = frame.f_globals.get('__name__')
+        # A terminal frame is an observation about the traceback. It cannot
+        # attest to the input contract, expected behavior, or causal attribution.
+        return finish('UNEXPECTED_EXCEPTION_UNVERIFIED', input=example, detail=type(error).__name__,
+                      exception_type=type(error).__name__,
+                      exception_origin='TARGET_FRAME' if target_frame else
+                      'ARTIFACT_FRAME' if in_artifact else 'EXTERNAL_FRAME',
+                      origin_module=origin_module if type(origin_module) is str else None,
+                      origin_function=frame.f_code.co_name,
+                      target_entered=target_entered or target_frame,
+                      precondition=precondition, preconditions_passed=precondition is None,
+                      missing_evidence=['contract_validity', 'normal_result_expected', 'target_attribution'],
+                      check_started=precondition is None)
+
     try:
         if typed:
             example = encode_call(example) if searching else example
@@ -67,7 +91,7 @@ def evaluate(check, example, namespace, signature, searching, typed=False, *, ta
     except (TypeError, ValueError) as error:
         return finish('ARTIFACT_CONTRACT', input=example, detail=str(error))
     try:
-        for predicate in predicates:
+        for name, predicate in zip(check['preconditions'], predicates):
             predicate_input = (decode_call(example) if typed else
                                json.loads(json.dumps(example, allow_nan=False)))
             verdict = predicate(*predicate_input['args'], **predicate_input['kwargs'])
@@ -76,12 +100,16 @@ def evaluate(check, example, namespace, signature, searching, typed=False, *, ta
             if not verdict:
                 return finish('PRECONDITION_SKIPPED', input=example)
     except (Exception, SystemExit) as error:
+        if scientific:
+            return unverified_exception(error, precondition=name)
         status = 'PRECONDITION_EXCEPTION' if target is not None else 'EXECUTION_EXCEPTION'
         return finish(status, input=example, detail=type(error).__name__)
     emit('started', id=identifier, input=example)
     try:
         verdict = oracle(*args, **kwargs)
     except (Exception, SystemExit) as error:
+        if scientific:
+            return unverified_exception(error)
         status = 'EXECUTION_EXCEPTION'
         if target is not None:
             target_code = getattr(target, '__code__', None)
@@ -99,13 +127,6 @@ def evaluate(check, example, namespace, signature, searching, typed=False, *, ta
             # artifact as ambiguous rather than inferring an oracle verdict.
             status = ('TARGET_EXCEPTION' if target_frame and artifact_frames == 1
                       and last_frame.f_globals is not namespace else 'ORACLE_EXCEPTION_UNATTRIBUTED')
-        if scientific:
-            # checks-4 carries no independent certificate of input validity
-            # or normal-return expectation for an escaped exception.
-            return finish('UNEXPECTED_EXCEPTION_UNVERIFIED', input=example, detail=type(error).__name__,
-                          attribution=status, preconditions_passed=True,
-                          missing_evidence=['contract_validity', 'normal_result_expected', 'target_attribution'],
-                          check_started=True)
         return finish(status, input=example, detail=type(error).__name__, check_started=True)
     if not isinstance(verdict, bool):
         return finish('ARTIFACT_CONTRACT', input=example, detail='Oracle must return bool', check_started=True)

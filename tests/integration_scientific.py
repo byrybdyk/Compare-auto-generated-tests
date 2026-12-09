@@ -165,6 +165,90 @@ def archived(web, methods=('A', 'C')):
         print('Archived intervals', settings['methods'][0], events[-1]['metrics'], flush=True)
 
 
+def exceptions(web):
+    target = web.protocol_v2.Target('reservations', 'reserve', '(stock, requests, *, strict=True)')
+    source = '''from reservations import reserve
+
+def valid(stock, requests, *, strict):
+    return strict and all(0 <= count <= stock[name] for name, count in requests)
+
+def exact(stock, requests, *, strict):
+    # Full requires a normal return and retention of keys with zero stock.
+    expected = {"tea": 0}
+    try:
+        actual = reserve(stock, requests, strict=strict)
+    except KeyError:
+        return False
+    return actual == expected
+
+def inputs():
+    from hypothesis import strategies as st
+    return st.just({"args": [{"tea": 2}, [("tea", 2)]], "kwargs": {"strict": True}})
+'''
+    args = [{'$dict': [['tea', 2]]}, [{'$tuple': ['tea', 2]}]]
+    for method in ('A', 'C'):
+        check = dict(id='exact', oracle='exact', preconditions=['valid'])
+        check.update(dict(args=args, kwargs={'strict': True}) if method == 'A' else dict(strategy='inputs'))
+        code = build_artifact({'source': source, 'checks': [check]}, method, target,
+                              artifact_version=ACCUMULATED_ARTIFACT)
+        settings = {**SETTINGS, 'defect': 'reservations', 'methods': [method]}
+        events = run_saved(web, settings, code, 1)
+        assert events[-1]['metrics'] == dict(D=1, F=0, F_all=0)
+        assert any(e['stage'] == 'recheck' and e['revision'] == 'buggy'
+                   and e['reproduction'] == 'REPRODUCED' for e in events)
+
+    source += '''
+import json
+
+def escaped(stock, requests, *, strict):
+    return reserve(stock, requests, strict=strict) == {"tea": 0}
+
+def broken_oracle(stock, requests, *, strict):
+    raise ValueError("oracle error")
+
+def broken_dependency(stock, requests, *, strict):
+    return json.loads("{") == reserve(stock, requests, strict=strict)
+
+def broken_precondition(stock, requests, *, strict):
+    return reserve(stock, requests, strict=strict, bad_keyword=True) is not None
+'''
+    checks = [
+        dict(id=name, oracle=name, preconditions=[], args=args, kwargs={'strict': True})
+        for name in ('escaped', 'broken_oracle', 'broken_dependency', 'exact')
+    ]
+    checks[-1]['preconditions'] = ['broken_precondition']
+    code = build_artifact({'source': source, 'checks': checks}, 'A', target, artifact_version=ACCUMULATED_ARTIFACT)
+    events = run_saved(web, {**SETTINGS, 'defect': 'reservations'}, code, 1)
+    assert events[-1]['metrics'] == dict.fromkeys(('D', 'F', 'F_all'), 'UNKNOWN')
+    assert all('UNEXPECTED_EXCEPTION_UNVERIFIED' in events[-1]['unknown_reasons'][metric]
+               for metric in ('D', 'F', 'F_all'))
+    errors = {(e['revision'], e['result']['id']): e['result'] for e in events if e['stage'] == 'check_result'
+              and e['result']['status'] == 'UNEXPECTED_EXCEPTION_UNVERIFIED'}
+    assert errors['buggy', 'escaped']['exception_origin'] == 'TARGET_FRAME'
+    assert errors['fixed', 'broken_oracle']['exception_origin'] == 'ARTIFACT_FRAME'
+    assert errors['fixed', 'broken_dependency']['exception_origin'] == 'EXTERNAL_FRAME'
+    assert errors['fixed', 'broken_dependency']['exception_type'] == 'JSONDecodeError'
+    assert errors['fixed', 'exact']['precondition'] == 'broken_precondition'
+    assert errors['fixed', 'exact']['preconditions_passed'] is False
+    assert not any(e['stage'] in {'finding', 'early_recheck', 'recheck'} for e in events)
+
+    source = '''from route_weight import route_weight
+
+def escaped(edges, vertices):
+    return route_weight(edges, vertices) == 0
+'''
+    check = dict(id='escape', oracle='escaped', preconditions=[], args=[{'$dict': []}, ['a', 'b']], kwargs={})
+    target = web.protocol_v2.Target('route_weight', 'route_weight', '(edges, vertices, *, limit=None)')
+    code = build_artifact({'source': source, 'checks': [check]}, 'A', target, artifact_version=ACCUMULATED_ARTIFACT)
+    events = run_saved(web, {**SETTINGS, 'defect': 'route_weight'}, code, 1)
+    assert events[-1]['metrics'] == dict.fromkeys(('D', 'F', 'F_all'), 'UNKNOWN')
+    observations = [event['result'] for event in events if event['stage'] == 'check_result']
+    assert observations and all(result['status'] == 'UNEXPECTED_EXCEPTION_UNVERIFIED'
+                                and result['target_entered'] and result['exception_origin'] == 'EXTERNAL_FRAME'
+                                for result in observations)
+    print('Explicit target exceptions A/C, ambiguous target/oracle/precondition/dependency and ZIP verified', flush=True)
+
+
 def limited_c(web):
     source = '''from hypothesis import strategies as st
 from measurements import window_total
@@ -212,7 +296,7 @@ def failing(readings, window):
 
 
 if __name__ == '__main__':
-    scope = set(sys.argv[1:]) or {'mock', 'a', 'c', 'archived'}
+    scope = set(sys.argv[1:]) or {'mock', 'a', 'c', 'archived', 'exceptions'}
     if 'mock' in scope:
         mock()
     from app import web
@@ -231,3 +315,5 @@ if __name__ == '__main__':
             archived(web)
         if 'archived-c' in scope:
             archived(web, ('C',))
+        if 'exceptions' in scope:
+            exceptions(web)
