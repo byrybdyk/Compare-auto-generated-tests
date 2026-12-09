@@ -6,6 +6,7 @@ from time import monotonic
 from app.protocol_v2 import (ACCUMULATED_EXECUTION, ACCUMULATED_PROTOCOL, CLASSIFICATION_VERSION,
                              TYPED_EXECUTION, TYPED_PROTOCOL, canonical)
 from app.technical_execution import EARLY_RECHECK_V1, LIMITED_REPLAY_V1, REPLAY_LIMITS, replay_input_key
+from app.technical_execution import SCIENTIFIC_REPLAY_LIMIT, SCIENTIFIC_V1
 
 DEFINITE_MODEL_FAILURES = {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'}
 SUBSTANTIVE = {'PASS', 'FAIL'}
@@ -44,6 +45,10 @@ class Evaluation:
         self.observation_delivery_incomplete = False
         self.execution_order = execution_order
         self.replay_limit = replay_limit
+        self.scientific = execution_order == SCIENTIFIC_V1
+        self.reproductions = {}
+        if self.scientific:
+            self.classification = SCIENTIFIC_V1
 
     def phase(self, revision, phase, case=None):
         start = monotonic()
@@ -55,7 +60,11 @@ class Evaluation:
                 self.deadlines[revision] = start + left
         if left <= 0:
             self.budgets[revision] = 0
-            return {'status': 'NOT_RUN', 'stop_reason': 'BUDGET_EXHAUSTED', 'completed_checks': 0}
+            result = {'status': 'NOT_RUN', 'stop_reason': 'BUDGET_EXHAUSTED', 'completed_checks': 0}
+            if self.scientific:
+                self.publish({'stage': 'phase_skipped', 'revision': revision, 'phase': phase, 'selection': case,
+                              'artifact_sha256': self.digest, 'result': result})
+            return result
         result = self.execute(revision, self.code, self.digest, left, phase, case)
         if self.accumulated and result.get('observation_delivery_incomplete'):
             self.observation_delivery_incomplete = True
@@ -67,6 +76,8 @@ class Evaluation:
         return result
 
     def checkpoint(self):
+        if self.scientific:
+            return
         self.publish({'stage': 'outcome_checkpoint', 'classification_version': self.classification,
                       'outcomes': dict(self.outcomes)})
 
@@ -76,12 +87,15 @@ class Evaluation:
             interrupted = True
         else:
             result = observed if observed is not None else self.phase(revision, phase, selection(case))
-            interrupted = result['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
+            interrupted = (result['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
+                           or self.scientific and check_status(result) is None)
             status = ('REPRODUCED' if check_status(result) == 'FAIL' else
                       'NOT_RECHECKED' if (interrupted if self.accumulated else result['status'] == 'TIMEOUT')
                       else 'UNSTABLE')
         if self.accumulated and revision == 'fixed' and phase == 'replay':
             self.fixed_replay_recheck_interrupted |= interrupted
+        if self.scientific:
+            self.reproductions[revision, replay_input_key(case['id'], case['input'])] = status
         self.publish({'stage': 'recheck', 'revision': revision, 'phase': phase, 'case_id': case['id'],
                       'input': case['input'], 'arguments': case['input']['args'],
                       'artifact_sha256': self.digest, 'reproduction': status,
@@ -90,7 +104,7 @@ class Evaluation:
 
     def confirmations(self, revision, source, phase):
         early = {}
-        if self.execution_order == EARLY_RECHECK_V1:
+        if self.execution_order in {EARLY_RECHECK_V1, SCIENTIFIC_V1}:
             early = {item['counterexample_id']: item['result'] for item in source.get('early_rechecks', [])}
         for case in source.get('candidates', []):
             yield case, self.confirmed(revision, case, phase, observed=early.get(case.get('counterexample_id')))
@@ -107,7 +121,11 @@ class Evaluation:
                        if case.get('status') in SUBSTANTIVE and 'input' in case}
         candidates = [case for case in buggy_cases.values() if case['status'] == 'FAIL']
         reliable = set()
-        for case in candidates:
+        if self.scientific:
+            for case, reproduced in self.confirmations('buggy', buggy, 'recheck'):
+                if reproduced:
+                    reliable.add(input_key(case))
+        for case in [] if self.scientific else candidates:
             self.publish({'stage': 'finding', 'revision': 'buggy', 'case_id': case['id'],
                           'input': case['input'], 'artifact_sha256': self.digest})
             if self.confirmed('buggy', case):
@@ -126,10 +144,17 @@ class Evaluation:
             elif key not in reliable or outcome.get('status') not in SUBSTANTIVE:
                 pending = True
         uncertain_fixed = False
+        if self.scientific:
+            for _, reproduced in self.confirmations('fixed', fixed, 'recheck'):
+                if reproduced:
+                    self.outcomes['F'] = 1
+                    self.checkpoint()
+                else:
+                    uncertain_fixed = True
         for key, case in fixed_cases.items():
             if key in buggy_cases:
                 self.tag_transfer(case, case)
-            if case['status'] == 'FAIL':
+            if case['status'] == 'FAIL' and not self.scientific:
                 self.publish({'stage': 'finding', 'revision': 'fixed', 'case_id': case['id'],
                               'input': case['input'], 'artifact_sha256': self.digest})
                 if self.confirmed('fixed', case):
@@ -151,7 +176,7 @@ class Evaluation:
         return {'buggy': buggy, 'fixed': fixed, 'execution_completed': fixed_complete, 'reason': reason}
 
     def plan_replay(self, confirmed):
-        counts, selected, seen = Counter(), [], set()
+        counts, selected, omitted, seen = Counter(), [], [], set()
         for case, reproduced in confirmed:
             key = replay_input_key(case['id'], case['input'])
             if key in seen:
@@ -160,11 +185,20 @@ class Evaluation:
             if counts[case['id']] < self.replay_limit:
                 selected.append((case, reproduced))
                 counts[case['id']] += 1
-        plan = {'stage': 'replay_plan', 'version': LIMITED_REPLAY_V1, 'limit_per_property': self.replay_limit,
+            else:
+                omitted.append(case)
+        plan = {'stage': 'replay_plan', 'version': SCIENTIFIC_V1 if self.scientific else LIMITED_REPLAY_V1,
+                'limit_per_property': self.replay_limit,
                 'artifact_sha256': self.digest, 'unique_findings': len(seen),
                 'omitted': len(seen) - len(selected),
                 'selected': [{'counterexample_id': case['counterexample_id'], **selection(case)}
                              for case, _ in selected]}
+        if self.scientific:
+            def describe(case):
+                return {**case, 'reproduction': self.reproductions['buggy', replay_input_key(case['id'], case['input'])]}
+
+            plan.update(selected=[describe(case) for case, _ in selected],
+                        omitted_findings=[describe(case) for case in omitted])
         self.publish(plan)
         return selected, plan
 
@@ -178,7 +212,7 @@ class Evaluation:
         buggy_confirmations = list(self.confirmations('buggy', buggy, 'recheck')) if self.typed else [
             (case, None) for case in candidates
         ]
-        if self.execution_order == EARLY_RECHECK_V1:
+        if self.execution_order in {EARLY_RECHECK_V1, SCIENTIFIC_V1}:
             buggy_confirmations.sort(key=lambda item: not item[1])
         plan = None
         if self.replay_limit is not None:
@@ -189,6 +223,8 @@ class Evaluation:
             reliable = confirmation if self.typed else self.confirmed('buggy', case)
             replay = self.phase('fixed', 'replay', selection(case))
             replay_interrupted |= replay['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
+            if self.scientific:
+                replay_interrupted |= check_status(replay) is None
             self.tag_transfer(replay, case)
             outcome = check_status(replay)
             fixed_failure = outcome == 'FAIL' and not self.typed and self.confirmed('fixed', case, 'replay')
@@ -212,6 +248,9 @@ class Evaluation:
         explore = ({'status': 'NOT_RUN', 'stop_reason': 'REPLAY_INCOMPLETE', 'completed_checks': 0}
                    if self.accumulated and (replay_interrupted or self.fixed_replay_recheck_interrupted)
                    else self.phase('fixed', 'explore'))
+        if self.scientific and explore.get('stop_reason') == 'REPLAY_INCOMPLETE':
+            self.publish({'stage': 'phase_skipped', 'revision': 'fixed', 'phase': 'explore',
+                          'artifact_sha256': self.digest, 'result': explore})
         unstable = False
         for case, reproduced in self.confirmations('fixed', explore, 'explore_recheck'):
             if reproduced:
@@ -244,20 +283,28 @@ class Evaluation:
 
 
 def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None, execution_order=None,
-                  replay_limit=None):
-    if execution_order is not None and (
+                  replay_limit=None, summarize_evidence=None):
+    scientific = execution_order == SCIENTIFIC_V1
+    if scientific:
+        if (protocol != ACCUMULATED_PROTOCOL or method not in {'A', 'C'} or budget != 120
+                or replay_limit is not None or summarize_evidence is None):
+            raise ValueError('Scientific generation-4 requires A/C and the approved 120-second budget')
+        replay_limit = SCIENTIFIC_REPLAY_LIMIT if method == 'C' else None
+        publish({'stage': 'scientific_profile', 'version': SCIENTIFIC_V1, 'method': method})
+    if not scientific and execution_order is not None and (
         execution_order != EARLY_RECHECK_V1 or protocol != ACCUMULATED_PROTOCOL or method != 'C'
     ):
         raise ValueError('Unsupported technical execution order')
-    if replay_limit is not None and (execution_order != EARLY_RECHECK_V1 or type(replay_limit) is not int
+    if not scientific and replay_limit is not None and (execution_order != EARLY_RECHECK_V1 or type(replay_limit) is not int
                                      or replay_limit not in REPLAY_LIMITS):
         raise ValueError('Unsupported technical Replay limit')
     publish({'stage': 'generation', 'budget': budget})
     code, used = generate(context, budget)
-    classification = CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
+    classification = SCIENTIFIC_V1 if scientific else CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
     if used >= budget:
         publish({'stage': 'completed', 'reason': 'BUDGET_EXHAUSTED',
-                 'classification_version': classification, 'metrics': {'D': 0, 'F': 'UNKNOWN'}})
+                 'classification_version': classification, 'metrics': {'D': 0, 'F': 'UNKNOWN'},
+                 **(summarize_evidence() if scientific else {})})
         return
     lifecycle = Evaluation(budget - used, execute, publish, code, protocol, execution_order=execution_order,
                            replay_limit=replay_limit)
@@ -268,4 +315,5 @@ def run_versioned(method, context, budget, generate, execute, publish, *, protoc
     lifecycle.checkpoint()
     publish({'stage': 'completed', 'artifact_sha256': lifecycle.digest,
              **({'execution_order': execution_order} if execution_order is not None else {}),
-             'classification_version': classification, 'metrics': lifecycle.outcomes, **result})
+             'classification_version': classification, 'metrics': lifecycle.outcomes, **result,
+             **(summarize_evidence() if scientific else {})})

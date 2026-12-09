@@ -42,6 +42,9 @@ from app import protocol_v2
 from app.protocol_v2 import ARTIFACT_VERSION, CLASSIFICATION_VERSION, PROMPT_VERSION, VERSION as GENERATION_PROTOCOL
 from app.seed_plan import VERSION as SEED_VERSION
 from app.versioned_run import run_versioned
+from app.technical_execution import SCIENTIFIC_V1
+from app.accumulated_metrics import incomplete_delivery
+from app.scientific_metrics import scientific_outcomes
 
 DATABASE = Path("/data/runs.sqlite")
 ACTIVE_GENERATIONS: dict[str, threading.Event] = {}
@@ -115,6 +118,7 @@ class RunSettings(BaseModel, extra="forbid"):
     master_seed: int = Field(default=42, ge=0, le=2**31 - 1)
     queue_order: Literal['sequential', 'randomized'] = 'sequential'
     generation_profile: Literal['technical', 'pilot', 'experiment'] = 'experiment'
+    execution_order: Literal[SCIENTIFIC_V1] | None = None
     seeds: dict[str, int] = Field(default_factory=dict)
     repeat_index: int | None = None
     planned_position: int | None = None
@@ -129,6 +133,15 @@ class RunSettings(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
+        if self.execution_order == SCIENTIFIC_V1 and (
+            self.provider != 'Mock' or self.budget != 120
+            or self.defect not in {'synthetic-typed', *admission_fixtures.FIXTURES}
+        ):
+            raise ValueError('Scientific execution is limited to generation-4 Mock until #44 and #34')
+        if self.execution_order == SCIENTIFIC_V1 and self.defect in admission_fixtures.FIXTURES:
+            if self.generation_profile != 'technical' or self.scenario != 'success':
+                raise ValueError('Archived scientific-profile verification requires technical Mock settings')
+            return self
         if self.defect in admission_fixtures.FIXTURES:
             series = admission_fixtures.FIXTURES[self.defect]
             if (self.provider != 'Codex' or self.generation_profile != 'technical'
@@ -167,13 +180,17 @@ def save(run_id: str, event: Event, *, observation=False) -> None:
 
 def journal_event(candidate, phase, revision, digest):
     base = {'revision': revision, 'phase': phase, 'artifact_sha256': digest}
+    if 'early_recheck' in candidate:
+        return {**base, 'stage': 'early_recheck', 'counterexample_id': candidate['counterexample_id'],
+                **candidate['early_recheck']}
     if 'check_result' in candidate:
         return {**base, 'stage': 'check_result', 'result': candidate['check_result']}
     if 'property_progress' in candidate:
         return {**base, 'stage': 'property_progress', 'property': candidate['property_progress']}
-    return {**candidate, **base, 'stage': 'counterexample' if phase == 'search' else 'exploration_finding',
+    return {**candidate, **base, 'stage': {'search': 'counterexample', 'explore': 'exploration_finding',
+                                          'evaluate': 'finding'}[phase],
             'arguments': candidate['input']['args'], 'case_id': candidate['id'],
-            'reason': 'ORACLE_REJECTED', 'detected_at': datetime.now(timezone.utc).isoformat()}
+            'reason': candidate.get('reason', 'ORACLE_REJECTED'), 'detected_at': datetime.now(timezone.utc).isoformat()}
 
 
 def run_fixture(
@@ -185,6 +202,10 @@ def run_fixture(
     protocol = settings.provenance.get('protocol_version')
     versioned = protocol in protocol_v2.SUPPORTED_PROTOCOLS
     accumulated = protocol == protocol_v2.ACCUMULATED_PROTOCOL
+    scientific = settings.execution_order == SCIENTIFIC_V1
+    if scientific and not (accumulated and settings.provider == 'Mock'
+                           and (settings.defect == 'synthetic-typed' or archived_artifact is not None)):
+        raise ValueError('Scientific execution requires the generation-4 Mock runtime')
 
     def require_active():
         if run_queue.cancelled(DATABASE, run_id):
@@ -274,8 +295,9 @@ def run_fixture(
             evaluations[revision] = evaluations.get(revision, 0) + 1
         recorded_phase = 'recheck' if phase == 'evaluate' and evaluations[revision] > 1 else phase
         streaming = accumulated or phase in {"search", "explore"}
-        delivery_id = uuid4().hex if accumulated and phase in {"search", "explore"} else None
+        delivery_id = uuid4().hex if scientific or accumulated and phase in {"search", "explore"} else None
         findings = []
+        early_rechecks = []
         request = Request(
             "http://runner:8000/jobs/search" if streaming else "http://runner:8000/jobs",
             data=json.dumps({
@@ -283,6 +305,7 @@ def run_fixture(
                 "environment": "python-3.7" if settings.defect != "score-fixture" else "python-3.12",
                 "code": code, "budget": budget, "artifact_sha256": digest,
                 "phase": phase, "arguments": arguments if not versioned else None,
+                **({'execution_order': SCIENTIFIC_V1} if scientific else {}),
                 **({'protocol': protocol, 'selection': arguments,
                     'hypothesis_seed': settings.seeds['hypothesis_search' if revision == 'buggy'
                                                       else 'hypothesis_explore']} if versioned else {}),
@@ -316,8 +339,11 @@ def run_fixture(
                 event = journal_event(candidate, phase, revision, digest)
                 if event['stage'] == 'check_result':
                     received_checks += event['result']['status'] in {'PASS', 'FAIL'}
-                elif event['stage'] in {'counterexample', 'exploration_finding'}:
+                elif event['stage'] in {'counterexample', 'exploration_finding', 'finding'}:
                     findings.append(candidate)
+                elif event['stage'] == 'early_recheck':
+                    early_rechecks.append({'counterexample_id': candidate['counterexample_id'],
+                                           **candidate['early_recheck']})
                 return event
 
             def summarize(result, written, transfer_seconds):
@@ -326,6 +352,7 @@ def run_fixture(
                               or result.get('counters', {}).get('counterexamples', 0) != len(findings)
                               or result.get('status') == 'INFRASTRUCTURE_ERROR')
                 return phase_result({**result, 'candidates': findings, 'streamed': True,
+                                     **({'early_rechecks': early_rechecks} if scientific else {}),
                                      'observation_delivery_incomplete': incomplete,
                                      'runner_observations': written, 'delivered_observations': written,
                                      'observation_transfer_seconds': transfer_seconds})
@@ -386,6 +413,11 @@ def run_fixture(
             failure.update(observation_delivery_incomplete=True, completed_checks=received_checks)
         return retain_phase({**failure, "candidates": findings, "streamed": True} if streaming else failure)
 
+    def summarize_evidence():
+        with sqlite3.connect(DATABASE) as db:
+            evidence = ReportEvents(db, run_id).for_report()
+            return scientific_outcomes(evidence, settings.methods[0], incomplete=incomplete_delivery(evidence))
+
     def publish(event: Event) -> None:
         require_active()
         if check is not None and event["stage"] in {"finding", "counterexample", "exploration_finding", "recheck"}:
@@ -400,7 +432,9 @@ def run_fixture(
                        'requirements': accumulated_fixture.REQUIREMENTS,
                        'interface': vars(accumulated_fixture.TARGET)}
         publish({'stage': 'context', **context})
-        run_versioned(settings.methods[0], context, settings.budget, generate, execute, publish, protocol=protocol)
+        run_versioned(settings.methods[0], context, settings.budget, generate, execute, publish,
+                      protocol=protocol, execution_order=settings.execution_order,
+                      summarize_evidence=summarize_evidence if scientific else None)
     elif settings.defect == "youtube-dl-1":
         buggy_code = Path("/pilot/buggy-context.txt").read_text(encoding="utf-8")
         requirements = (Path("/pilot") / f"{settings.requirements[0].lower()}.txt").read_text(encoding="utf-8")
@@ -729,7 +763,11 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
     if app.state.queue_worker.done():
         raise HTTPException(status_code=503, detail="Queue worker unavailable")
     configuration = settings.model_dump()
+    if settings.execution_order is None:
+        configuration.pop('execution_order')
     admission = settings.defect in admission_fixtures.FIXTURES
+    if settings.execution_order == SCIENTIFIC_V1 and admission:
+        raise HTTPException(status_code=403, detail='SCIENTIFIC_ARCHIVE_REEXECUTION_ONLY')
     if admission:
         if x_benchmark_intent != 'generation-4-admission':
             raise HTTPException(status_code=403, detail='ADMISSION_INTENT_REQUIRED')
@@ -744,6 +782,8 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
         configuration['provenance'] = ollama_provenance(settings.generation_profile)
     elif settings.defect == 'synthetic-typed':
         configuration['provenance'] = accumulated_fixture.PROVENANCE
+        if settings.execution_order == SCIENTIFIC_V1:
+            configuration['provenance'] = {**configuration['provenance'], 'classification_version': SCIENTIFIC_V1}
     else:
         configuration['provenance'] = {}
     session_id, ids = run_queue.enqueue(DATABASE, configuration)
@@ -828,10 +868,15 @@ def write_session_zip(archive, primary, report, db):
     add_json('session.json', {'id': session_id, 'summary': primary['summary'], 'runs': primary['records']})
     table = io.StringIO(newline='')
     writer = csv.writer(table)
-    writer.writerow(['run_id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started', 'D', 'F', 'attempts', 'generation_seconds', 'phase_seconds', 'elapsed_seconds', 'quota_interruptions', 'quota_wait_seconds'])
+    include_f_all = any('F_all' in row['metrics'] for row in report['runs'])
+    writer.writerow(['run_id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started', 'D', 'F',
+                     *(['F_all'] if include_f_all else []), 'attempts', 'generation_seconds', 'phase_seconds',
+                     'elapsed_seconds', 'quota_interruptions', 'quota_wait_seconds'])
     for row in report['runs']:
         writer.writerow([row[key] for key in ['id', 'provider', 'model', 'digest', 'defect', 'method', 'requirements', 'status', 'started']] +
-                        [row['metrics']['D'], row['metrics']['F'], row['attempts'], row['generation_seconds'], row['phase_seconds'], row['elapsed_seconds'], row['quota']['interruptions'], row['quota']['wait_seconds']])
+                        [row['metrics']['D'], row['metrics']['F'], *([row['metrics'].get('F_all')] if include_f_all else []),
+                         row['attempts'], row['generation_seconds'], row['phase_seconds'], row['elapsed_seconds'],
+                         row['quota']['interruptions'], row['quota']['wait_seconds']])
     files['runs.csv'] = table.getvalue().encode()
     if protocol_v2.ACCUMULATED_PROTOCOL in protocols:
         table = io.StringIO(newline='')
@@ -850,7 +895,8 @@ def write_session_zip(archive, primary, report, db):
         files['diagnostics.csv'] = table.getvalue().encode()
     # Standalone standard-library analysis of saved primary data. It never
     # imports or executes generated test artifacts or contacts a provider.
-    for name in ['reporting', 'run_queue', 'method_a', 'protocol_v2', 'argument_wire', 'accumulated_metrics']:
+    for name in ['reporting', 'run_queue', 'method_a', 'protocol_v2', 'argument_wire', 'accumulated_metrics',
+                 'technical_execution', 'scientific_metrics']:
         files[f'analysis/app/{name}.py'] = Path(__file__).with_name(name + '.py').read_bytes()
     for path in Path(__file__).parent.glob('*.py'):
         files['source/app/' + path.name] = path.read_bytes()
@@ -941,7 +987,7 @@ def monitor(run_id: str, compact: bool = False):
         ) ORDER BY id''', (run_id,)).fetchall()
         markers = db.execute(f"""SELECT id,payload FROM events WHERE id IN (
             SELECT max(id) FROM events WHERE run_id=? AND {MONITOR_STAGE} IN
-            ('generation','attempt_started','artifact_saved','generation_stopped','phase_started','phase_result',
+            ('generation','attempt_started','artifact_saved','generation_stopped','phase_started','phase_result','scientific_profile',
              'transfer_incompatible','technical_reexecution','outcome_checkpoint','provider_paused')
             GROUP BY {MONITOR_STAGE}, json_extract(payload,'$.revision')
         )""", (run_id,)).fetchall() if compact else []
@@ -1048,6 +1094,7 @@ def export(run_id: str):
     archive = io.BytesIO()
     metrics = terminal["metrics"]
     provider = events[0].get("provider", "Mock")
+    f_all = 'F_all' in metrics
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps({
             "format_version": 1, "application_version": "0.1",
@@ -1062,8 +1109,8 @@ def export(run_id: str):
             bundle.writestr("checks.py", checks)
         table = io.StringIO(newline="")
         writer = csv.writer(table)
-        writer.writerow(["run_id", "provider", "D", "F"])
-        writer.writerow([run_id, provider, metrics["D"], metrics["F"]])
+        writer.writerow(["run_id", "provider", "D", "F", *(["F_all"] if f_all else [])])
+        writer.writerow([run_id, provider, metrics["D"], metrics["F"], *([metrics["F_all"]] if f_all else [])])
         bundle.writestr("runs.csv", table.getvalue())
     return Response(archive.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{run_id}.zip"'})

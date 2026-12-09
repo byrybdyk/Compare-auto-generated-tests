@@ -152,6 +152,10 @@ def running_ids(path):
 
 def preserved_metrics(events):
     from app.method_a import pair_metrics
+    from app.accumulated_metrics import incomplete_delivery
+    from app.scientific_metrics import scientific_method, scientific_outcomes
+    if method := scientific_method(events):
+        return scientific_outcomes(events, method, incomplete=incomplete_delivery(events))['metrics']
     metrics = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
     accumulated = any(event.get('settings', {}).get('provenance', {}).get('protocol_version') == ACCUMULATED_PROTOCOL
                       or event.get('classification_version') == ACCUMULATED_EXECUTION for event in events)

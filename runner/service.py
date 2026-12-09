@@ -22,7 +22,7 @@ from app.protocol_v2 import (ACCUMULATED_PROTOCOL, ACCUMULATED_MAX_ARTIFACT_BYTE
 from runner.check_trace import CheckTrace
 from runner.observation_journal import ObservationJournal
 from runner.deadline import WATCHDOG
-from app.technical_execution import EARLY_RECHECK_V1
+from app.technical_execution import EARLY_RECHECK_V1, SCIENTIFIC_V1
 
 PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
 LOG_LIMIT = 32_768
@@ -136,7 +136,7 @@ class RunControl(BaseModel, extra='forbid'):
 
 class ObservedJob(TestJob):
     observation_deadline: float = Field(allow_inf_nan=False)
-    execution_order: Literal['early-recheck-priority-replay-v1'] | None = None
+    execution_order: Literal[EARLY_RECHECK_V1, SCIENTIFIC_V1] | None = None
 
 
 async def docker_control(*arguments, deadline=None):
@@ -228,7 +228,9 @@ PhaseId = Annotated[str, PathParam(pattern=r"^[a-f0-9]{32}$")]
 
 @app.post("/observations/{phase_id}", status_code=202)
 async def start_observed_phase(phase_id: PhaseId, job: ObservedJob):
-    if job.protocol != ACCUMULATED_PROTOCOL or job.phase not in {"search", "explore"}:
+    if job.protocol != ACCUMULATED_PROTOCOL or (
+        job.phase not in {"search", "explore"} and job.execution_order != SCIENTIFIC_V1
+    ):
         raise HTTPException(status_code=422, detail="Expected accumulated Search or Exploration")
     journal = app.state.journal
     try:
@@ -391,7 +393,10 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     candidates: dict[str, list] = {}
     completed_checks = 0
     searching = job.phase in {"search", "explore"}
-    early_recheck = searching and getattr(job, 'execution_order', None) == EARLY_RECHECK_V1
+    order = getattr(job, 'execution_order', None)
+    scientific = order == SCIENTIFIC_V1
+    early_recheck = (searching and order == EARLY_RECHECK_V1
+                     or scientific and job.phase in {'evaluate', 'search', 'explore'})
     early_confirmed = False
     trace = None
 
@@ -467,6 +472,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                              'manifest': manifest}
             if early_recheck:
                 configuration['early_recheck'] = True
+            if scientific:
+                configuration['scientific'] = True
             evaluator = Path(__file__).with_name('evaluator_v2.py').read_text(encoding='utf-8')
             if typed:
                 wire = Path(__file__).resolve().parents[1] / 'app' / 'argument_wire.py'
@@ -548,7 +555,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
             await on_candidate({'check_result': event})
         if accumulated and event['type'] in {'property_progress', 'property_finished'} and on_candidate is not None:
             await on_candidate({'property_progress': {'id': event['id'], **trace.properties[event['id']]}})
-        if searching and event['type'] == 'result' and event['status'] == 'FAIL':
+        if (searching or scientific and job.phase == 'evaluate') and event['type'] == 'result' and event['status'] == 'FAIL':
             waiting = early_recheck and not early_confirmed
             finding = {'id': event['id'], 'input': event['input']}
             if job.protocol in {TYPED_PROTOCOL, ACCUMULATED_PROTOCOL}:
@@ -557,24 +564,25 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                 finding.update(counterexample_id=sha256((job.run_id + job.phase + identity).encode()).hexdigest(),
                                seed=job.hypothesis_seed, artifact_sha256=job.artifact_sha256,
                                preconditions=check['preconditions'], oracle=check['oracle'],
-                               reason='ORACLE_REJECTED', reproduction='NOT_RECHECKED')
+                               reason=event.get('failure_reason', 'ORACLE_REJECTED'), reproduction='NOT_RECHECKED')
             if accumulated:
                 if identity in accumulated_findings:
                     trace.repeat_findings += 1
-                    trace.properties[event['id']]['repeat_findings'] = (
-                        trace.properties[event['id']].get('repeat_findings', 0) + 1)
+                    if searching:
+                        trace.properties[event['id']]['repeat_findings'] = (
+                            trace.properties[event['id']].get('repeat_findings', 0) + 1)
                 else:
                     accumulated_findings.add(identity)
-                    finding.update(seed=trace.properties[event['id']]['seed'], ordinal=len(accumulated_findings),
+                    finding.update(seed=trace.properties.get(event['id'], {}).get('seed'), ordinal=len(accumulated_findings),
                                    elapsed_ms=round((monotonic() - creation_started) * 1000))
                     await remember(finding)
                     if waiting and monotonic() < deadline:
                         # The observed-phase callback commits the finding before
                         # the paused evaluator can receive its next instruction.
                         recheck = job.model_copy(update={
-                            'phase': 'recheck' if job.phase == 'search' else 'explore_recheck',
+                            'phase': 'explore_recheck' if job.phase == 'explore' else 'recheck',
                             'selection': {'id': finding['id'], 'input': finding['input']},
-                            'execution_order': None,
+                            'execution_order': SCIENTIFIC_V1 if scientific else None,
                         })
                         repeat = await execute_early_recheck(recheck, cutoff)
                         early_confirmed = repeat['status'] == 'FAIL' and repeat.get('completed_checks', 0) > 0

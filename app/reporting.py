@@ -6,6 +6,8 @@ from statistics import mean
 
 from app.run_queue import preserved_metrics
 from app.accumulated_metrics import incomplete_delivery
+from app.scientific_metrics import scientific_method, scientific_outcomes
+from app.technical_execution import SCIENTIFIC_V1
 
 VERSION = 1
 
@@ -110,7 +112,11 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
         elapsed = (max(0, (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds())
                    if start is not None and end is not None else None)
         started = record.get('attempts', 0) > 0 or record['status'] in {'COMPLETED', 'CANCELLED_DURING_EXECUTION'}
-        metrics = preserved_metrics(events)
+        method = scientific_method(events)
+        scientific = scientific_outcomes(events, method, incomplete=incomplete_delivery(events)) if method else {}
+        metrics = scientific['metrics'] if method else preserved_metrics(events)
+        if settings.get('execution_order') == SCIENTIFIC_V1:
+            metrics.setdefault('F_all', 'UNKNOWN')
         metrics = {name: value if value in (0, 1) else 'UNKNOWN' for name, value in metrics.items()}
         waits = [event for event in events if event['stage'] == 'quota_wait']
         closed = [event.get('wait_seconds', 0) for event in events if event['stage'] in {'quota_probe', 'quota_wait_closed'}]
@@ -152,6 +158,7 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
                'defect': settings.get('defect', 'score-fixture'), 'method': settings['methods'][0],
                'requirements': settings['requirements'][0], 'settings': settings,
                'metrics': metrics, 'reason': terminal.get('reason'),
+               **{name: value for name, value in scientific.items() if name != 'metrics'},
                'attempts': record.get('attempts', 0), 'generation_seconds': generation,
                'generation_attempts': timings,
                'budget_generation_seconds': timings[-1]['cumulative_seconds'] if timings else None,
@@ -180,7 +187,7 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
         rows.append(row)
         grouped[(row['provider'], row['model'], row['digest'], row['method'], row['requirements'],
                  row['protocol_version'], row['classification_version'], settings.get('generation_profile'),
-                 row['configuration_id'])].append(row)
+                 row['configuration_id'], settings.get('execution_order'))].append(row)
         # Release the journal before the input iterator loads the next run.
         del record, events
     intermediate = any(row['status'] != 'COMPLETED' or row.get('observation_delivery_incomplete') for row in rows)
@@ -195,6 +202,7 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
             'planned_defects': len({row['defect'] for row in planned}),
             'intermediate': intermediate, 'scientific': key[0] != 'Mock' and key[7] not in {'technical', 'pilot'},
             'D': metric(started, 'D'), 'F': metric(started, 'F'),
+            **({'F_all': metric(started, 'F_all')} if key[9] == SCIENTIFIC_V1 else {}),
             'quota_interruptions': sum(row['quota']['interruptions'] for row in planned),
             'quota_wait_seconds': sum(row['quota']['wait_seconds'] for row in planned)})
     return {'metrics_version': VERSION, 'aggregation': 'equal_defect_weight', 'intermediate': intermediate,

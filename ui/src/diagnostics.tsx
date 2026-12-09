@@ -6,10 +6,11 @@ export type PhaseResult = {status?: string; stop_reason?: string; duration?: num
   counters?: Record<string, number>; properties?: Record<string, PropertyStats>;
   observation_delivery_incomplete?: boolean; runner_observations?: number; delivered_observations?: number};
 export type DiagnosticEvent = {stage: string; at?: string; revision?: string; phase?: string; budget?: number;
-  provider?: string; settings?: {generation_profile?: string}; event?: {type: string};
+  provider?: string; settings?: {generation_profile?: string; execution_order?: string}; event?: {type: string};
   generation_seconds?: number; generation_budget?: number; attempt?: number; reason?: string; delivery_id?: string;
-  result?: PhaseResult; metrics?: Outcomes; outcomes?: Outcomes; observation_delivery_incomplete?: boolean};
-type Outcomes = {D: number | string; F: number | string};
+  result?: PhaseResult; metrics?: Outcomes; outcomes?: Outcomes; observation_delivery_incomplete?: boolean;
+  unknown_reasons?: Record<string, string[]>; replay_coverage?: Record<string, number | null>};
+type Outcomes = {D: number | string; F: number | string; F_all?: number | string};
 
 export const seconds = (value?: number | null) => value == null ? 'Not recorded' : `${value.toFixed(3)} s`;
 export const revisionLabel = (revision?: string) => revision === 'buggy' ? 'Buggy' : revision === 'fixed' ? 'Fixed' : 'Revision unavailable';
@@ -37,11 +38,22 @@ export function PropertyTable({rows}: {rows: [string, PropertyStats][]}) {
 
 export function OutcomeEvidence({metrics, incomplete, blockers}: {metrics: Outcomes; incomplete?: boolean; blockers: string[]}) {
   return <div>
-    <p>Recorded outcome · D {metrics.D} / F {metrics.F}</p>
+    <p>Recorded outcome · D {metrics.D} / F {metrics.F}{metrics.F_all != null && <> / F_all {metrics.F_all}</>}</p>
     {incomplete && <p role="status">Primary evidence delivery incomplete</p>}
-    {(metrics.D === 'UNKNOWN' || metrics.F === 'UNKNOWN') &&
+    {(metrics.D === 'UNKNOWN' || metrics.F === 'UNKNOWN' || metrics.F_all === 'UNKNOWN') &&
       <p>UNKNOWN · {[...new Set(blockers)].filter(Boolean).join(' · ') || 'No decisive outcome recorded'}</p>}
   </div>;
+}
+
+export function ReplayCoverage({coverage}: {coverage?: Record<string, number | null>}) {
+  if (!coverage) return null;
+  return <dl className="report-timing">
+    <div><dt>Replay completion</dt><dd>{coverage.completed ?? '—'} / {coverage.selected ?? '—'} planned
+      {' · '}{coverage.completed ?? '—'} / {coverage.saved} saved</dd></div>
+    <div><dt>Omitted findings</dt><dd>{coverage.omitted ?? '—'}</dd></div>
+    <div><dt>Replay property coverage</dt><dd>{coverage.replay_properties} / {coverage.finding_properties}</dd></div>
+    <div><dt>Exploration</dt><dd>{coverage.exploration_checks} checks / {coverage.exploration_properties} properties</dd></div>
+  </dl>;
 }
 
 export function LiveDiagnostics({events, queueStatus}: {
@@ -91,6 +103,7 @@ export function LiveDiagnostics({events, queueStatus}: {
   if (!events.length) return null;
   return <section aria-label="Run diagnostics">
     <h2>Run diagnostics</h2>
+    {events[0].settings?.execution_order && <p>Execution protocol {events[0].settings.execution_order}</p>}
     <RunMode provider={events[0].provider} profile={events[0].settings?.generation_profile}
       historical={events.some(event => event.stage === 'technical_reexecution')} />
     <p>Generation · {generated?.stage === 'artifact_saved' && !generationActive ? 'Artifact saved' :
@@ -113,8 +126,10 @@ export function LiveDiagnostics({events, queueStatus}: {
     <PropertyTable rows={[...properties]} />
     {pending && !incomplete && <p role="status">Primary evidence delivery pending</p>}
     {incomplete && !outcome && <p role="status">Primary evidence delivery incomplete</p>}
+    <ReplayCoverage coverage={terminal?.replay_coverage} />
     {outcome && <OutcomeEvidence metrics={outcome} incomplete={incomplete}
-      blockers={[terminal?.reason, ...budgets.map(({stage}) => stage?.result?.stop_reason)]
+      blockers={[terminal?.reason, ...Object.values(terminal?.unknown_reasons ?? {}).flat(),
+        ...budgets.map(({stage}) => stage?.result?.stop_reason)]
         .filter((reason): reason is string => !!reason && reason !== 'COMPLETED')} />}
   </section>;
 }

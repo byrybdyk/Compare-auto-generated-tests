@@ -1,14 +1,14 @@
 import {useEffect, useState} from 'react';
 import {Paged} from './paged';
 import {RunJournal} from './journal';
-import {OutcomeEvidence, PropertyTable, RunMode, phaseLabel, revisionLabel, seconds, type PhaseResult} from './diagnostics';
+import {OutcomeEvidence, PropertyTable, ReplayCoverage, RunMode, phaseLabel, revisionLabel, seconds, type PhaseResult} from './diagnostics';
 
 type Metric = {lower: number | null; upper: number | null; defined: number | null;
   defects: number; covered_defects: number; coverage: number | null; defined_runs: number;
   unknown_runs: number; denominator: number};
 type Group = {provider: string; model: string | null; method: string; requirements: string;
   protocol_version?: string; generation_profile?: string;
-  intermediate: boolean; scientific: boolean; D: Metric; F: Metric;
+  intermediate: boolean; scientific: boolean; D: Metric; F: Metric; F_all?: Metric;
   planned_runs: number; started_runs: number; quota_interruptions: number; quota_wait_seconds: number};
 type Phase = {revision: string; phase: string; count: number; duration: number | null;
   result: PhaseResult & {observation_journal_seconds?: number; observation_transfer_seconds?: number}};
@@ -17,7 +17,8 @@ type Run = {id: string; number: number; provider: string; method: string; requir
   protocol_version?: string; classification_version?: string; execution_counters?: Record<string, number>;
   settings?: {repeat_index?: number; generation_profile?: string; seeds?: Record<string, number>};
   status: string; reason: string | null; generation_seconds: number | null; phase_seconds: number | null;
-  elapsed_seconds: number | null; metrics: {D: number | string; F: number | string};
+  elapsed_seconds: number | null; metrics: {D: number | string; F: number | string; F_all?: number | string};
+  unknown_reasons?: Record<string, string[]>; replay_coverage?: Record<string, number | null>;
   execution_budget?: {available_per_revision: number | null};
   attempts: number; phases: Phase[]; remaining: Record<string, number>;
   rechecks: Record<string, number>;
@@ -41,7 +42,8 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
   const reexecution = run.evidence.technical_reexecution;
   const completed = run.evidence.completed;
   const replay = completed?.replay_counts;
-  const blockers = [run.reason, completed?.exploration?.stop_reason, ...phases.map(phase => phase.result.stop_reason)]
+  const blockers = [run.reason, completed?.exploration?.stop_reason, ...Object.values(run.unknown_reasons ?? {}).flat(),
+    ...phases.map(phase => phase.result.stop_reason)]
     .filter((reason): reason is string => !!reason && reason !== 'COMPLETED');
   if (Object.keys(run.rechecks).some(key => key.endsWith('NOT_RECHECKED'))) blockers.push('Recheck incomplete');
   const recorded = run.generation_seconds == null && run.phase_seconds == null ? null
@@ -56,6 +58,7 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
       <RunMode provider={run.provider} profile={run.settings?.generation_profile} historical={!!reexecution} />
       {run.reason && <p><strong>Run stop reason</strong> {run.reason}</p>}
       <OutcomeEvidence metrics={run.metrics} incomplete={run.observation_delivery_incomplete} blockers={blockers} />
+      <ReplayCoverage coverage={run.replay_coverage} />
       <dl className="report-timing">
         <div><dt>{run.elapsed_seconds == null ? 'Recorded time' : 'Elapsed time'}</dt>
           <dd>{seconds(run.elapsed_seconds ?? recorded)}</dd></div>
@@ -171,10 +174,10 @@ export function SessionReport({sessionId, selectedRunId}: {sessionId: string; se
       {group.provider !== 'Mock' && !group.scientific && <p>Technical or pilot run, excluded from scientific results.</p>}
       {group.intermediate && <p>Intermediate: started {group.started_runs} of {group.planned_runs}. Unstarted runs are excluded.</p>}
       <table><thead><tr><th>Metric</th><th>Lower</th><th>Upper</th><th>Defined</th><th>Defect coverage</th><th>Known / UNKNOWN runs</th><th>Denominator</th></tr></thead>
-        <tbody>{(['D', 'F'] as const).map(name => <tr key={name}>
-          <th>{name}</th><td>{rate(group[name].lower)}</td><td>{rate(group[name].upper)}</td><td>{rate(group[name].defined)}</td>
-          <td>{group[name].covered_defects} / {group[name].defects} ({rate(group[name].coverage)})</td>
-          <td>{group[name].defined_runs} / {group[name].unknown_runs}</td><td>{group[name].denominator || 'N/A'}</td>
+        <tbody>{([['D', group.D], ['F', group.F], ['F_all', group.F_all]] as const).map(([name, value]) => value && <tr key={name}>
+          <th>{name}</th><td>{rate(value.lower)}</td><td>{rate(value.upper)}</td><td>{rate(value.defined)}</td>
+          <td>{value.covered_defects} / {value.defects} ({rate(value.coverage)})</td>
+          <td>{value.defined_runs} / {value.unknown_runs}</td><td>{value.denominator || 'N/A'}</td>
         </tr>)}</tbody></table>
       <p>Quota interruptions {group.quota_interruptions}; wait {group.quota_wait_seconds.toFixed(3)} s.</p>
     </div>)}

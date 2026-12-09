@@ -6,7 +6,8 @@ RESULT_FIELDS = ('status', 'stop_reason', 'duration', 'counters', 'properties',
                  'completed_checks', 'observation_delivery_incomplete', 'runner_observations',
                  'delivered_observations', 'observation_journal_seconds', 'observation_transfer_seconds')
 JOURNAL_STAGES = {
-    'findings': ('counterexample', 'exploration_finding', 'finding', 'recheck', 'transfer_incompatible'),
+    'findings': ('counterexample', 'exploration_finding', 'finding', 'early_recheck', 'recheck',
+                 'replay_plan', 'transfer_incompatible'),
     'execution': ('phase_started', 'phase_result', 'check_result', 'property_progress'),
     'generation': ('context', 'generation', 'generation_event', 'generation_stopped', 'artifact_saved'),
 }
@@ -19,6 +20,11 @@ def compact_result(result):
 def monitor_event(event):
     result = {key: value for key, value in event.items()
               if key not in {'result', 'buggy', 'fixed', 'exploration', 'replays', 'candidates'}}
+    if event['stage'] == 'replay_plan':
+        result.pop('selected', None)
+        result.pop('omitted_findings', None)
+    if 'replay_plan' in result:
+        result.pop('replay_plan')
     for key in ('result', 'buggy', 'fixed', 'exploration'):
         if key in event and isinstance(event[key], dict):
             result[key] = compact_result(event[key])

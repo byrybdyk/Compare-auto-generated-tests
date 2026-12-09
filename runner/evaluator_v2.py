@@ -36,7 +36,7 @@ def normalize(example):
     return normalized
 
 
-def evaluate(check, example, namespace, signature, searching, typed=False, *, target=None):
+def evaluate(check, example, namespace, signature, searching, typed=False, *, target=None, scientific=False):
     identifier = check['id']
     if searching:
         emit('example', id=identifier)
@@ -99,6 +99,13 @@ def evaluate(check, example, namespace, signature, searching, typed=False, *, ta
             # artifact as ambiguous rather than inferring an oracle verdict.
             status = ('TARGET_EXCEPTION' if target_frame and artifact_frames == 1
                       and last_frame.f_globals is not namespace else 'ORACLE_EXCEPTION_UNATTRIBUTED')
+        if scientific:
+            # checks-4 carries no independent certificate of input validity
+            # or normal-return expectation for an escaped exception.
+            return finish('UNEXPECTED_EXCEPTION_UNVERIFIED', input=example, detail=type(error).__name__,
+                          attribution=status, preconditions_passed=True,
+                          missing_evidence=['contract_validity', 'normal_result_expected', 'target_attribution'],
+                          check_started=True)
         return finish(status, input=example, detail=type(error).__name__, check_started=True)
     if not isinstance(verdict, bool):
         return finish('ARTIFACT_CONTRACT', input=example, detail='Oracle must return bool', check_started=True)
@@ -175,7 +182,8 @@ def accumulated_search(checks, namespace, signature, target, configuration, *, c
                 invalid = True
                 raise InvalidCheck() from error
             seen.add(sha256(key.encode()).digest())
-            status = evaluate(check, wire, namespace, signature, searching=False, typed=True, target=target)
+            status = evaluate(check, wire, namespace, signature, searching=False, typed=True, target=target,
+                              scientific=configuration.get('scientific', False))
             if status == 'FAIL' and await_recheck:
                 await_recheck = sys.stdin.readline() != '1\n'
             if status not in {'PASS', 'FAIL', 'PRECONDITION_SKIPPED'}:
@@ -246,6 +254,7 @@ def run(code, configuration):
         if not checks:
             emit('fault', status='ARTIFACT_CONTRACT', detail='Unknown check ID')
             return
+    await_recheck = configuration.get('early_recheck', False)
     for check in checks:
         if searching:
             search(check, namespace, signature, configuration['seed'], typed=typed)
@@ -253,8 +262,11 @@ def run(code, configuration):
             example = selection['input'] if selection is not None else {
                 'args': check['args'], 'kwargs': check['kwargs'],
             }
-            evaluate(check, example, namespace, signature, searching=False, typed=typed,
-                     target=function if accumulated else None)
+            status = evaluate(check, example, namespace, signature, searching=False, typed=typed,
+                              target=function if accumulated else None,
+                              scientific=configuration.get('scientific', False))
+            if status == 'FAIL' and await_recheck:
+                await_recheck = sys.stdin.readline() != '1\n'
 
 
 if __name__ == '__main__':
