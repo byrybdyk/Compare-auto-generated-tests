@@ -10,6 +10,19 @@ from fastapi.responses import StreamingResponse
 CHUNK_SIZE = 64 * 1024
 
 
+RECOMPUTE_SCRIPT = b"""import json
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+sys.path.insert(0, str(root / 'analysis'))
+from app.reporting import build_report
+
+primary = json.loads((root / 'primary.json').read_text(encoding='utf-8'))
+print(json.dumps(build_report(primary['records'], now=primary['captured_at']), sort_keys=True))
+"""
+
+
 def write_json(output, value):
     encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(',', ':'))
     buffer = bytearray()

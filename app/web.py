@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import accumulated_fixture, admission_fixtures, observation_delivery, run_queue
 from app.check_artifact import read_check
-from app.archive import TemporaryResponse, write_json_member, write_member
+from app.archive import RECOMPUTE_SCRIPT, TemporaryResponse, write_json_member, write_member
 from app.report_events import ReportEvents, write_document
 from app.diagnostics_view import JOURNAL_STAGES, monitor_event, report_run
 from app.fixture import BUGGY_CODE, REQUIREMENTS
@@ -928,7 +928,7 @@ def write_session_zip(archive, primary, report, db):
         for path in Path('/pilot').glob('*.txt'):
             files['inputs/' + path.name] = path.read_bytes()
     files['analysis/app/__init__.py'] = b''
-    files['recompute.py'] = b"import json,sys\nfrom pathlib import Path\nroot=Path(__file__).resolve().parent\nsys.path.insert(0,str(root/'analysis'))\nfrom app.reporting import build_report\np=json.loads((root/'primary.json').read_text(encoding='utf-8'))\nprint(json.dumps(build_report(p['records'],now=p['captured_at']),ensure_ascii=False,sort_keys=True))\n"
+    files['recompute.py'] = RECOMPUTE_SCRIPT
     for path in Path('/reproducibility').glob('*'):
         if path.is_file():
             files['environment/' + path.name] = path.read_bytes()
