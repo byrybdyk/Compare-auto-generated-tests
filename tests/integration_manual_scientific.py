@@ -3,6 +3,7 @@
 import io
 import json
 import tempfile
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,7 +23,7 @@ def main():
         requirements=['Full', 'Short'], generation_profile='technical',
         execution_order=web.SCIENTIFIC_V1, master_seed=63041,
     )
-    for fields in ({'defect': 'route_weight', 'master_seed': 52187}, {'defect': 'journal', 'master_seed': 52187},
+    for fields in ({'defect': 'route_weight'}, {'defect': 'journal'},
                    {'generation_profile': 'experiment'}, {'provider': 'Ollama'}, {'repeats': 3}):
         try:
             web.RunSettings(**{**configuration, **fields})
@@ -89,5 +90,49 @@ def inputs():
     print('Manual Codex technical gate, four local-double runs, D/F/F_all and ZIP/recompute passed')
 
 
+def check_control_gate():
+    fixture_root = Path(__file__).resolve().parents[1] / 'checks' / 'generation-4-admission'
+    load = web.admission_fixtures.load
+    for pair in ('route_weight', 'journal'):
+        settings = web.RunSettings(
+            provider='Codex', defect=pair, methods=['A', 'C'], requirements=['Full', 'Short'],
+            generation_profile='technical', execution_order=web.SCIENTIFIC_V1, master_seed=52187,
+        )
+        with tempfile.TemporaryDirectory() as output, patch.object(web, 'DATABASE', Path(output) / 'runs.sqlite'), \
+                patch.object(web.app.state, 'queue_worker', SimpleNamespace(done=lambda: False), create=True), \
+                patch.object(web, 'provider_unavailability', return_value=None), \
+                patch.object(web.admission_fixtures, 'load', side_effect=lambda name: load(name, fixture_root)):
+            with closing(web.sqlite3.connect(web.DATABASE)) as db:
+                db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY, run_id TEXT, payload TEXT)')
+            web.run_queue.initialize(web.DATABASE)
+            for enabled, intent in (
+                ('0', web.MANUAL_SCIENTIFIC_CONTROL_INTENT),
+                ('1', web.MANUAL_SCIENTIFIC_INTENT),
+                ('1', 'generation-4-admission'),
+            ):
+                with patch.dict(web.os.environ, {'BENCHMARK_MANUAL_SCIENTIFIC': enabled}):
+                    try:
+                        web.start(settings, intent)
+                    except HTTPException as error:
+                        assert error.status_code == 403
+                    else:
+                        raise AssertionError((pair, enabled, intent))
+            assert not web.run_queue.history(web.DATABASE)
+            with patch.dict(web.os.environ, {'BENCHMARK_MANUAL_SCIENTIFIC': '1'}):
+                session = web.start(settings, web.MANUAL_SCIENTIFIC_CONTROL_INTENT)
+            assert len(session['run_ids']) == 4
+            for run_id, (method, variant) in zip(session['run_ids'], (
+                ('A', 'Full'), ('A', 'Short'), ('C', 'Full'), ('C', 'Short'),
+            )):
+                claimed, saved = web.run_queue.claim(web.DATABASE)
+                assert claimed == run_id
+                assert (saved['methods'], saved['requirements']) == ([method], [variant])
+                assert saved['execution_order'] == web.SCIENTIFIC_V1
+                assert saved['master_seed'] == 52187 and saved['repeats'] == 1
+                web.run_queue.finish(web.DATABASE, run_id)
+    print('Manual Codex control gate and frozen queue passed for route_weight and journal')
+
+
 if __name__ == '__main__':
+    check_control_gate()
     main()

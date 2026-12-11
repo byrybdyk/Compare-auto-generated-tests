@@ -105,8 +105,8 @@ def codex_provenance(profile, *, admission=False, execution_order=None):
     }
 
 
-MANUAL_SCIENTIFIC_PAIRS = frozenset({'intervals', 'reservations'})
 MANUAL_SCIENTIFIC_INTENT = 'generation-4-manual-scientific'
+MANUAL_SCIENTIFIC_CONTROL_INTENT = 'generation-4-manual-scientific-control'
 
 
 class RunSettings(BaseModel, extra="forbid"):
@@ -141,7 +141,7 @@ class RunSettings(BaseModel, extra="forbid"):
         if self.execution_order == SCIENTIFIC_V1 and (
             self.provider not in {'Mock', 'Codex'} or self.budget != 120
             or self.defect not in {'synthetic-typed', *admission_fixtures.FIXTURES}
-            or self.provider == 'Codex' and self.defect not in MANUAL_SCIENTIFIC_PAIRS
+            or self.provider == 'Codex' and self.defect not in admission_fixtures.FIXTURES
         ):
             raise ValueError('Scientific execution requires Mock or an allowlisted Codex technical fixture')
         if (self.execution_order == SCIENTIFIC_V1 and self.provider == 'Mock'
@@ -212,7 +212,7 @@ def run_fixture(
     scientific = settings.execution_order == SCIENTIFIC_V1
     if scientific and not (accumulated and (
         settings.provider == 'Mock' and (settings.defect == 'synthetic-typed' or archived_artifact is not None)
-        or settings.provider == 'Codex' and settings.defect in MANUAL_SCIENTIFIC_PAIRS
+        or settings.provider == 'Codex' and settings.defect in admission_fixtures.FIXTURES
         and settings.generation_profile == 'technical'
         and os.environ.get('BENCHMARK_MANUAL_SCIENTIFIC') == '1'
     )):
@@ -782,8 +782,11 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
     if settings.execution_order == SCIENTIFIC_V1 and admission and not manual:
         raise HTTPException(status_code=403, detail='SCIENTIFIC_ARCHIVE_REEXECUTION_ONLY')
     if admission:
+        manual_intent = (MANUAL_SCIENTIFIC_CONTROL_INTENT
+                         if admission_fixtures.FIXTURES[settings.defect] == 'control'
+                         else MANUAL_SCIENTIFIC_INTENT)
         if manual and (os.environ.get('BENCHMARK_MANUAL_SCIENTIFIC') != '1'
-                       or x_benchmark_intent != MANUAL_SCIENTIFIC_INTENT):
+                       or x_benchmark_intent != manual_intent):
             raise HTTPException(status_code=403, detail='MANUAL_SCIENTIFIC_INTENT_REQUIRED')
         if not manual and x_benchmark_intent != 'generation-4-admission':
             raise HTTPException(status_code=403, detail='ADMISSION_INTENT_REQUIRED')
