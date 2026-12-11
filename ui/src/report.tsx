@@ -12,6 +12,9 @@ type Group = {provider: string; model: string | null; method: string; requiremen
   planned_runs: number; started_runs: number; quota_interruptions: number; quota_wait_seconds: number};
 type Phase = {revision: string; phase: string; count: number; duration: number | null;
   result: PhaseResult & {observation_journal_seconds?: number; observation_transfer_seconds?: number}};
+type GenerationAttempt = {attempt: number; elapsed_seconds: number; cumulative_seconds: number;
+  job_id?: string; budget_seconds?: number; remaining_seconds?: number; reason?: string; recovery?: string;
+  http?: {route: string; status: number}[]; evidence?: Record<string, unknown>};
 type Run = {id: string; number: number; provider: string; method: string; requirements: string;
   observation_delivery_incomplete?: boolean;
   protocol_version?: string; classification_version?: string; execution_counters?: Record<string, number>;
@@ -21,6 +24,7 @@ type Run = {id: string; number: number; provider: string; method: string; requir
   unknown_reasons?: Record<string, string[]>; replay_coverage?: Record<string, number | null>;
   execution_budget?: {available_per_revision: number | null};
   attempts: number; phases: Phase[]; remaining: Record<string, number>;
+  generation_attempts?: GenerationAttempt[];
   rechecks: Record<string, number>;
   failing_inputs: {revision: string; input: unknown; caseId?: string}[];
   evidence: {context?: {requirements?: string}; artifact_saved?: {code?: string};
@@ -70,6 +74,25 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
           <dd>{seconds(run.remaining[revision] ?? run.execution_budget?.available_per_revision)}</dd>
         </div>)}
       </dl>
+      {!!run.generation_attempts?.length && <details>
+        <summary>Generation attempts and costs</summary>
+        <table>
+          <thead><tr><th>Attempt</th><th>Gateway job</th><th>Cost</th><th>Cumulative G</th>
+            <th>Remaining</th><th>Outcome</th></tr></thead>
+          <tbody>{run.generation_attempts.map(attempt => <tr key={attempt.attempt}>
+            <td>{attempt.attempt}</td><td><code>{attempt.job_id ?? '—'}</code></td>
+            <td>{seconds(attempt.elapsed_seconds)}</td><td>{seconds(attempt.cumulative_seconds)}</td>
+            <td>{seconds(attempt.remaining_seconds ?? (attempt.budget_seconds == null ? null
+              : Math.max(0, attempt.budget_seconds - attempt.elapsed_seconds)))}</td>
+            <td>{[attempt.reason, attempt.recovery].filter(Boolean).join(' / ') || '—'}
+              {(attempt.http?.length || attempt.evidence && Object.keys(attempt.evidence).length) ? <details>
+                <summary>Gateway evidence</summary>
+                <pre>{JSON.stringify({http: attempt.http, ...attempt.evidence}, null, 2)}</pre>
+              </details> : null}
+            </td>
+          </tr>)}</tbody>
+        </table>
+      </details>}
       {run.elapsed_seconds == null && recorded != null && <small>Recorded time sums available phase durations.</small>}
       {reexecution && <p>Technical re-execution of <code>{reexecution.source_run_id}</code>
         {' · '}historical G {seconds(reexecution.historical_generation_seconds)}

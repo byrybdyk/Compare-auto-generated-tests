@@ -41,7 +41,7 @@ type RunSummary = {
   id: string;
   number: number;
   settings: {requirements: string[]; methods?: string[]};
-  status: "QUEUED" | "RUNNING" | "COMPLETED" | "WAITING_FOR_QUOTA" | "PAUSED" | "CANCEL_REQUESTED" | "CANCELLED_DURING_EXECUTION" | "CANCELLED_BEFORE_START";
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "WAITING_FOR_QUOTA" | "WAITING_FOR_GATEWAY" | "PAUSED" | "CANCEL_REQUESTED" | "CANCELLED_DURING_EXECUTION" | "CANCELLED_BEFORE_START";
 };
 
 type SessionSummary = {planned: number; started: number; completed: number; terminal: number;
@@ -140,7 +140,7 @@ function App() {
       first ??= entry;
       if (['generation', 'attempt_started', 'artifact_saved', 'generation_stopped', 'phase_started',
         'phase_result', 'transfer_incompatible', 'technical_reexecution', 'outcome_checkpoint',
-        'provider_paused', 'completed'].includes(event.stage)) {
+        'provider_paused', 'gateway_recovery', 'completed'].includes(event.stage)) {
         signals.set(JSON.stringify([event.stage, event.revision]), entry);
       }
       if (event.property) {
@@ -453,7 +453,7 @@ function App() {
     <LiveDiagnostics events={events} queueStatus={runs.find(run => run.id === id)?.status} />
     <RunJournal key={id} runId={id} />
     <section aria-live="polite">
-      {events.at(-1)?.stage === "provider_paused" && <button type="button" onClick={async () => {
+      {(events.at(-1)?.stage === "provider_paused" || events.at(-1)?.reason === "GATEWAY_RETRIES_EXHAUSTED") && <button type="button" onClick={async () => {
         const response = await fetch(`/api/runs/${id}/resume-generation`, {
           method: "POST", headers: {"X-Benchmark-Intent": "resume-generation"},
         });

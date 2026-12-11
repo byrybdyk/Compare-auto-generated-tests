@@ -51,6 +51,12 @@ DATABASE = Path("/data/runs.sqlite")
 ACTIVE_GENERATIONS: dict[str, threading.Event] = {}
 CANCELLATIONS: dict[str, asyncio.Task] = {}
 ACTIVE_RUN_WORK: set[str] = set()
+PROVIDER_PAUSE_REASONS = {
+    'AUTH_REQUIRED', 'NETWORK_ERROR', 'UNKNOWN_PROVIDER_ERROR', 'SERVICE_UNAVAILABLE',
+    'PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_HTTP_ERROR', 'MODEL_MISSING',
+    'MODEL_MISMATCH', 'VERSION_MISMATCH', 'RESOURCE_EXHAUSTED', 'RUNTIME_MISMATCH',
+    'INVALID_READINESS', 'CACHE_RESET_UNCONFIRMED', 'LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME',
+}
 
 
 EXPERIMENT_TEMPERATURE = 0.2
@@ -280,6 +286,7 @@ def run_fixture(
             cancel.set()
         if settings.provider == 'Codex' or settings.defect == 'youtube-dl-1' or settings.scenario not in {'success', 'invalid', 'timeout', 'fixed_false_positive'}:
             save(run_id, {'stage': 'attempt_started', 'attempt': run_queue.attempt_count(DATABASE, run_id),
+                          **({'gateway_recovery_enabled': True, 'started_unix': time()} if settings.provider == 'Codex' else {}),
                           'generation_budget': max(0, budget - carried), 'carried_generation_seconds': carried})
         try:
             if carried >= budget:
@@ -290,9 +297,11 @@ def run_fixture(
             require_active()
             return code, used + carried
         except GenerationFailure as error:
-            error.generation_seconds = carried + monotonic() - started
+            spent = carried + (monotonic() - started)
+            error.generation_seconds = min(budget, spent) if settings.provider == 'Codex' else spent
             save(run_id, {'stage': 'generation_stopped', 'reason': error.code,
                           'generation_seconds': error.generation_seconds,
+                          **({'evidence': error.evidence} if error.evidence else {}),
                           'at': datetime.now(timezone.utc).isoformat()})
             raise
         finally:
@@ -481,6 +490,15 @@ async def queue_operation(operation, *arguments):
             await asyncio.sleep(0.2)
 
 
+def record_generation_failure(run_id, reason):
+    status = 'CANCELLED_DURING_EXECUTION' if reason == 'CANCELLED' else 'COMPLETED'
+    save(run_id, {"stage": "completed", "reason": reason, 'status': status,
+                  "metrics": {"D": 0 if reason in {"BUDGET_EXHAUSTED", "INVALID_RESULT",
+                                                  "OUTPUT_LIMIT_EXCEEDED", "RESULT_TOO_LARGE",
+                                                  "ARTIFACT_CONTRACT"} else "UNKNOWN", "F": "UNKNOWN"}})
+    return status
+
+
 async def process_queue() -> None:
     while True:
         job = await queue_operation(run_queue.claim, DATABASE)
@@ -504,28 +522,89 @@ async def process_queue() -> None:
             if error.code == 'WAITING_FOR_QUOTA':
                 await queue_operation(run_queue.wait_for_quota, DATABASE, run_id)
                 continue
-            if error.code in {'AUTH_REQUIRED', 'NETWORK_ERROR', 'UNKNOWN_PROVIDER_ERROR',
-                              'SERVICE_UNAVAILABLE', 'PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_HTTP_ERROR',
-                              'MODEL_MISSING', 'MODEL_MISMATCH', 'VERSION_MISMATCH', 'RESOURCE_EXHAUSTED',
-                              'RUNTIME_MISMATCH', 'INVALID_READINESS', 'CACHE_RESET_UNCONFIRMED',
-                              'LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME'}:
+            if error.code == 'DISPATCH_UNCERTAIN' or error.evidence.get('dispatch') == 'not_sent':
+                await queue_operation(run_queue.recover_gateway_attempt, DATABASE, run_id,
+                                      error.generation_seconds, error.evidence)
+                continue
+            if error.code in PROVIDER_PAUSE_REASONS:
                 await queue_operation(run_queue.pause, DATABASE, run_id, error.code, error.generation_seconds)
                 continue
-            await queue_operation(save, run_id, {
-                "stage": "completed", "reason": "QUOTA_EXHAUSTED" if error.code == "WAITING_FOR_QUOTA" else error.code,
-                'status': 'CANCELLED_DURING_EXECUTION' if error.code == 'CANCELLED' else 'COMPLETED',
-                "metrics": {"D": 0 if error.code in {"BUDGET_EXHAUSTED", "INVALID_RESULT", "OUTPUT_LIMIT_EXCEEDED",
-                                                    "RESULT_TOO_LARGE", "ARTIFACT_CONTRACT"} else "UNKNOWN",
-                            "F": "UNKNOWN"},
-            })
-            if error.code == 'CANCELLED':
-                terminal_status = 'CANCELLED_DURING_EXECUTION'
+            terminal_status = await queue_operation(record_generation_failure, run_id, error.code)
         except Exception:
             if run_queue.cancelled(DATABASE, run_id):
                 await queue_operation(run_queue.record_cancel_stop, DATABASE, run_id, 'INFRASTRUCTURE_ERROR')
                 continue
             await queue_operation(save, run_id, {"stage": "completed", "reason": "INFRASTRUCTURE_ERROR"})
         await queue_operation(run_queue.finish, DATABASE, run_id, terminal_status)
+
+
+def recover_codex_attempt(run_id, events):
+    if events[0].get('provider') != 'Codex':
+        return False
+    attempt = run_queue.attempt_count(DATABASE, run_id)
+    index = next((i for i in range(len(events) - 1, -1, -1)
+                  if events[i]['stage'] == 'attempt_started'), None)
+    if index is None or events[index]['attempt'] != attempt:
+        # A Worker can exit after claiming the row and before opening the attempt.
+        run_queue.requeue_unopened(DATABASE, run_id)
+        return True
+    started = events[index]
+    current = events[index + 1:]
+    if not started.get('gateway_recovery_enabled') or any(
+        event['stage'] == 'artifact_saved' for event in current
+    ):
+        return False
+    stopped = next((event for event in reversed(current) if event['stage'] == 'generation_stopped'), None)
+    if stopped and stopped['reason'] == 'WAITING_FOR_QUOTA':
+        run_queue.wait_for_quota(DATABASE, run_id)
+        return True
+    request = next((event['event'] for event in reversed(current)
+                    if event.get('event', {}).get('type') == 'request'), None)
+    evidence = dict(stopped.get('evidence', {})) if stopped else {}
+    if stopped and evidence.get('dispatch') != 'not_sent' and stopped['reason'] != 'DISPATCH_UNCERTAIN':
+        reason = stopped['reason']
+        if reason in PROVIDER_PAUSE_REASONS and request is None:
+            run_queue.pause(DATABASE, run_id, reason, stopped['generation_seconds'])
+            return True
+        if reason not in PROVIDER_PAUSE_REASONS:
+            status = record_generation_failure(run_id, reason)
+            run_queue.finish(DATABASE, run_id, status)
+            return True
+    if request is None:
+        reservation = next((event['event']['id'] for event in current
+                            if event.get('event', {}).get('type') == 'generation_reserved'), None)
+        if reservation:
+            evidence['id'] = reservation
+        evidence.update(dispatch='not_sent', reason='REQUEST_NOT_RECORDED')
+    if request is not None and evidence.get('dispatch') != 'not_sent':
+        identifier = request['payload']['generation_id']
+        try:
+            state = CodexProvider().reconcile_generation(identifier, 12, wait=True)
+        except GenerationFailure as error:
+            state = {'state_error': error.code}
+        evidence.update(id=identifier, state=state)
+        if state.get('finished') and state.get('dispatch') == 'not_sent' and state.get('started') is False:
+            evidence.update(dispatch='not_sent', reason=state['reason'])
+    carried = started['carried_generation_seconds']
+    if stopped:
+        spent = stopped['generation_seconds']
+    elif (request is not None and isinstance(evidence.get('state', {}).get('elapsed_seconds'), (int, float))
+          and 'dispatch_unix' in request):
+        spent = carried + max(0, request['dispatch_unix'] - started['started_unix']) + evidence['state']['elapsed_seconds']
+        evidence['charge_source'] = 'gateway_elapsed'
+    else:
+        # Across process lifetimes the exact round trip is unavailable. Use the
+        # bounded wall interval as a conservative charge, once per attempt.
+        spent = carried + min(started['generation_budget'], max(0, time() - started['started_unix']))
+        evidence['charge_source'] = 'bounded_wall_interval'
+    if evidence.get('state', {}).get('finished') and evidence['state'].get('reason') == 'WAITING_FOR_QUOTA':
+        save(run_id, {'stage': 'generation_stopped', 'reason': 'WAITING_FOR_QUOTA', 'evidence': evidence,
+                      'generation_seconds': min(carried + started['generation_budget'], spent),
+                      'at': datetime.now(timezone.utc).isoformat()})
+        run_queue.wait_for_quota(DATABASE, run_id)
+        return True
+    run_queue.recover_gateway_attempt(DATABASE, run_id, spent, evidence)
+    return True
 
 
 @asynccontextmanager
@@ -535,6 +614,8 @@ async def lifespan(_app: FastAPI):
     for run_id in run_queue.running_ids(DATABASE):
         events = read(run_id)['events']
         if events and events[-1]['stage'] == 'completed':
+            continue
+        if events and await asyncio.to_thread(recover_codex_attempt, run_id, events):
             continue
         recovery_started = monotonic()
         save(run_id, {'stage': 'recovery_started', 'at': datetime.now(timezone.utc).isoformat()})
@@ -645,7 +726,8 @@ async def stop_run_resources(run_id):
     # Refresh after the producer finishes: cancellation can race publication of
     # its started/completed event. Never decide cleanup from the earlier snapshot.
     current_events = read(run_id)['events']
-    current_session = max((index for index, event in enumerate(current_events) if event['stage'] == 'generation_session'), default=0)
+    current_session = max((index for index, event in enumerate(current_events)
+                           if event['stage'] in {'attempt_started', 'generation_session'}), default=0)
     current_attempt = current_events[current_session:]
     if (current_events[0].get('provider') == 'Ollama' and any(event.get('event', {}).get('type') == 'started' for event in current_attempt)
             and not any(event.get('event', {}).get('type') == 'completed' for event in current_attempt)):
@@ -766,6 +848,10 @@ def resume_generation(run_id: str, x_benchmark_intent: str = Header(default=''))
     if x_benchmark_intent != 'resume-generation':
         raise HTTPException(status_code=403, detail='RESUME_INTENT_REQUIRED')
     if not run_queue.resume(DATABASE, run_id):
+        with closing(sqlite3.connect(DATABASE)) as db:
+            row = db.execute('SELECT dispatch_uncertain FROM jobs WHERE run_id=?', (run_id,)).fetchone()
+        if row and row[0]:
+            raise HTTPException(status_code=409, detail='DISPATCH_UNCERTAIN')
         raise HTTPException(status_code=409, detail='NOT_PAUSED')
     return {'status': 'queued_with_remaining_budget'}
 
@@ -1009,7 +1095,7 @@ def monitor(run_id: str, compact: bool = False):
         markers = db.execute(f"""SELECT id,payload FROM events WHERE id IN (
             SELECT max(id) FROM events WHERE run_id=? AND {MONITOR_STAGE} IN
             ('generation','attempt_started','artifact_saved','generation_stopped','phase_started','phase_result','scientific_profile',
-             'transfer_incompatible','technical_reexecution','outcome_checkpoint','provider_paused')
+             'transfer_incompatible','technical_reexecution','outcome_checkpoint','provider_paused','gateway_recovery')
             GROUP BY {MONITOR_STAGE}, json_extract(payload,'$.revision')
         )""", (run_id,)).fetchall() if compact else []
     entries = dict([first, *timeline, *properties, *markers])

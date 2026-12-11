@@ -4,10 +4,11 @@ from typing import Protocol
 
 
 class GenerationFailure(Exception):
-    def __init__(self, code: str, generation_seconds=0.0):
+    def __init__(self, code: str, generation_seconds=0.0, *, evidence=None):
         super().__init__(code)
         self.code = code
         self.generation_seconds = generation_seconds
+        self.evidence = evidence or {}
 
 
 class LLMProvider(Protocol):

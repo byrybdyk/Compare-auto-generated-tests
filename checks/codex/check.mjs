@@ -110,6 +110,25 @@ function publish(event) {
   console.log(JSON.stringify(event));
 }
 
+async function preflightReply(id, rpc) {
+  if (!gatewayTurn) return replyTo(id);
+  let timer;
+  try {
+    const response = await Promise.race([
+      replyTo(id),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 10_000); }),
+    ]);
+    if (response && !response.error) return response;
+    publish({type: "error", code: "PREFLIGHT_RPC_FAILED", rpc,
+      failure: response ? "rpc_error" : "timeout",
+      ...(Number.isInteger(response?.error?.code) ? {rpc_code: response.error.code} : {})});
+  } catch {
+    publish({type: "error", code: "PREFLIGHT_RPC_FAILED", rpc, failure: "rpc_disconnected"});
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function serveGatewayLogin() {
   send(16, "account/login/start", {type: "chatgptDeviceCode"});
   const response = (await replyTo(16)).result;
@@ -156,6 +175,7 @@ async function serveGatewayTurn(threadId, snapshot) {
       required: ["answer"],
       additionalProperties: false,
     };
+    publish({type: "dispatch_possible"});
     send(14, "turn/start", {threadId, model, outputSchema, input: [{type: "text", text: inputText}]});
     const started = await replyTo(14);
     const turnId = started.result?.turn?.id;
@@ -225,7 +245,8 @@ async function runChecks() {
   server.stdin.write(JSON.stringify({
     id: 2, method: "account/read", params: {refreshToken: false},
   }) + "\n");
-  const account = await replyTo(2);
+  const account = await preflightReply(2, "account/read");
+  if (!account) return;
   assert.ok(account.result, "Account status must return a result");
   let snapshot;
   if (authenticated) {
@@ -235,7 +256,8 @@ async function runChecks() {
     }
     assert.equal(account.result.account?.type, "chatgpt");
     server.stdin.write(JSON.stringify({id: 5, method: "model/list", params: {}}) + "\n");
-    const catalog = await replyTo(5);
+    const catalog = await preflightReply(5, "model/list");
+    if (!catalog) return;
     assert.ok(Array.isArray(catalog.result?.data), "Model catalog must be an array");
     if ((gatewayReady || gatewayTurn) && !catalog.result.data.some(entry => entry.model === model)) {
       publish({type: "error", code: "MODEL_MISMATCH"});
@@ -245,7 +267,8 @@ async function runChecks() {
       `Required model ${model} is missing from the ChatGPT catalog`);
     console.log(`ChatGPT account and pinned model ${model} verified (${catalog.result.data.length} catalog entries).`);
     server.stdin.write(JSON.stringify({id: 6, method: "account/rateLimits/read", params: {}}) + "\n");
-    const limits = await replyTo(6);
+    const limits = await preflightReply(6, "account/rateLimits/read");
+    if (!limits) return;
     assert.ok(limits.result?.rateLimits, "Account rate-limit query must return a snapshot");
     snapshot = limits.result.rateLimits;
     console.log("Account rate-limit snapshot received.");
@@ -263,7 +286,9 @@ async function runChecks() {
   }
 
   send(13, "config/read", {cwd: workspace, includeLayers: false});
-  const settings = (await replyTo(13)).result?.config;
+  const configuration = await preflightReply(13, "config/read");
+  if (!configuration) return;
+  const settings = configuration.result?.config;
   assert.ok(settings, "Effective App Server configuration must be available");
   assert.equal(settings.web_search, "disabled");
   if (strictProfile) assert.equal(settings.default_permissions, profile);
@@ -280,7 +305,8 @@ async function runChecks() {
         ...(strictProfile ? {} : {sandbox: "read-only"}),
       },
     }) + "\n");
-    const response = await replyTo(id);
+    const response = await preflightReply(id, "thread/start");
+    if (!response) return;
     assert.ok(response.result, "App Server must create a fresh offline thread");
     const {thread, approvalPolicy, activePermissionProfile, sandbox} = response.result;
     assert.equal(response.result.model, model);
@@ -294,7 +320,8 @@ async function runChecks() {
     threadIds.push(thread.id);
   }
   send(11, "mcpServerStatus/list", {});
-  const mcp = await replyTo(11);
+  const mcp = await preflightReply(11, "mcpServerStatus/list");
+  if (!mcp) return;
   assert.deepEqual(mcp.result?.data, [], "MCP catalog must be empty");
   assert.notEqual(threadIds[0], threadIds[1]);
   console.log("Independent empty ephemeral App Server threads passed.");
@@ -398,13 +425,15 @@ try {
     params: {clientInfo: {name: "v01_admission", version: "1"}, capabilities: {experimentalApi: true}},
   }) + "\n");
 
-  const message = await replyTo(1);
-  assert.equal(typeof message.result?.userAgent, "string");
-  await new Promise((resolve, reject) => {
-    server.stdin.write('{"method":"initialized"}\n', error => error ? reject(error) : resolve());
-  });
-  if (gatewayLogin) await serveGatewayLogin();
-  else await runChecks();
+  const message = await preflightReply(1, "initialize");
+  if (message) {
+    assert.equal(typeof message.result?.userAgent, "string");
+    await new Promise((resolve, reject) => {
+      server.stdin.write('{"method":"initialized"}\n', error => error ? reject(error) : resolve());
+    });
+    if (gatewayLogin) await serveGatewayLogin();
+    else await runChecks();
+  }
 } finally {
   try {
     messages.close();

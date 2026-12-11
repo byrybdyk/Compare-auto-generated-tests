@@ -15,14 +15,33 @@ VERSION = 1
 def generation_timing(events):
     attempts = []
     current = {'attempt': 1, 'carried_seconds': 0, 'cumulative_seconds': 0}
+    tracked = False
     for event in events:
         if event['stage'] == 'attempt_started':
-            if current['cumulative_seconds']:
+            if current['cumulative_seconds'] or tracked:
                 attempts.append(current)
             current = {'attempt': event['attempt'], 'carried_seconds': event.get('carried_generation_seconds', 0), 'cumulative_seconds': 0}
+            tracked = event.get('gateway_recovery_enabled', False)
+            if tracked:
+                current.update(cumulative_seconds=current['carried_seconds'], budget_seconds=event['generation_budget'])
         elif event['stage'] in {'artifact_saved', 'generation_stopped'}:
             current['cumulative_seconds'] = max(current['cumulative_seconds'], event.get('generation_seconds', 0))
-    if current['cumulative_seconds']:
+            if tracked and event['stage'] == 'generation_stopped':
+                current.update(reason=event['reason'], evidence=event.get('evidence', {}))
+            elif tracked and event['stage'] == 'artifact_saved':
+                current['reason'] = 'ARTIFACT_SAVED'
+        elif tracked and event['stage'] == 'generation_event':
+            data = event['event']
+            if data.get('type') == 'generation_reserved':
+                current['job_id'] = data['id']
+            if data.get('type') == 'gateway_http':
+                current.setdefault('http', []).append({'route': data['route'], 'status': data['status']})
+            if data.get('type') == 'started':
+                current['model_started'] = True
+        elif tracked and event['stage'] == 'gateway_recovery':
+            current.update(cumulative_seconds=event['generation_seconds'], recovery=event['decision'],
+                           remaining_seconds=event['remaining_seconds'], evidence=event['evidence'])
+    if current['cumulative_seconds'] or tracked:
         attempts.append(current)
     for attempt in attempts:
         attempt['elapsed_seconds'] = max(0, attempt['cumulative_seconds'] - attempt['carried_seconds'])
@@ -130,6 +149,7 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
                 key = f"{event.get('revision', 'unknown')} / {event.get('reproduction', 'UNKNOWN')}"
                 rechecks[key] += 1
         timings = generation_timing(events)
+        recovery = next((event for event in reversed(events) if event['stage'] == 'gateway_recovery'), {})
         legacy_generation = [event['generation_seconds'] for event in events if event['stage'] == 'buggy' and 'generation_seconds' in event]
         generation = (sum(attempt['elapsed_seconds'] for attempt in timings) if timings else
                       max(legacy_generation) if legacy_generation else 0 if not started else None)
@@ -164,7 +184,8 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
                'configuration_id': provenance.get('configuration_id'),
                'defect': settings.get('defect', 'score-fixture'), 'method': settings['methods'][0],
                'requirements': settings['requirements'][0], 'settings': settings,
-               'metrics': metrics, 'reason': terminal.get('reason'),
+               'metrics': metrics, 'reason': terminal.get('reason') or (
+                   recovery.get('decision') if record['status'] == 'PAUSED' else None),
                **{name: value for name, value in scientific.items() if name != 'metrics'},
                'attempts': record.get('attempts', 0), 'generation_seconds': generation,
                'generation_attempts': timings,
@@ -180,9 +201,12 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
             row['events'] = events
         if row['protocol_version'] == ACCUMULATED_PROTOCOL:
             row['observation_delivery_incomplete'] = incomplete_delivery(events)
-            available = max(0, settings.get('budget', 120) - (generation or 0)) if generation is not None else None
+            budget_g = row['budget_generation_seconds'] if any('budget_seconds' in item for item in timings) else generation
+            if record['status'] == 'WAITING_FOR_QUOTA' and any('budget_seconds' in item for item in timings):
+                budget_g = 0
+            available = max(0, settings.get('budget', 120) - budget_g) if budget_g is not None else None
             row['execution_budget'] = {
-                'T': settings.get('budget', 120), 'G': generation, 'available_per_revision': available,
+                'T': settings.get('budget', 120), 'G': budget_g, 'available_per_revision': available,
                 'llm_requests': sum(event.get('event', {}).get('type') == 'request' for event in events),
                 'revision_seconds': {
                     revision: sum(event['result'].get('duration', 0) for event in phases

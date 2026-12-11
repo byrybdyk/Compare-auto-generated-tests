@@ -69,7 +69,7 @@ export function LiveDiagnostics({events, queueStatus}: {
   const phaseStart = recent.find(event => event.stage === 'phase_started');
   const current = events.at(-1);
   const paused = ['quota_wait', 'provider_paused', 'cancellation_requested'].includes(current?.stage ?? '') ||
-    ['WAITING_FOR_QUOTA', 'PAUSED', 'CANCEL_REQUESTED'].includes(queueStatus ?? '');
+    ['WAITING_FOR_QUOTA', 'WAITING_FOR_GATEWAY', 'PAUSED', 'CANCEL_REQUESTED'].includes(queueStatus ?? '');
   const generationActive = !!kickoff && !closed && !paused && !phaseStart
     && (!generated || events.indexOf(generated) < events.indexOf(attempt ?? kickoff));
   const [now, setNow] = useState(Date.now);

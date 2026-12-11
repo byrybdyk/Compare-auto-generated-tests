@@ -9,7 +9,8 @@ JOURNAL_STAGES = {
     'findings': ('counterexample', 'exploration_finding', 'finding', 'early_recheck', 'recheck',
                  'replay_plan', 'transfer_incompatible'),
     'execution': ('phase_started', 'phase_result', 'check_result', 'property_progress'),
-    'generation': ('context', 'generation', 'generation_event', 'generation_stopped', 'artifact_saved'),
+    'generation': ('context', 'generation', 'generation_event', 'generation_stopped', 'artifact_saved',
+                   'attempt_started', 'gateway_recovery', 'gateway_probe'),
 }
 
 

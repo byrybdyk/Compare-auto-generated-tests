@@ -1,6 +1,7 @@
 import sys
 import unittest
 import threading
+from time import monotonic
 import json
 import subprocess
 import os
@@ -154,7 +155,14 @@ class GatewayRequestTests(unittest.TestCase):
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         server.token = b'synthetic-local-token'
         server.lock = threading.Lock()
-        server.job = SimpleNamespace(id='a' * 32, lock=threading.Condition(), started=True, terminal=True, finished=False)
+        server.job = object.__new__(Job)
+        server.job.id = 'a' * 32
+        server.job.lock = threading.Condition()
+        server.job.started = server.job.terminal = server.job.dispatch_possible = True
+        server.job.finished = False
+        server.job.final_state = None
+        server.job.created = monotonic()
+        server.job.events = []
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             request = Request(f'http://127.0.0.1:{server.server_port}/v1/generations/{server.job.id}/state',

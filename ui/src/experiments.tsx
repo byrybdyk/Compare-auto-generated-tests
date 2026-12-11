@@ -19,7 +19,7 @@ export type SessionSummary = {
   provider: string;
   created_at: string | null;
   completed: number;
-  status: "Queued" | "Running" | "Completed" | "Waiting for quota" | "Paused" | "Cancelled" | "Cancelling";
+  status: "Queued" | "Running" | "Completed" | "Waiting for quota" | "Waiting for gateway" | "Paused" | "Cancelled" | "Cancelling";
   terminal?: number;
   cancelled_during_execution?: number;
   cancelled_before_start?: number;
