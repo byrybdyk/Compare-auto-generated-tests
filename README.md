@@ -18,6 +18,8 @@ Mock is available for development and automated checks. Containerized Ollama and
 
 ## Codex in Ubuntu WSL2
 
+[Clean installation and New Experiment settings (Russian)](docs/codex-ui-quickstart.md)
+
 On a provisioned Windows machine with Docker Desktop, Ubuntu WSL2, Bubblewrap and the pinned Codex runtime, start the protected gateway and Compose overlay from the repository root.
 
 ```powershell

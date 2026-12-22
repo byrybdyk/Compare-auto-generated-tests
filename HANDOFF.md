@@ -2,6 +2,8 @@
 
 ## Продолжение generation-4
 
+- [Запуск Codex через UI с чистого клона](docs/codex-ui-quickstart.md) описывает подготовку Windows и Ubuntu WSL2, сборку Buggy/Fixed, подключение Gateway и значения всех полей New Experiment. Кнопка **Run BugsInPy pilot** использует пилотный маршрут generation-3 на `youtube-dl-1`. Для демонстрации generation-4 используйте сохранённый `intervals`.
+
 - [#59](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/59) — в Reports добавлен Experiment Summary для завершённой сессии по одному дефекту. Для демонстрации используется архив `intervals` из #44. В `reservations` карточка `47-case-sensitive-key` связывает Fixed FAIL и Recheck с выводом ручного аудита. HTML открывается без стенда и печатается в PDF. [Открытие, экспорт и ограничения свидетельств](docs/generation-4.md#отчёты-и-допуск)
 
 - [#44](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/44) завершена. Независимый контроль `route_weight` и `journal` пройден по замороженным критериям. Исполнимы 7/8 артефактов, покрыты все четыре комбинации, подтверждены восемь фактических модельных запросов. ZIP, первичные события, Reports, пересчёт, бюджеты, Replay и изоляция сверены. Ошибочные ожидания сортировки в `journal` A/Short и C/Short исключены из зачёта, архивные метрики сохранены. [Итоговая рецензия](docs/generation-4-control-decision.md)
