@@ -6,24 +6,26 @@ const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER ||
 try {
   const page = await browser.newPage();
   const completed = page.getByRole('article').filter({
-    has: page.getByRole('heading', {name: 'completed', exact: true}),
+    has: page.getByRole('heading', {name: 'Завершение', exact: true}),
   });
   await page.goto(base);
-  await page.getByLabel('Mock scenario', {exact: true}).selectOption('quota_recover');
-  await page.getByRole('button', {name: 'Run experiment', exact: true}).click();
-  await page.getByText('WAITING_FOR_QUOTA', {exact: true}).first().waitFor();
-  await page.getByText(/Recovery time unknown/).first().waitFor();
+  await page.getByLabel('Провайдер', {exact: true}).selectOption('Mock');
+  await page.getByLabel('Сценарий Mock', {exact: true}).selectOption('quota_recover');
+  await page.getByRole('button', {name: 'Запустить контрольный тест', exact: true}).click();
+  await page.getByText('Ожидание квоты', {exact: true}).first().waitFor();
+  await page.getByText(/Время восстановления неизвестно/).first().waitFor();
   await completed.getByText('Fixture check passed.', {exact: true}).waitFor();
   const id = new URL(page.url()).searchParams.get('run');
   const quota = await (await page.request.get(`${base}/api/runs/${id}`)).json();
   assert.equal(quota.events.filter(e => e.stage === 'attempt_started').length, 3);
-  const frozen = await page.getByText(/^Quota wait /).allTextContents();
+  const frozen = await page.getByText(/^Ожидание квоты /).allTextContents();
   await page.waitForTimeout(400);
-  assert.deepEqual(await page.getByText(/^Quota wait /).allTextContents(), frozen);
+  assert.deepEqual(await page.getByText(/^Ожидание квоты /).allTextContents(), frozen);
   await page.goto(base);
-  await page.getByLabel('Mock scenario', {exact: true}).selectOption('unknown_error');
-  await page.getByRole('button', {name: 'Run experiment', exact: true}).click();
-  await page.getByRole('button', {name: 'Retry with remaining budget'}).click();
+  await page.getByLabel('Провайдер', {exact: true}).selectOption('Mock');
+  await page.getByLabel('Сценарий Mock', {exact: true}).selectOption('unknown_error');
+  await page.getByRole('button', {name: 'Запустить контрольный тест', exact: true}).click();
+  await page.getByRole('button', {name: 'Повторить в пределах оставшегося бюджета'}).click();
   await completed.getByText('Fixture check passed.', {exact: true}).waitFor();
   const resumedId = new URL(page.url()).searchParams.get('run');
   const resumed = await (await page.request.get(`${base}/api/runs/${resumedId}`)).json();

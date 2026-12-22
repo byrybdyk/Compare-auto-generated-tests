@@ -6,12 +6,12 @@ const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER ||
 try {
   const page = await browser.newPage();
   await page.goto(base);
-  await page.getByLabel('Provider', {exact: true}).selectOption('Ollama');
-  await page.getByRole('button', {name: 'Check Ollama connection', exact: true}).click();
-  await page.getByText(/^Ready: qwen2.5-coder:3b/).waitFor();
-  await page.getByLabel('Method', {exact: true}).selectOption('Both');
-  await page.getByLabel('Requirements', {exact: true}).selectOption('Both');
-  await page.getByRole('button', {name: 'Run BugsInPy pilot', exact: true}).click();
+  await page.getByLabel('Провайдер', {exact: true}).selectOption('Ollama');
+  await page.getByRole('button', {name: 'Проверить подключение Ollama', exact: true}).click();
+  await page.getByText(/^Подключено qwen2.5-coder:3b/).waitFor();
+  await page.getByLabel('Метод', {exact: true}).selectOption('Both');
+  await page.getByLabel('Требования', {exact: true}).selectOption('Both');
+  await page.getByRole('button', {name: 'Запустить пилот BugsInPy', exact: true}).click();
   await page.waitForURL(url => url.searchParams.has('session'));
   const id = new URL(page.url()).searchParams.get('session');
   const deadline = Date.now() + 4 * 250_000;
@@ -47,6 +47,6 @@ try {
   }
   assert(executed.has('A') && executed.has('C'), 'Both methods must reach the isolated pair; no D/F success criterion');
   await page.reload();
-  await page.getByRole('heading', {name: 'Descriptive results', exact: true}).waitFor();
+  await page.getByRole('heading', {name: 'Описательные результаты', exact: true}).waitFor();
   console.log('Actual container Ollama A/C Full/Short UI, report and persistence passed');
 } finally { await browser.close(); }

@@ -28,6 +28,7 @@ from app import accumulated_fixture, admission_fixtures, experiment_summary, obs
 from app.check_artifact import read_check
 from app.archive import RECOMPUTE_SCRIPT, TemporaryResponse, write_json_member, write_member
 from app.report_events import ReportEvents, write_document
+from app.pdf_evidence import prepare_pdf_run
 from app.diagnostics_view import JOURNAL_STAGES, monitor_event, report_run
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
@@ -962,6 +963,12 @@ def export_session(session_id: str):
     with report_snapshot(session_id) as (primary, report, db):
         return TemporaryResponse(lambda output: write_session_zip(output, primary, report, db), 'application/zip',
                                  {'Content-Disposition': f'attachment; filename="{session_id}.zip"'})
+
+
+@app.get('/api/sessions/{session_id}/pdf-evidence')
+def pdf_evidence(session_id: str):
+    with report_snapshot(session_id, prepare_run=prepare_pdf_run) as (primary, report, _):
+        return {**report, 'session_id': session_id, 'captured_at': primary['captured_at']}
 
 
 @app.get('/api/sessions/{session_id}/experiment-summary')

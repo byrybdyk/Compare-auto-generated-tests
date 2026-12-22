@@ -1,7 +1,9 @@
 import {useEffect, useState} from 'react';
+import {phaseLabel} from './diagnostics';
+import {ru} from './labels';
 
 type Entry = {id: number; stage: string; revision: string | null; phase: string | null; status: string | null};
-const filters = {all: 'All events', findings: 'Findings and rechecks', execution: 'Execution', generation: 'Generation'};
+const filters = {all: 'Все события', findings: 'Находки и перепроверки', execution: 'Исполнение', generation: 'Генерация'};
 type Filter = keyof typeof filters;
 
 export function RunJournal({runId}: {runId: string}) {
@@ -28,7 +30,7 @@ export function RunJournal({runId}: {runId: string}) {
     }).then(data => {
       if (!controller.signal.aborted) setPage(data);
     }).catch(() => {
-      if (!controller.signal.aborted) setError('Could not read the journal page.');
+      if (!controller.signal.aborted) setError('Не удалось прочитать страницу журнала.');
     });
     return () => controller.abort();
   }, [base, open, before, filter]);
@@ -46,41 +48,41 @@ export function RunJournal({runId}: {runId: string}) {
         truncated: data.truncated,
       });
     }).catch(() => {
-      if (!controller.signal.aborted) setError('Could not read the selected event.');
+      if (!controller.signal.aborted) setError('Не удалось прочитать выбранное событие.');
     });
     return () => controller.abort();
   }, [base, open, selected]);
 
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Primary events</summary>
+    <summary>Первичные события</summary>
     {open && <div>
-      <label>Event category <select value={filter} onChange={event => {
+      <label>Категория событий <select value={filter} onChange={event => {
         setFilter(event.target.value as Filter);
         setCursors([null]);
       }}>{Object.entries(filters).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
       {error && <p role="alert">{error}</p>}
-      {!page && !error && <p role="status">Loading journal…</p>}
+      {!page && !error && <p role="status">Загрузка журнала…</p>}
       {page && <>
-        <nav aria-label="Primary event pages">
-          <button type="button" disabled={before == null} onClick={() => setCursors([null])}>Newest</button>
-          <button type="button" disabled={before == null} onClick={() => setCursors(cursors.slice(0, -1))}>Newer</button>
-          <button type="button" disabled={page.before === null} onClick={() => setCursors([...cursors, page.before])}>Older</button>
-          <span> Page {cursors.length} · {page.entries.length} events</span>
+        <nav aria-label="Страницы первичных событий">
+          <button type="button" disabled={before == null} onClick={() => setCursors([null])}>К последним</button>
+          <button type="button" disabled={before == null} onClick={() => setCursors(cursors.slice(0, -1))}>Новее</button>
+          <button type="button" disabled={page.before === null} onClick={() => setCursors([...cursors, page.before])}>Старше</button>
+          <span> Страница {cursors.length} · {page.entries.length} событий</span>
         </nav>
-        {page.entries.length === 0 && <p>No events in this category.</p>}
+        {page.entries.length === 0 && <p>В этой категории нет событий.</p>}
         <ol>{page.entries.map(entry => <li key={entry.id}>
           <button type="button" aria-expanded={selected === entry.id} onClick={() => {
             setError('');
             setPayload(undefined);
             setSelected(selected === entry.id ? undefined : entry.id);
-          }}>{[entry.id, entry.stage, entry.revision, entry.phase,
+          }}>{[entry.id, ru(entry.stage), entry.revision && ru(entry.revision), entry.phase && phaseLabel(entry.phase),
             entry.status === 'NOT_RECHECKED' && ['counterexample', 'finding', 'exploration_finding'].includes(entry.stage)
-              ? 'NOT_RECHECKED at discovery' : entry.status].filter(value => value != null).join(' · ')}</button>
+              ? 'Без перепроверки на момент находки' : entry.status && ru(entry.status)].filter(value => value != null).join(' · ')}</button>
           {selected === entry.id && (payload !== undefined ? <>
             <pre>{payload.text}</pre>
-            {payload.truncated && <a href={`${base}/${entry.id}`} download={`event-${entry.id}.json`}>Download complete event</a>}
+            {payload.truncated && <a href={`${base}/${entry.id}`} download={`event-${entry.id}.json`}>Скачать событие целиком</a>}
           </> :
-            !error && <p role="status">Loading event…</p>)}
+            !error && <p role="status">Загрузка события…</p>)}
         </li>)}</ol>
       </>}
     </div>}

@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {ru} from './labels';
 
 export type PropertyStats = {id?: string; examples?: number; unique_inputs?: number; reason?: string;
   started?: number; PASS?: number; FAIL?: number; PRECONDITION_SKIPPED?: number; counterexamples?: number};
@@ -12,23 +13,23 @@ export type DiagnosticEvent = {stage: string; at?: string; revision?: string; ph
   unknown_reasons?: Record<string, string[]>; replay_coverage?: Record<string, number | null>};
 type Outcomes = {D: number | string; F: number | string; F_all?: number | string};
 
-export const seconds = (value?: number | null) => value == null ? 'Not recorded' : `${value.toFixed(3)} s`;
-export const revisionLabel = (revision?: string) => revision === 'buggy' ? 'Buggy' : revision === 'fixed' ? 'Fixed' : 'Revision unavailable';
-const phaseLabels: Record<string, string> = {search: 'Search', evaluate: 'Evaluate', recheck: 'Recheck',
-  replay: 'Replay', explore: 'Exploration', explore_recheck: 'Exploration recheck'};
-export const phaseLabel = (phase?: string) => phaseLabels[phase ?? ''] ?? phase ?? 'Execution';
+export const seconds = (value?: number | null) => value == null ? 'Нет записи' : `${value.toFixed(3)} с`;
+export const revisionLabel = (revision?: string) => revision === 'buggy' ? 'Buggy' : revision === 'fixed' ? 'Fixed' : 'Ревизия неизвестна';
+const phaseLabels: Record<string, string> = {search: 'Поиск', evaluate: 'Проверка', recheck: 'Перепроверка',
+  replay: 'Повторное исполнение', explore: 'Исследование', explore_recheck: 'Перепроверка находки исследования'};
+export const phaseLabel = (phase?: string) => phaseLabels[phase ?? ''] ?? phase ?? 'Исполнение';
 
 export function RunMode({provider, profile, historical}: {provider?: string; profile?: string; historical?: boolean}) {
-  if (provider === 'Mock') return <p>Mode · Mock (technical)</p>;
-  if (historical || profile === 'technical') return <p>Technical run — excluded from scientific results.</p>;
-  if (profile === 'pilot') return <p>Pilot run — excluded from scientific results.</p>;
-  return <p>{profile === 'experiment' ? 'Experiment profile' : 'Historical run · profile unavailable'}</p>;
+  if (provider === 'Mock') return <p>Режим · Mock (технический)</p>;
+  if (historical || profile === 'technical') return <p>Технический прогон вне научной выборки.</p>;
+  if (profile === 'pilot') return <p>Пилотный прогон вне научной выборки.</p>;
+  return <p>{profile === 'experiment' ? 'Профиль эксперимента' : 'Исторический прогон · профиль неизвестен'}</p>;
 }
 
 export function PropertyTable({rows}: {rows: [string, PropertyStats][]}) {
   if (!rows.length) return null;
-  return <table aria-label="Hypothesis properties"><thead><tr>{['Property', 'Examples', 'Unique inputs', 'Started',
-    'PASS', 'FAIL', 'Skipped', 'Counterexamples', 'Stop reason'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+  return <table aria-label="Свойства Hypothesis"><thead><tr>{['Свойство', 'Примеры', 'Уникальные входы', 'Начато',
+    'PASS', 'FAIL', 'Пропущено', 'Контрпримеры', 'Причина остановки'].map(label => <th key={label}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(([id, stats]) => <tr key={id}><th>{id}</th>
       {[stats.examples, stats.unique_inputs, stats.started, stats.PASS, stats.FAIL, stats.PRECONDITION_SKIPPED,
         stats.counterexamples, stats.reason].map((value, index) => <td key={index}>{value ?? '—'}</td>)}
@@ -38,21 +39,21 @@ export function PropertyTable({rows}: {rows: [string, PropertyStats][]}) {
 
 export function OutcomeEvidence({metrics, incomplete, blockers}: {metrics: Outcomes; incomplete?: boolean; blockers: string[]}) {
   return <div>
-    <p>Recorded outcome · D {metrics.D} / F {metrics.F}{metrics.F_all != null && <> / F_all {metrics.F_all}</>}</p>
-    {incomplete && <p role="status">Primary evidence delivery incomplete</p>}
+    <p>Записанный результат · D {metrics.D} / F {metrics.F}{metrics.F_all != null && <> / F_all {metrics.F_all}</>}</p>
+    {incomplete && <p role="status">Доставка первичных событий неполная</p>}
     {(metrics.D === 'UNKNOWN' || metrics.F === 'UNKNOWN' || metrics.F_all === 'UNKNOWN') &&
-      <p>UNKNOWN · {[...new Set(blockers)].filter(Boolean).join(' · ') || 'No decisive outcome recorded'}</p>}
+      <p>Не определено · {[...new Set(blockers)].filter(Boolean).map(ru).join(' · ') || 'Итог не определён по сохранённым данным'}</p>}
   </div>;
 }
 
 export function ReplayCoverage({coverage}: {coverage?: Record<string, number | null>}) {
   if (!coverage) return null;
   return <dl className="report-timing">
-    <div><dt>Replay completion</dt><dd>{coverage.completed ?? '—'} / {coverage.selected ?? '—'} planned
-      {' · '}{coverage.completed ?? '—'} / {coverage.saved} saved</dd></div>
-    <div><dt>Omitted findings</dt><dd>{coverage.omitted ?? '—'}</dd></div>
-    <div><dt>Replay property coverage</dt><dd>{coverage.replay_properties} / {coverage.finding_properties}</dd></div>
-    <div><dt>Exploration</dt><dd>{coverage.exploration_checks} checks / {coverage.exploration_properties} properties</dd></div>
+    <div><dt>Повторное исполнение</dt><dd>{coverage.completed ?? '—'} / {coverage.selected ?? '—'} запланировано
+      {' · '}{coverage.completed ?? '—'} / {coverage.saved} сохранено</dd></div>
+    <div><dt>Пропущенные находки</dt><dd>{coverage.omitted ?? '—'}</dd></div>
+    <div><dt>Охват свойств повторным исполнением</dt><dd>{coverage.replay_properties} / {coverage.finding_properties}</dd></div>
+    <div><dt>Исследование</dt><dd>{coverage.exploration_checks} проверок / {coverage.exploration_properties} свойств</dd></div>
   </dl>;
 }
 
@@ -101,31 +102,31 @@ export function LiveDiagnostics({events, queueStatus}: {
     if (event.property?.id) properties.set(`${revisionLabel(event.revision)} / ${phaseLabel(event.phase)} / ${event.property.id}`, event.property);
   }
   if (!events.length) return null;
-  return <section aria-label="Run diagnostics">
-    <h2>Run diagnostics</h2>
-    {events[0].settings?.execution_order && <p>Execution protocol {events[0].settings.execution_order}</p>}
+  return <section aria-label="Диагностика прогона">
+    <h2>Диагностика прогона</h2>
+    {events[0].settings?.execution_order && <p>Протокол исполнения {events[0].settings.execution_order}</p>}
     <RunMode provider={events[0].provider} profile={events[0].settings?.generation_profile}
       historical={events.some(event => event.stage === 'technical_reexecution')} />
-    <p>Generation · {generated?.stage === 'artifact_saved' && !generationActive ? 'Artifact saved' :
-      generationActive ? 'In progress' : generated?.reason ?? (paused || closed ? current?.reason ?? 'Stopped' : 'Waiting')}
-      {attempt?.attempt != null && ` · attempt ${attempt.attempt}`}
-      {generated?.generation_seconds != null && ` · recorded G ${seconds(generated.generation_seconds)}`}
-      {generationElapsed != null && ` · elapsed ${seconds(generationElapsed)}`}
+    <p >Генерация · {generated?.stage === 'artifact_saved' && !generationActive ? 'Артефакт сохранён' :
+      generationActive ? 'Выполняется' : generated?.reason ?? (paused || closed ? current?.reason ?? 'Остановлено' : 'Ожидание')}
+      {attempt?.attempt != null && ` · попытка ${attempt.attempt}`}
+      {generated?.generation_seconds != null && ` · записанное G ${seconds(generated.generation_seconds)}`}
+      {generationElapsed != null && ` · прошло ${seconds(generationElapsed)}`}
       {generationElapsed != null && generationBudget != null &&
-        ` · remaining estimate ${seconds(Math.max(0, generationBudget - generationElapsed))}`}</p>
+        ` · оценка остатка ${seconds(Math.max(0, generationBudget - generationElapsed))}`}</p>
     <dl className="report-timing">{budgets.map(({revision, stage, value}) => <div key={revision}>
-      <dt>{revisionLabel(revision)} remaining budget (estimate)</dt><dd>{seconds(value)}</dd>
-      {value == null && stage?.budget != null && <dd>Recorded phase budget {seconds(stage.budget)}</dd>}
-      {stage && <dd>{phaseLabel(stage.phase)} · {stage.result?.status ?? (closed ? 'No phase result recorded' : 'In progress')}
-        {stage.result?.stop_reason && ` · ${stage.result.stop_reason}`}
-        {stage.result?.completed_checks != null && ` · ${stage.result.completed_checks} completed checks`}
-        {stage.result?.counters?.unique_inputs != null && ` · ${stage.result.counters.unique_inputs} unique inputs`}
-        {stage.result?.counters?.counterexamples != null && ` · ${stage.result.counters.counterexamples} counterexamples`}
-        {stage.result?.counters?.technical_errors != null && ` · ${stage.result.counters.technical_errors} technical errors`}</dd>}
+      <dt>{revisionLabel(revision)} · оценка остатка бюджета</dt><dd>{seconds(value)}</dd>
+      {value == null && stage?.budget != null && <dd>Бюджет этапа {seconds(stage.budget)}</dd>}
+      {stage && <dd>{phaseLabel(stage.phase)} · {stage.result?.status ? ru(stage.result.status) : (closed ? 'Результат этапа отсутствует' : 'Выполняется')}
+        {stage.result?.stop_reason && ` · ${ru(stage.result.stop_reason)}`}
+        {stage.result?.completed_checks != null && ` · ${stage.result.completed_checks} завершённых проверок`}
+        {stage.result?.counters?.unique_inputs != null && ` · ${stage.result.counters.unique_inputs} уникальных входов`}
+        {stage.result?.counters?.counterexamples != null && ` · ${stage.result.counters.counterexamples} контрпримеров`}
+        {stage.result?.counters?.technical_errors != null && ` · ${stage.result.counters.technical_errors} технических ошибок`}</dd>}
     </div>)}</dl>
     <PropertyTable rows={[...properties]} />
-    {pending && !incomplete && <p role="status">Primary evidence delivery pending</p>}
-    {incomplete && !outcome && <p role="status">Primary evidence delivery incomplete</p>}
+    {pending && !incomplete && <p role="status">Первичные события ещё доставляются</p>}
+    {incomplete && !outcome && <p role="status">Доставка первичных событий неполная</p>}
     <ReplayCoverage coverage={terminal?.replay_coverage} />
     {outcome && <OutcomeEvidence metrics={outcome} incomplete={incomplete}
       blockers={[terminal?.reason, ...Object.values(terminal?.unknown_reasons ?? {}).flat(),

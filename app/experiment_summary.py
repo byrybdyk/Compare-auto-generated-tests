@@ -1,4 +1,4 @@
-﻿"""Read-only presentation of one completed generation-4 session."""
+"""Read-only presentation of one completed generation-4 session."""
 import argparse
 import ast
 from collections import Counter, defaultdict
@@ -16,16 +16,19 @@ from app.reporting import build_report
 from app.protocol_v2 import ACCUMULATED_PROTOCOL
 from app.technical_execution import replay_input_key
 
-MISSING = 'Not recorded'
+MISSING = 'Нет записи'
 REVISIONS = ('buggy', 'fixed')
 CELLS = [(method, requirements) for method in ('A', 'C') for requirements in ('Full', 'Short')]
+REQUIREMENTS = {'Full': 'Полные', 'Short': 'Краткие'}
+PHASES = {'evaluate': 'Проверка', 'search': 'Поиск', 'recheck': 'Перепроверка',
+          'replay': 'Повторное исполнение', 'explore': 'Исследование', 'explore_recheck': 'Перепроверка исследования'}
 FINDINGS = {'finding', 'counterexample', 'exploration_finding'}
 REVIEWED_SESSION = '5cc3460270424750ad7810c4e6125d4d'
 REVIEWED_CASE = '47-case-sensitive-key'
 ADMISSION_DEFECTS = {
-    'intervals': 'Buggy keeps empty ranges, including after clipping, and leaves adjacent ranges separate.',
-    'reservations': 'Buggy rejects a request that exactly exhausts stock and stops at an invalid '
-                    'request in non-strict mode.',
+    'intervals': 'Buggy сохраняет пустые диапазоны, в том числе после отсечения, и оставляет смежные диапазоны раздельными.',
+    'reservations': 'Buggy отклоняет заявку, которая точно исчерпывает запас, и в нестрогом режиме '
+                    'останавливается на недопустимой заявке.',
 }
 
 
@@ -34,7 +37,7 @@ def value(item):
 
 
 def seconds(item):
-    return f'{item:.3f} s' if item is not None else MISSING
+    return f'{item:.3f} с' if item is not None else MISSING
 
 
 def pre(text):
@@ -176,7 +179,7 @@ def timeline_chart(run):
     records, bins = run['findings'], run['timeline']
     timed = sum(sum(series.values()) for series in bins.values())
     if not timed:
-        return '<p>No timed finding events available.</p>'
+        return '<p>Нет находок с сохранённым временем.</p>'
     last = max(second for series in bins.values() for second in series) + 1
     peak = max(sum(series.values()) for series in bins.values())
     lines = []
@@ -191,11 +194,11 @@ def timeline_chart(run):
         points.append(f'430,{124 - 100 * count / peak:.2f}')
         lines.append(f'<polyline class="{revision}" points="{" ".join(points)}"/>')
     legend = ' · '.join(f'{revision.title()} {sum(bins[revision].values())}' for revision in REVISIONS if revision in bins)
-    return (f'<figure><svg viewBox="0 0 450 155" role="img" aria-label="Cumulative recorded findings">'
+    return (f'<figure><svg viewBox="0 0 450 155" role="img" aria-label="Накопление записанных находок">'
             f'<path d="M45 24V124H430" class="axis"/><text x="0" y="27">{peak}</text>'
-            f'<text x="40" y="145">0 s</text><text x="430" y="145" text-anchor="end">{last} s</text>'
-            + ''.join(lines) + f'</svg><figcaption>{legend} · {timed}/{sum(records.values())} timed events. '
-            'Seconds from first execution phase, grouped into one-second bins.</figcaption></figure>')
+            f'<text x="40" y="145">0 с</text><text x="430" y="145" text-anchor="end">{last} с</text>'
+            + ''.join(lines) + f'</svg><figcaption>{legend} · {timed}/{sum(records.values())} событий с отметками времени. '
+            'Секунды от начала первого этапа исполнения, интервал группировки 1 с.</figcaption></figure>')
 
 
 def timing(run):
@@ -206,19 +209,20 @@ def timing(run):
         revision, phase = entry.get('revision'), entry.get('phase')
         if revision and phase:
             phases[revision.title(), phase].append(entry['result'])
-    rows = [('Generation', generation, 'Recorded generation time')]
+    rows = [('Генерация', generation, 'Учтённое время генерации')]
     for (revision, phase), results in phases.items():
         durations = [item.get('duration') for item in results]
         statuses = Counter(' / '.join(filter(None, (item.get('status'), item.get('stop_reason'))))
                            or MISSING for item in results)
-        rows.append((f'{revision} · {phase}', sum(durations) if all(t is not None for t in durations) else None,
+        rows.append((f'{revision} · {PHASES.get(phase, phase)}',
+                     sum(durations) if all(t is not None for t in durations) else None,
                      ', '.join(f'{label} × {count}' for label, count in statuses.items())))
     t = run['settings'].get('budget')
     scale = max([v for v in [t, *(time for _, time, _ in rows)] if v is not None], default=0)
-    return (f'<p><b>T</b> {seconds(t)} · <b>T−G per revision</b> {seconds(budget.get("available_per_revision"))}</p>'
-            '<p>Recorded phase durations. Early Recheck can be included in Evaluate, Search or Exploration.</p>'
-            + table(('Stage', 'Duration', 'Recorded outcome'),
-                    [(escape(label), (f'<meter aria-label="{escape(label)} duration" max="{scale}" value="{duration}"></meter> '
+    return (f'<p><b>T</b> {seconds(t)} · <b>T−G на ревизию</b> {seconds(budget.get("available_per_revision"))}</p>'
+            '<p>Учтённые длительности этапов. Ранняя перепроверка может входить во время проверки, поиска или исследования.</p>'
+            + table(('Этап', 'Время', 'Записанный результат'),
+                    [(escape(label), (f'<meter aria-label="Длительность: {escape(label)}" max="{scale}" value="{duration}"></meter> '
                                       if scale and duration is not None else '') + seconds(duration), escape(outcome))
                      for label, duration, outcome in rows]))
 
@@ -234,22 +238,22 @@ def cards(run, reviewed):
         actual = dict(item['actual'])
         if (reviewed and identity == REVIEWED_CASE and oracle == 'o47'
                 and 'REPRODUCED' in outcomes['fixed', 'Recheck']):
-            review = ('<p class="review"><b>Reviewed false positive.</b> The saved oracle expects A = 2. '
-                      'The Fixed value comes from the manual review in technical audit #44.</p>')
+            review = ('<p class="review"><b>Проверенное ложное срабатывание.</b> Сохранённый оракул ожидает A = 2. '
+                      'Значение на Fixed взято из ручного аудита #44.</p>')
             actual['fixed'] = {'A': 1, 'a': 0}
         rows = []
         for revision in REVISIONS:
-            checks = [f'{phase}: {", ".join(sorted(statuses))}'
+            checks = [f'{PHASES.get(phase, phase)}: {", ".join(sorted(statuses))}'
                       for (which, phase), statuses in outcomes.items() if which == revision and statuses]
             rows.append((revision.title(), escape(' · '.join(checks)) if checks else MISSING,
                          value(json.dumps(actual[revision], ensure_ascii=False)) if revision in actual else MISSING,
                          value(' / '.join(sorted(outcomes.get((revision, 'Recheck'), []))) or None)))
         cards.append(f'<article><h4>{escape(identity)} · {escape(event["revision"].title())}</h4>{review}'
-                     f'<p>Oracle <code>{value(oracle)}</code> · {value(event.get("reason"))}</p>'
+                     f'<p>Оракул <code>{value(oracle)}</code> · {value(event.get("reason"))}</p>'
                      + pre(json.dumps(event['input'], indent=2, ensure_ascii=False))
-                     + details('Oracle source', python_source(oracles.get(oracle)))
-                     + table(('Revision', 'Observed check status', 'Returned value', 'Recheck'), rows) + '</article>')
-    return ''.join(cards) or '<p>No typed finding records available.</p>'
+                     + details('Код оракула', python_source(oracles.get(oracle)))
+                     + table(('Ревизия', 'Наблюдаемый статус', 'Возвращённое значение', 'Перепроверка'), rows) + '</article>')
+    return ''.join(cards) or '<p>Типизированные записи находок отсутствуют.</p>'
 
 def metrics_table(cells):
     def metric(run, name):
@@ -266,37 +270,37 @@ def metrics_table(cells):
     def replay(run):
         coverage = run.get('replay_coverage')
         if coverage is None:
-            return 'Not applicable' if run['method'] == 'A' else MISSING
-        return (f'{value(coverage.get("completed"))} / {value(coverage.get("selected"))} completed'
-                f'<br>{value(coverage.get("omitted"))} omitted')
+            return 'Не применимо' if run['method'] == 'A' else MISSING
+        return (f'{value(coverage.get("completed"))} / {value(coverage.get("selected"))} завершено'
+                f'<br>{value(coverage.get("omitted"))} пропущено')
 
     def exploration(run):
         if run['method'] == 'A':
-            return 'Not applicable'
+            return 'Не применимо'
         phases = [entry['result'] for entry in run['phases'] if entry.get('phase') == 'explore']
         if not phases:
             return MISSING
         outcomes = '<br>'.join(value(entry.get('status')) for entry in phases)
         coverage = run.get('replay_coverage')
         if coverage is not None:
-            outcomes += (f'<br>{value(coverage.get("exploration_checks"))} checks'
-                         f' · {value(coverage.get("exploration_properties"))} properties with PASS or FAIL')
+            outcomes += (f'<br>{value(coverage.get("exploration_checks"))} проверок'
+                         f' · {value(coverage.get("exploration_properties"))} свойств с результатом')
         return outcomes
 
     def finding_count(run):
         return str(sum(run['findings'].values())) if run['findings'] else MISSING
 
-    fields = [('Provider / model', lambda run: value(run['provider']) + ' / ' + value(run['model'])),
+    fields = [('Провайдер / модель', lambda run: value(run['provider']) + ' / ' + value(run['model'])),
               *((name, lambda run, name=name: metric(run, name)) for name in ('D', 'F', 'F_all')),
-              ('UNKNOWN reasons', reasons),
-              ('Completed checks', lambda run: count(run, 'completed_checks')),
-              ('Hypothesis properties', lambda run: count(run, 'generated_properties')
-               if run['method'] == 'C' else 'Not applicable'),
-              ('Saved finding events', finding_count),
-              ('Recheck', lambda run: '<br>'.join(f'{escape(status)} × {count}'
+              ('Причины неопределённости', reasons),
+              ('Завершённые проверки', lambda run: count(run, 'completed_checks')),
+              ('Свойства Hypothesis', lambda run: count(run, 'generated_properties')
+               if run['method'] == 'C' else 'Не применимо'),
+              ('Сохранённые находки', finding_count),
+              ('Перепроверка', lambda run: '<br>'.join(f'{escape(status)} × {count}'
                                                  for status, count in sorted(run['rechecks'].items())) or MISSING),
-              ('Fixed Replay', replay), ('Fixed Exploration', exploration)]
-    return table(('Measure', *(f'{method} / {req}' for method, req in CELLS)),
+              ('Повторное исполнение на Fixed', replay), ('Исследование на Fixed', exploration)]
+    return table(('Показатель', *(f'{method} / {REQUIREMENTS[req]}' for method, req in CELLS)),
                  [(f'<b>{label}</b>', *('<hr>'.join(cell(run) for run in runs) if runs else MISSING
                                        for runs in cells)) for label, cell in fields])
 
@@ -318,13 +322,13 @@ def defect_context(runs, fixture):
     for req in ('Full', 'Short'):
         texts = list(dict.fromkeys(run['context']['requirements'] for run in runs
                                    if run['requirements'] == req and 'requirements' in run['context']))
-        requirements.append(f'<section><h3>{req}</h3>' + ''.join(pre(text) for text in texts or [None])
+        requirements.append(f'<section><h3>{REQUIREMENTS[req]}</h3>' + ''.join(pre(text) for text in texts or [None])
                             + '</section>')
     description = ADMISSION_DEFECTS.get(runs[0]['defect']) if use_fixture else None
-    return ('<section><h2>Defect and public interface</h2>'
+    return ('<section><h2>Дефект и публичный интерфейс</h2>'
             f'<p><code>{value(interface)}</code></p><div class="two">{"".join(requirements)}</div>'
             '<h3>Buggy → Fixed</h3>' + (f'<p>{escape(description)}</p>' if description else '') + pre(diff)
-            + details('Revision source', '<div class="two"><section><h3>Buggy</h3>' + python_source(buggy)
+            + details('Исходники ревизий', '<div class="two"><section><h3>Buggy</h3>' + python_source(buggy)
                       + '</section><section><h3>Fixed</h3>' + python_source(fixed) + '</section></div>')
             + '</section>')
 
@@ -337,7 +341,7 @@ def supported(runs):
 
 def render(session_id, runs, fixture=None):
     if not supported(runs):
-        raise ValueError('Experiment Summary requires one completed generation-4 defect session.')
+        raise ValueError('Для сводки нужна завершённая сессия generation-4 по одному дефекту.')
     defect = runs[0]['defect']
     technical = any(run['provider'] == 'Mock' or run['settings'].get('generation_profile') in {'technical', 'pilot'}
                     for run in runs)
@@ -347,23 +351,23 @@ def render(session_id, runs, fixture=None):
     content = []
     for runs_in_cell in cells:
         for run in runs_in_cell:
-            run_title = f'{run["method"]} / {run["requirements"]} · Run {run["number"]}'
+            run_title = f'{run["method"]} / {REQUIREMENTS[run["requirements"]]} · прогон {run["number"]}'
             content.append(f'<section><h2>{escape(run_title)}</h2><p class="meta">{value(run["id"])}</p>'
-                           + ('<p class="review">Primary evidence delivery incomplete.</p>'
+                           + ('<p class="review">Доставка первичных событий неполная.</p>'
                               if run.get('observation_delivery_incomplete') else '')
-                           + '<h3>Execution time</h3>' + timing(run)
-                           + '<h3>Cumulative findings</h3>' + timeline_chart(run)
-                           + details('Generated Python source', python_source(run['source']))
-                           + details('Counterexamples · selected recorded cases', cards(run, reviewed))
+                           + '<h3>Время исполнения</h3>' + timing(run)
+                           + '<h3>Накопление находок</h3>' + timeline_chart(run)
+                           + details('Сгенерированный код Python', python_source(run['source']))
+                           + details('Контрпримеры · выборка сохранённых случаев', cards(run, reviewed))
                            + '</section>')
-    return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" '
-            f'content="width=device-width, initial-scale=1"><title>Experiment Summary · {escape(defect)}</title>'
+    return (f'<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" '
+            f'content="width=device-width, initial-scale=1"><title>Сводка эксперимента · {escape(defect)}</title>'
             f'<style>{STYLE}</style><main><header><p class="meta">GENERATION-4 · {escape(session_id)}</p>'
-            f'<h1>Experiment Summary</h1><p class="defect">{escape(defect)}</p>'
-            f'<p>{"Technical demonstration. " if technical else ""}Single-defect description.</p></header>'
+            f'<h1>Сводка эксперимента</h1><p class="defect">{escape(defect)}</p>'
+            f'<p>{"Техническая демонстрация. " if technical else ""}Сводка по одному дефекту.</p></header>'
             + defect_context(runs, fixture)
-            + '<section><h2>A / C × Full / Short</h2><p>A uses concrete LLM checks. C uses LLM-generated '
-              'Hypothesis properties. Each column lists its saved runs in session order.</p>'
+            + '<section><h2>A / C × полные / краткие требования</h2><p>A использует конкретные проверки от LLM. C использует сгенерированные LLM '
+              'свойства Hypothesis. Прогоны перечислены в порядке сессии.</p>'
             + f'<div class="matrix">{comparison}</div></section>'
             + ''.join(content) + '</main></html>')
 

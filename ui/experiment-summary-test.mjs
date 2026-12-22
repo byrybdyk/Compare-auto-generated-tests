@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -9,6 +9,15 @@ const archiveRoot = process.argv[2] || '.scratch/manual-44-offline';
 const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER || 'msedge'});
 try {
   const page = await browser.newPage();
+  await page.goto(`${base}/?view=new`);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'ru');
+  for (const [label, expected] of [
+    ['Провайдер', 'Codex'], ['Начальное значение (seed)', '86'], ['Порядок очереди', 'sequential'],
+    ['Профиль генерации', 'experiment'], ['Метод', 'Both'], ['Бюджет прогона T (секунды)', '120'],
+    ['Независимые прогоны', '1'], ['Требования', 'Both'],
+  ]) {
+    assert.equal(await page.getByLabel(label, {exact: true}).inputValue(), expected);
+  }
   const archives = [
     ['intervals', '26870e12c22f44aca7ee7bd4fe2c10f4'],
     ['reservations', '5cc3460270424750ad7810c4e6125d4d'],
@@ -18,28 +27,56 @@ try {
     const runs = ['A', 'C'].flatMap(method => ['Full', 'Short'].map(requirements =>
       saved.runs.find(run => run.method === method && run.requirements === requirements)));
     await page.goto(`${base}/?view=reports&session=${id}&run=${runs[0].id}`);
-    await page.getByRole('heading', {name: 'Descriptive results', exact: true}).waitFor();
-    await page.getByRole('link', {name: 'Download session ZIP', exact: true}).waitFor();
-    await page.getByRole('button', {name: 'Preview Experiment Summary', exact: true}).click();
-    const preview = page.frameLocator('iframe[title="Experiment Summary preview"]');
-    await preview.getByRole('heading', {name: 'Experiment Summary', exact: true}).waitFor();
+    await page.getByRole('heading', {name: 'Описательные результаты', exact: true}).waitFor();
+    await page.getByRole('link', {name: 'Скачать ZIP сессии', exact: true}).waitFor();
+    await page.getByRole('button', {name: 'Просмотреть сводку эксперимента', exact: true}).click();
+    const preview = page.frameLocator('iframe[title="Предпросмотр сводки эксперимента"]');
+    await preview.getByRole('heading', {name: 'Сводка эксперимента', exact: true}).waitFor();
     for (const [metric, expected] of [
       ...['D', 'F', 'F_all'].map(name => [name, runs.map(run => run.metrics[name])]),
-      ['Completed checks', runs.map(run => run.execution_counters.completed_checks)],
-      ['Saved finding events', runs.map(run => run.events.filter(event =>
+      ['Завершённые проверки', runs.map(run => run.execution_counters.completed_checks)],
+      ['Сохранённые находки', runs.map(run => run.events.filter(event =>
         ['finding', 'counterexample', 'exploration_finding'].includes(event.stage)).length)],
     ]) {
       const row = preview.locator('.matrix tr').filter({has: preview.getByText(metric, {exact: true})});
       assert.deepEqual((await row.locator('td').allTextContents()).slice(1), expected.map(String));
     }
     assert.equal(await preview.locator('svg').count(), 4);
-    assert.equal(await preview.getByText('Technical demonstration. Single-defect description.').count(), 1);
-    const generated = preview.locator('details').filter({has: preview.getByText('Generated Python source', {exact: true})}).first();
+    assert.equal(await preview.getByText('Техническая демонстрация. Сводка по одному дефекту.').count(), 1);
+    const generated = preview.locator('details').filter({has: preview.getByText('Сгенерированный код Python', {exact: true})}).first();
     await generated.locator('summary').click();
     assert.ok(await generated.locator('.keyword').first().isVisible());
 
+    if (defect === 'intervals') {
+      const evidence = await (await page.request.get(`${base}/api/sessions/${id}/pdf-evidence`)).json();
+      assert.equal(evidence.runs.length, 4);
+      for (const run of evidence.runs) {
+        const archived = runs.find(row => row.id === run.id);
+        const request = archived.events.find(event => event.event?.type === 'request').event;
+        assert.equal(run.prompts[0].prompt, request.payload.requirements);
+        assert.deepEqual(run.metrics, archived.metrics);
+        assert.equal(run.generation_seconds, archived.generation_seconds);
+        assert.ok(run.phase_times.some(phase => phase.measurements.observation_transfer_seconds?.seconds > 0));
+      }
+      const pdfPage = await browser.newPage();
+      await pdfPage.route('**/pdf-evidence', route => route.fulfill({json: evidence}));
+      await pdfPage.goto(`${base}/?view=reports&session=${id}&run=${runs[0].id}`);
+      await pdfPage.getByRole('button', {name: 'Просмотреть PDF', exact: true}).click();
+      const pdfFrame = pdfPage.locator('iframe[title="Просмотр PDF-отчёта"]');
+      await pdfFrame.waitFor({timeout: 60000});
+      assert.equal(await pdfFrame.evaluate(async frame => (await fetch(frame.src)).headers.get('Content-Type')),
+        'application/pdf');
+      const pdfDownloading = pdfPage.waitForEvent('download', {timeout: 60000});
+      await pdfPage.getByRole('button', {name: 'Скачать PDF', exact: true}).click();
+      const pdfDownload = await pdfDownloading;
+      const pdfPath = join(archiveRoot, 'intervals-session.pdf');
+      await pdfDownload.saveAs(pdfPath);
+      assert.equal((await readFile(pdfPath)).subarray(0, 4).toString(), '%PDF');
+      await pdfPage.close();
+    }
+
     const downloading = page.waitForEvent('download');
-    await page.getByRole('link', {name: 'Download standalone HTML', exact: true}).click();
+    await page.getByRole('link', {name: 'Скачать автономный HTML', exact: true}).click();
     const download = await downloading;
     assert.equal(download.suggestedFilename(), 'experiment-summary.html');
     const output = resolve(archiveRoot, `${defect}-download.html`);
@@ -52,8 +89,8 @@ try {
       assert.equal(await file.locator('svg').count(), 4);
       assert.ok(await file.locator('meter').count() >= 4);
       if (defect === 'reservations') {
-        const card = file.locator('article').filter({hasText: 'Reviewed false positive.'});
-        await file.getByText('Counterexamples · selected recorded cases', {exact: true}).first().click();
+        const card = file.locator('article').filter({hasText: 'Проверенное ложное срабатывание.'});
+        await file.getByText('Контрпримеры · выборка сохранённых случаев', {exact: true}).first().click();
         assert.match(await card.innerText(), /47-case-sensitive-key/);
         assert.match(await card.innerText(), /"A": 1, "a": 0/);
         assert.match(await card.getByRole('row').filter({hasText: 'Fixed'}).innerText(), /FAIL.*REPRODUCED/);

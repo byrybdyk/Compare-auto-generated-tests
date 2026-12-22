@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import {ru} from './labels';
 
 export type Settings = {
   defect?: string;
@@ -31,7 +32,7 @@ export type SessionSummary = {
 
 export async function fetchHistory(signal?: AbortSignal): Promise<SessionSummary[]> {
   const response = await fetch("/api/sessions", {signal});
-  if (!response.ok) throw new Error("Could not read experiment history.");
+  if (!response.ok) throw new Error("Не удалось прочитать историю экспериментов.");
   return (await response.json()).sessions;
 }
 
@@ -66,26 +67,27 @@ export function ExperimentHistory({view}: {view: "experiments" | "monitor" | "re
   const visible = sessions.filter(session => view === "reports" ? (session.terminal ?? session.completed) === session.planned
     : view === "monitor" ? (session.terminal ?? session.completed) < session.planned : true);
   if (error) return <p role="alert">{error}</p>;
-  if (!loaded) return <p role="status">Loading experiments</p>;
-  if (!visible.length) return <p>No experiments to show.</p>;
+  if (!loaded) return <p role="status">Загрузка экспериментов</p>;
+  if (!visible.length) return <p>Экспериментов пока нет.</p>;
   return <div className="history-list">
     {visible.map(session => {
       const finished = (session.terminal ?? session.completed) === session.planned;
       const params = new URLSearchParams({view: finished ? "reports" : "monitor", run: session.run_id});
       if (!session.legacy) params.set("session", session.id);
       return <article key={session.id}>
-        <h2>{session.settings.defect === "youtube-dl-1" ? "BugsInPy youtube-dl/1" : "Controlled fixture"}</h2>
+        <h2>{session.settings.defect === "youtube-dl-1" ? "BugsInPy youtube-dl/1"
+          : session.settings.defect === "score-fixture" ? "Контрольный пример" : session.settings.defect}</h2>
         <p className="session-id">{session.id}</p>
-        <p>{session.provider} / {session.settings.methods.join(", ")} / {session.settings.requirements.join(", ")}</p>
-        {session.created_at && <time dateTime={session.created_at}>{new Date(session.created_at).toLocaleString()}</time>}
-        <p>{session.status} / {session.completed} of {session.planned} runs completed</p>
+        <p>{session.provider} / {session.settings.methods.join(", ")} / {session.settings.requirements.map(ru).join(", ")}</p>
+        {session.created_at && <time dateTime={session.created_at}>{new Date(session.created_at).toLocaleString('ru-RU')}</time>}
+        <p>{ru(session.status)} / {session.completed} из {session.planned} прогонов завершено</p>
         {!!(session.cancelled_during_execution || session.cancelled_before_start) && <p>
-          Cancelled during execution {session.cancelled_during_execution ?? 0}; before start {session.cancelled_before_start ?? 0}
+          Отменено во время выполнения {session.cancelled_during_execution ?? 0}. До запуска {session.cancelled_before_start ?? 0}
         </p>}
-        {session.metrics.length > 0 && <p>Run outcomes: {session.metrics.map(({D, F}) => `D ${D} / F ${F}`).join("; ")}</p>}
+        {session.metrics.length > 0 && <p>Результаты прогонов {session.metrics.map(({D, F}) => `D ${D} / F ${F}`).join("; ")}</p>}
         <div className="actions">
-          <a href={`?${params}`}>{finished ? "Open report" : "Open monitor"}</a>
-          {session.settings.provider !== "Codex" && <a href={`?view=new&copy=${session.id}`}>Copy settings</a>}
+          <a href={`?${params}`}>{finished ? "Открыть отчёт" : "Открыть ход выполнения"}</a>
+          {session.settings.provider !== "Codex" && <a href={`?view=new&copy=${session.id}`}>Копировать настройки</a>}
         </div>
       </article>;
     })}
@@ -93,7 +95,7 @@ export function ExperimentHistory({view}: {view: "experiments" | "monitor" | "re
 }
 
 type Input = "buggy" | "full" | "short";
-const inputLabels: Record<Input, string> = {buggy: "Buggy code", full: "Full", short: "Short"};
+const inputLabels: Record<Input, string> = {buggy: "Код Buggy", full: "Полные", short: "Краткие"};
 
 export function PilotPreview() {
   const [active, setActive] = useState<Input>("buggy");
@@ -106,7 +108,7 @@ export function PilotPreview() {
     if (inputs || expanded) return;
     try {
       const response = await fetch("/api/pilot");
-      if (!response.ok) throw new Error("Could not read pilot inputs.");
+      if (!response.ok) throw new Error("Не удалось прочитать входные данные пилота.");
       setInputs(await response.json());
     } catch (failure) {
       setError(String(failure));
@@ -114,9 +116,9 @@ export function PilotPreview() {
   }
 
   return <section className="preview">
-    <button type="button" aria-expanded={expanded} onClick={() => void toggle()}>Preview pilot inputs</button>
+    <button type="button" aria-expanded={expanded} onClick={() => void toggle()}>Показать входные данные пилота</button>
     {expanded && (error ? <p role="alert">{error}</p> : inputs ? <>
-      <div className="actions" role="tablist" aria-label="Pilot inputs">
+      <div className="actions" role="tablist" aria-label="Входные данные пилота">
         {(Object.keys(inputLabels) as Input[]).map(input =>
           <button key={input} type="button" role="tab" id={`preview-${input}`} aria-selected={active === input}
             aria-controls="pilot-preview" onClick={() => setActive(input)}>{inputLabels[input]}</button>
@@ -125,6 +127,6 @@ export function PilotPreview() {
       <pre role="tabpanel" id="pilot-preview" aria-labelledby={`preview-${active}`} tabIndex={0}>
         <code>{inputs[active]}</code>
       </pre>
-    </> : <p role="status">Loading pilot inputs</p>)}
+    </> : <p role="status">Загрузка входных данных пилота</p>)}
   </section>;
 }

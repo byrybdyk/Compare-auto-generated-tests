@@ -2,6 +2,12 @@
 
 ## Продолжение generation-4
 
+- Интерфейс и отчёты переведены на русский. Начальная форма предлагает Codex,
+  seed 86, последовательную очередь, «Эксперимент», A и C, T=120, один повтор
+  и оба варианта требований. Страница сессии формирует PDF из сохранённых
+  запросов, результатов, времён исполнения и событий транспорта.
+  [Запуск и настройка](docs/codex-ui-quickstart.md) · [Состав отчёта](docs/generation-4.md#отчёты-и-допуск)
+
 - [Запуск Codex через UI с чистого клона](docs/codex-ui-quickstart.md) описывает подготовку Windows и Ubuntu WSL2, сборку Buggy/Fixed, подключение Gateway и значения всех полей New Experiment. Кнопка **Run BugsInPy pilot** использует пилотный маршрут generation-3 на `youtube-dl-1`. Для демонстрации generation-4 используйте сохранённый `intervals`.
 
 - [#59](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/59) — в Reports добавлен Experiment Summary для завершённой сессии по одному дефекту. Для демонстрации используется архив `intervals` из #44. В `reservations` карточка `47-case-sensitive-key` связывает Fixed FAIL и Recheck с выводом ручного аудита. HTML открывается без стенда и печатается в PDF. [Открытие, экспорт и ограничения свидетельств](docs/generation-4.md#отчёты-и-допуск)

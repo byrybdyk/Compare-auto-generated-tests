@@ -18,18 +18,18 @@ try {
   });
   const created = await (await page.request.post(`${base}/api/runs`, {data: {scenario: 'timeout', budget: 3}})).json();
   await page.goto(`${base}/?run=${created.id}&session=${created.session_id}&view=monitor`);
-  await page.getByRole('heading', {name: 'completed', exact: true}).waitFor();
+  await page.getByRole('heading', {name: 'Завершение', exact: true}).waitFor();
   const record = await (await page.request.get(`${base}/api/runs/${created.id}`)).json();
   assert(subscriptions >= 2 && duplicated, 'Must exercise reconnect and duplicate delivery');
   assert.equal(await page.locator('article h2').count(), record.events.length);
   await page.reload();
-  await page.getByRole('heading', {name: 'completed', exact: true}).waitFor();
+  await page.getByRole('heading', {name: 'Завершение', exact: true}).waitFor();
   assert.equal(await page.locator('article h2').count(), record.events.length);
 
   const next = await (await page.request.post(`${base}/api/runs`, {data: {scenario: 'timeout', budget: 2}})).json();
   const tab = await browser.newPage();
   await tab.goto(`${base}/?run=${next.id}&view=monitor`);
-  await tab.getByRole('heading', {name: 'queued', exact: true}).waitFor();
+  await tab.getByRole('heading', {name: 'Постановка в очередь', exact: true}).waitFor();
   await tab.close();
   const deadline = Date.now() + 10_000;
   let closed;
