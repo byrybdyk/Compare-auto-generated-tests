@@ -16,6 +16,7 @@ type GenerationAttempt = {attempt: number; elapsed_seconds: number; cumulative_s
   job_id?: string; budget_seconds?: number; remaining_seconds?: number; reason?: string; recovery?: string;
   http?: {route: string; status: number}[]; evidence?: Record<string, unknown>};
 type Run = {id: string; number: number; provider: string; method: string; requirements: string;
+  defect: string;
   observation_delivery_incomplete?: boolean;
   protocol_version?: string; classification_version?: string; execution_counters?: Record<string, number>;
   settings?: {repeat_index?: number; generation_profile?: string; seeds?: Record<string, number>};
@@ -32,6 +33,22 @@ type Run = {id: string; number: number; provider: string; method: string; requir
     completed?: {replay_counts?: {completed: number; recorded: number}; exploration?: PhaseResult}};
 };
 type Report = {intermediate: boolean; descriptive_groups: Group[]; runs: Run[]};
+
+function ExperimentSummary({sessionId}: {sessionId: string}) {
+  const [open, setOpen] = useState(false);
+  const url = `/api/sessions/${encodeURIComponent(sessionId)}/experiment-summary`;
+  return <section aria-label="Experiment Summary" className="report-run">
+    <h2>Experiment Summary</h2>
+    <div className="report-summary-actions">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Hide Experiment Summary' : 'Preview Experiment Summary'}
+      </button>
+      <a href={url} target="_blank" rel="noopener">Open full page</a>
+      <a href={`${url}?download=true`}>Download standalone HTML</a>
+    </div>
+    {open && <iframe className="report-summary-frame" src={url} title="Experiment Summary preview" sandbox="" />}
+  </section>;
+}
 const rate = (value: number | null) => value == null ? 'N/A' : `${(100 * value).toFixed(1)}%`;
 const savedRequirements = (run: Run) => run.evidence.context?.requirements;
 const counterLabels: Record<string, string> = {
@@ -188,7 +205,11 @@ export function SessionReport({sessionId, selectedRunId}: {sessionId: string; se
   if (!report) return <p role="status">{error ? 'Reconnecting report…' : 'Loading session report…'}</p>;
   const full = report.runs.find(run => run.requirements === 'Full' && savedRequirements(run));
   const short = report.runs.find(run => run.requirements === 'Short' && savedRequirements(run));
+  const hasSummary = report.runs.length > 0 && new Set(report.runs.map(run => run.defect)).size === 1
+    && report.runs.every(run => run.status === 'COMPLETED' && run.protocol_version === 'generation-4'
+      && ['A', 'C'].includes(run.method) && ['Full', 'Short'].includes(run.requirements));
   return <section aria-label="Session comparison">
+    {hasSummary && <ExperimentSummary key={sessionId} sessionId={sessionId} />}
     <h2>{report.intermediate ? 'Intermediate descriptive results' : 'Descriptive results'}</h2>
     <p>Each defect has equal weight. D and F use their own defined outcomes and coverage. N/A means no applicable denominator.</p>
     {report.descriptive_groups.map((group, index) => <div key={index}>

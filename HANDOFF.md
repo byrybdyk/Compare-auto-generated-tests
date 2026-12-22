@@ -2,6 +2,8 @@
 
 ## Продолжение generation-4
 
+- [#59](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/59) — в Reports добавлен Experiment Summary для завершённой сессии по одному дефекту. Для демонстрации используется архив `intervals` из #44. В `reservations` карточка `47-case-sensitive-key` связывает Fixed FAIL и Recheck с выводом ручного аудита. HTML открывается без стенда и печатается в PDF. [Открытие, экспорт и ограничения свидетельств](docs/generation-4.md#отчёты-и-допуск)
+
 - [#44](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/44) завершена. Независимый контроль `route_weight` и `journal` пройден по замороженным критериям. Исполнимы 7/8 артефактов, покрыты все четыре комбинации, подтверждены восемь фактических модельных запросов. ZIP, первичные события, Reports, пересчёт, бюджеты, Replay и изоляция сверены. Ошибочные ожидания сортировки в `journal` A/Short и C/Short исключены из зачёта, архивные метрики сохранены. [Итоговая рецензия](docs/generation-4-control-decision.md)
 
 - [#58](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/58) реализована и проверена на Mock, заглушках и синтетике. Gateway сохраняет журнал ID рядом с файлом токена. Worker сверяет состояние по ID и повторяет попытку только после подтверждения сбоя до отправки, до трёх раз с задержками 1, 2 и 4 с. При неопределённой отправке ячейка и очередь приостанавливаются. Следующий шаг после согласования — повторный технический допуск исправленного стенда. BugsInPy-пилот и расширение [#34](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/34) остаются на паузе. [Проверки #58](DEVELOPMENT_PROGRESS.md#надёжность-gateway-и-восстановление-очереди-58) · [Условия повторного допуска](docs/generation-4-control-decision.md#дальнейший-допуск)

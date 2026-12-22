@@ -24,7 +24,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import accumulated_fixture, admission_fixtures, observation_delivery, run_queue
+from app import accumulated_fixture, admission_fixtures, experiment_summary, observation_delivery, run_queue
 from app.check_artifact import read_check
 from app.archive import RECOMPUTE_SCRIPT, TemporaryResponse, write_json_member, write_member
 from app.report_events import ReportEvents, write_document
@@ -920,7 +920,7 @@ def session(session_id: str):
 
 
 @contextmanager
-def report_snapshot(session_id, compact=False):
+def report_snapshot(session_id, compact=False, *, prepare_run=None):
     # Freeze primary state and events together, including a terminal event whose
     # queue status update has not yet committed. No generated code is executed.
     with closing(sqlite3.connect(DATABASE)) as db:
@@ -935,7 +935,7 @@ def report_snapshot(session_id, compact=False):
         captured = time()
         report = build_report(
             ({**row, 'events': ReportEvents(db, row['id']).for_report()} for row in records),
-            now=captured, include_events=False, prepare_run=report_run if compact else None,
+            now=captured, include_events=False, prepare_run=report_run if compact else prepare_run,
         )
         summary = {'planned': len(records), 'started': sum(row['started'] for row in report['runs']),
             'completed': sum(row['status'] == 'COMPLETED' for row in records),
@@ -962,6 +962,31 @@ def export_session(session_id: str):
     with report_snapshot(session_id) as (primary, report, db):
         return TemporaryResponse(lambda output: write_session_zip(output, primary, report, db), 'application/zip',
                                  {'Content-Disposition': f'attachment; filename="{session_id}.zip"'})
+
+
+@app.get('/api/sessions/{session_id}/experiment-summary')
+def session_experiment_summary(session_id: str, download: bool = False):
+    def prepare(run, events):
+        run.update(experiment_summary.collect(run, events, session_id == experiment_summary.REVIEWED_SESSION))
+        run.pop('reproduction')
+
+    with report_snapshot(session_id, prepare_run=prepare) as (_, report, _):
+        runs = report['runs']
+        if not experiment_summary.supported(runs):
+            raise HTTPException(status_code=409, detail='Select a completed generation-4 defect session.')
+        defect = runs[0]['defect']
+        fixture = None
+        if defect in admission_fixtures.FIXTURES:
+            try:
+                fixture = admission_fixtures.load(defect)
+            except (OSError, ValueError, KeyError):
+                pass  # Historical sessions remain readable without the matching fixture.
+        html = experiment_summary.render(session_id, runs, fixture)
+    headers = {'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+               'X-Content-Type-Options': 'nosniff'}
+    if download:
+        headers['Content-Disposition'] = 'attachment; filename="experiment-summary.html"'
+    return Response(html, media_type='text/html', headers=headers)
 
 
 def write_session_zip(archive, primary, report, db):
