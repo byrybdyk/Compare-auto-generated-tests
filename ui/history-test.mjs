@@ -26,6 +26,7 @@ try {
   assert.deepEqual(await page.locator("#method option").allTextContents(), ["A", "C", "A и C"]);
   await page.getByLabel("Провайдер", {exact: true}).selectOption("Mock");
   await page.getByLabel("Метод", {exact: true}).selectOption("A");
+  await page.locator("#pilot-protocol").selectOption("legacy");
   await page.getByLabel("Бюджет прогона T (секунды)").fill("25");
   await page.getByLabel("Требования", {exact: true}).selectOption("Short");
   await page.getByRole("button", {name: "Запустить пилот BugsInPy"}).click();

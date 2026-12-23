@@ -114,6 +114,11 @@ def codex_provenance(profile, *, admission=False, execution_order=None):
 
 MANUAL_SCIENTIFIC_INTENT = 'generation-4-manual-scientific'
 MANUAL_SCIENTIFIC_CONTROL_INTENT = 'generation-4-manual-scientific-control'
+UI_DEMONSTRATION_INTENT = 'generation-4-ui-demonstration'
+
+
+def ui_codex_enabled():
+    return os.environ.get('BENCHMARK_CODEX_UI_DEMONSTRATION') == '1'
 
 
 class RunSettings(BaseModel, extra="forbid"):
@@ -145,6 +150,11 @@ class RunSettings(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
+        if self.execution_order == SCIENTIFIC_V1 and self.defect == 'youtube-dl-1':
+            if (self.provider not in {'Mock', 'Codex'} or self.generation_profile != 'technical'
+                    or self.budget != 120 or self.scenario != 'success'):
+                raise ValueError('The generation-4 UI demonstration requires technical Mock or Codex and T=120')
+            return self
         if self.execution_order == SCIENTIFIC_V1 and (
             self.provider not in {'Mock', 'Codex'} or self.budget != 120
             or self.defect not in {'synthetic-typed', *admission_fixtures.FIXTURES}
@@ -218,7 +228,9 @@ def run_fixture(
     accumulated = protocol == protocol_v2.ACCUMULATED_PROTOCOL
     scientific = settings.execution_order == SCIENTIFIC_V1
     if scientific and not (accumulated and (
-        settings.provider == 'Mock' and (settings.defect == 'synthetic-typed' or archived_artifact is not None)
+        settings.provider == 'Mock' and (settings.defect in {'synthetic-typed', 'youtube-dl-1'} or archived_artifact is not None)
+        or settings.defect == 'youtube-dl-1' and settings.provider == 'Codex'
+        and settings.generation_profile == 'technical' and ui_codex_enabled()
         or settings.provider == 'Codex' and settings.defect in admission_fixtures.FIXTURES
         and settings.generation_profile == 'technical'
         and os.environ.get('BENCHMARK_MANUAL_SCIENTIFIC') == '1'
@@ -250,7 +262,7 @@ def run_fixture(
             if not versioned:
                 raise GenerationFailure('LEGACY_PROTOCOL_REQUIRES_ORIGINAL_RUNTIME')
             if settings.provenance != codex_provenance(
-                    settings.generation_profile, admission=settings.defect in admission_fixtures.FIXTURES,
+                    settings.generation_profile, admission=accumulated,
                     execution_order=settings.execution_order):
                 raise GenerationFailure('MODEL_MISMATCH')
             code, used = CodexProvider().generate(
@@ -258,7 +270,8 @@ def run_fixture(
         else:
             if accumulated:
                 start = monotonic()
-                code = accumulated_fixture.artifact(settings.methods[0])
+                code = (accumulated_fixture.pilot_artifact(settings.methods[0]) if settings.defect == 'youtube-dl-1'
+                        else accumulated_fixture.artifact(settings.methods[0]))
                 used = monotonic() - start
             else:
                 provider = MockProvider(settings.scenario, run_queue.attempt_count(DATABASE, run_id))
@@ -446,7 +459,7 @@ def run_fixture(
             event = {**event, "check": check}
         save(run_id, event)
 
-    if accumulated:
+    if accumulated and settings.defect != 'youtube-dl-1':
         if settings.defect in admission_fixtures.FIXTURES:
             context = admission_fixtures.context(settings.defect, settings.requirements[0])
         else:
@@ -465,7 +478,9 @@ def run_fixture(
             context['interface'] = TARGETS[settings.defect]
         publish({"stage": "context", **context})
         if versioned:
-            run_versioned(settings.methods[0], context, settings.budget, generate, execute, publish, protocol=protocol)
+            run_versioned(settings.methods[0], context, settings.budget, generate, execute, publish, protocol=protocol,
+                          execution_order=settings.execution_order,
+                          summarize_evidence=summarize_evidence if scientific else None)
         elif settings.methods == ["C"]:
             def execute_phase(phase, code, digest, budget, arguments):
                 revision = "fixed" if phase in {"replay", "explore", "explore_recheck"} else "buggy"
@@ -865,6 +880,10 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
     if settings.execution_order is None:
         configuration.pop('execution_order')
     admission = settings.defect in admission_fixtures.FIXTURES
+    demonstration = settings.defect == 'youtube-dl-1' and settings.execution_order == SCIENTIFIC_V1
+    if demonstration and (x_benchmark_intent != UI_DEMONSTRATION_INTENT
+                          or settings.provider == 'Codex' and not ui_codex_enabled()):
+        raise HTTPException(status_code=403, detail='UI_DEMONSTRATION_DISABLED')
     manual = settings.execution_order == SCIENTIFIC_V1 and settings.provider == 'Codex'
     if settings.execution_order == SCIENTIFIC_V1 and admission and not manual:
         raise HTTPException(status_code=403, detail='SCIENTIFIC_ARCHIVE_REEXECUTION_ONLY')
@@ -884,11 +903,11 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
         raise HTTPException(status_code=503, detail=reason)
     if settings.provider == 'Codex':
         configuration['provenance'] = codex_provenance(
-            settings.generation_profile, admission=admission, execution_order=settings.execution_order,
+            settings.generation_profile, admission=admission or demonstration, execution_order=settings.execution_order,
         )
     elif settings.provider == 'Ollama':
         configuration['provenance'] = ollama_provenance(settings.generation_profile)
-    elif settings.defect == 'synthetic-typed':
+    elif settings.defect == 'synthetic-typed' or demonstration:
         configuration['provenance'] = accumulated_fixture.PROVENANCE
         if settings.execution_order == SCIENTIFIC_V1:
             configuration['provenance'] = {**configuration['provenance'], 'classification_version': SCIENTIFIC_V1}
@@ -896,6 +915,13 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
         configuration['provenance'] = {}
     session_id, ids = run_queue.enqueue(DATABASE, configuration)
     return {"id": ids[0], "session_id": session_id, "run_ids": ids}
+
+
+@app.get('/api/ui-demonstration')
+def ui_demonstration():
+    return {'codex_enabled': ui_codex_enabled(), 'execution_order': SCIENTIFIC_V1,
+            'protocol_version': protocol_v2.ACCUMULATED_PROTOCOL, 'prompt_version': protocol_v2.ACCUMULATED_PROMPT,
+            'artifact_schema_version': protocol_v2.ACCUMULATED_ARTIFACT}
 
 
 @app.get("/api/sessions")
@@ -1045,7 +1071,7 @@ def write_session_zip(archive, primary, report, db):
         for defect in {row['defect'] for row in report['runs']} & admission_fixtures.FIXTURES.keys():
             fixture = admission_fixtures.load(defect)
             add_json(f'inputs/{defect}.json', fixture)
-    else:
+    if protocol != protocol_v2.ACCUMULATED_PROTOCOL or any(row['defect'] == 'youtube-dl-1' for row in report['runs']):
         for path in Path('/pilot').glob('*.txt'):
             files['inputs/' + path.name] = path.read_bytes()
     files['analysis/app/__init__.py'] = b''

@@ -9,6 +9,7 @@ export type Settings = {
   master_seed?: number;
   queue_order?: 'sequential' | 'randomized';
   generation_profile?: 'technical' | 'pilot' | 'experiment';
+  execution_order?: string;
   repeats: number;
   requirements: string[];
   methods: string[];

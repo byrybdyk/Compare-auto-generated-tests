@@ -414,7 +414,9 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
         raise HTTPException(status_code=422, detail="Artifact checksum mismatch")
     if not accumulated and len(job.code) > 16_384:
         raise HTTPException(status_code=422, detail="Legacy job code exceeds character limit")
-    if accumulated and job.defect != 'synthetic-typed' and job.defect not in FIXTURES:
+    if accumulated and job.defect != 'synthetic-typed' and job.defect not in FIXTURES and not (
+        job.defect == 'youtube-dl-1' and scientific
+    ):
         raise HTTPException(status_code=422, detail="Generation-4 currently accepts technical fixtures only")
     if (job.defect, job.revision, job.environment) == ("score-fixture", "buggy", "python-3.12"):
         image = PYTHON_IMAGE

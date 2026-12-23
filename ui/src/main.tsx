@@ -81,18 +81,39 @@ function App() {
   const [masterSeed, setMasterSeed] = useState(86);
   const [queueOrder, setQueueOrder] = useState<'sequential' | 'randomized'>('sequential');
   const [profile, setProfile] = useState<'technical' | 'pilot' | 'experiment'>('experiment');
+  const [legacyPilot, setLegacyPilot] = useState(false);
+  const [demonstration, setDemonstration] = useState<{
+    codex_enabled: boolean; execution_order: string; protocol_version: string;
+    prompt_version: string; artifact_schema_version: string;
+  }>();
+  const generation4 = !legacyPilot && provider !== 'Ollama';
+  const pilotReady = !generation4 || !!demonstration && (provider === 'Mock' || demonstration.codex_enabled);
   const [method, setMethod] = useState("Both");
   const methods = method === "Both" ? copied?.methods.length === 2 ? copied.methods : ["A", "C"] : [method];
   const [requirements, setRequirements] = useState("Both");
   const variants = requirements === "Both" ? copied?.requirements.length === 2 ? copied.requirements : ["Full", "Short"] : [requirements];
   const runCount = repeats * variants.length * methods.length;
-  const valid = Number.isInteger(repeats) && repeats >= 1 && Number.isFinite(budget) && budget > 0
-    && (provider === 'Mock' || (Number.isInteger(masterSeed) && masterSeed >= 0 && masterSeed <= 2147483647));
+  const valid = Number.isInteger(repeats) && repeats >= 1 && (generation4 || Number.isFinite(budget) && budget > 0)
+    && (provider === 'Mock' && !generation4 || Number.isInteger(masterSeed) && masterSeed >= 0 && masterSeed <= 2147483647);
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
   const [events, setEvents] = useState<Event[]>([]);
   const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    if (view !== 'new') return;
+    const request = new AbortController();
+    fetch('/api/ui-demonstration', {signal: request.signal}).then(response => {
+      if (!response.ok) throw new Error();
+      return response.json();
+    }).then(data => {
+      if (!request.signal.aborted) setDemonstration(data);
+    }).catch(() => {
+      if (!request.signal.aborted) setDemonstration(undefined);
+    });
+    return () => request.abort();
+  }, [view]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -118,6 +139,7 @@ function App() {
       setMethod(settings.methods.length > 1 ? "Both" : settings.methods[0]);
       setRequirements(settings.requirements.length > 1 ? "Both" : settings.requirements[0]);
       setCopied({...settings, defect: settings.defect ?? "score-fixture"});
+      setLegacyPilot(!settings.execution_order);
     }).catch(failure => {
       if (!controller.signal.aborted) setError(String(failure));
     });
@@ -254,16 +276,21 @@ function App() {
   }
 
   async function start(defect: string) {
+    const demo = defect === 'youtube-dl-1' && generation4 ? demonstration : undefined;
+    if (defect === 'youtube-dl-1' && !pilotReady) return;
     setStarting(true);
     setError("");
     try {
       const response = await fetch("/api/runs", {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
+        headers: {"Content-Type": "application/json",
+          ...(demo ? {"X-Benchmark-Intent": "generation-4-ui-demonstration"} : {})},
         body: JSON.stringify(defect === "score-fixture"
           ? {defect, budget: copied?.budget, scenario}
-          : {defect, budget, repeats, requirements: variants, methods, provider,
+          : {defect, budget: demo ? 120 : budget, repeats, requirements: variants, methods, provider,
              ...(provider !== 'Mock' ? {master_seed: masterSeed, queue_order: queueOrder, generation_profile: profile} : {}),
+             ...(demo ? {execution_order: demo.execution_order, generation_profile: 'technical',
+               master_seed: masterSeed, queue_order: queueOrder} : {}),
              scenario: provider === "Mock" ? scenario : undefined}),
       });
       if (!response.ok) {
@@ -322,6 +349,21 @@ function App() {
     {view === "new" && <>
     <fieldset>
       <legend>Настройки пилота BugsInPy</legend>
+      {provider !== 'Ollama' && <><label htmlFor="pilot-protocol">Протокол пилота</label>
+      <select id="pilot-protocol" value={legacyPilot ? 'legacy' : 'demo'}
+        onChange={event => setLegacyPilot(event.target.value === 'legacy')}>
+        <option value="demo">Демонстрация generation-4</option>
+        <option value="legacy">Совместимый пилот</option>
+      </select></>}
+      {generation4 ? <p role="status">{demonstration
+        ? `${demonstration.execution_order} · ${demonstration.protocol_version} · промпты ${demonstration.prompt_version} · схема ${demonstration.artifact_schema_version}`
+        : 'Версии демонстрационного протокола недоступны.'}
+        {' · Техническая демонстрация вне научной выборки.'}
+        {provider === 'Codex' && demonstration && !demonstration.codex_enabled &&
+          ' Для Codex включите BENCHMARK_CODEX_UI_DEMONSTRATION при запуске стенда.'}</p>
+        : <p>{provider === 'Ollama' ? 'generation-2 · промпты universal-2 · схема checks-2 · execution-2'
+          : provider === 'Mock' ? 'Mock · совместимый пилот с подготовленным тестом'
+          : 'generation-3 · промпты universal-3 · схема checks-3 · execution-3'}</p>}
       <label htmlFor="provider">Провайдер</label>
       <select id="provider" value={provider}
         onChange={event => {
@@ -344,7 +386,8 @@ function App() {
           onChange={event => setQueueOrder(event.target.value === 'randomized' ? 'randomized' : 'sequential')}>
           <option value="sequential">Последовательный</option><option value="randomized">Случайный</option>
         </select>
-        <label htmlFor="generation-profile">Профиль генерации</label> <select id="generation-profile" value={profile}
+        <label htmlFor="generation-profile">Профиль генерации</label> <select id="generation-profile"
+          value={generation4 ? 'technical' : profile} disabled={generation4}
           onChange={event => setProfile(event.target.value === 'technical' || event.target.value === 'pilot'
             ? event.target.value : 'experiment')}>
           <option value="experiment">Эксперимент</option><option value="pilot">Пилот</option>
@@ -400,12 +443,13 @@ function App() {
       <label htmlFor="method">Метод</label> <select id="method" value={method} onChange={event => setMethod(event.target.value)}>
         <option>A</option><option>C</option><option value="Both">A и C</option>
       </select>
-      <label>Бюджет прогона T (секунды) <input type="number" min="0.1" step="any" value={budget} onChange={event => setBudget(Number(event.target.value))} /></label>
+      <label>Бюджет прогона T (секунды) <input type="number" min="0.1" step="any" value={generation4 ? 120 : budget}
+        disabled={generation4} onChange={event => setBudget(Number(event.target.value))} /></label>
       <label>Независимые прогоны <input type="number" min="1" value={repeats} onChange={event => setRepeats(Number(event.target.value))} /></label>
       <label htmlFor="requirements-variant">Требования</label> <select id="requirements-variant" value={requirements} onChange={event => setRequirements(event.target.value)}>
         <option value="Full">Полные</option><option value="Short">Краткие</option><option value="Both">Оба варианта</option>
       </select>
-      {valid && <p>Запланировано прогонов: {runCount}. Оценка учтённого времени до {runCount * 2 * budget} с (N × 2T) при непрерывном выполнении.
+      {valid && <p>Запланировано прогонов: {runCount}. Оценка учтённого времени до {runCount * 2 * (generation4 ? 120 : budget)} с (N × 2T) при непрерывном выполнении.
         Подготовка окружения, ожидание квоты и прерванные попытки учитываются отдельно.</p>}
     </fieldset>
     <PilotPreview />
@@ -413,7 +457,7 @@ function App() {
     {provider === "Mock" && (copyDefect === undefined || copyDefect === "score-fixture") ?
       <button disabled={starting} onClick={() => void start("score-fixture")}>Запустить контрольный тест</button> : null}
     {copyDefect !== "score-fixture" &&
-      <button disabled={starting || !valid || providerStatus?.ready === false}
+      <button disabled={starting || !valid || !pilotReady || providerStatus?.ready === false || generation4 && provider === 'Mock' && scenario !== 'success'}
         onClick={() => void start("youtube-dl-1")}>Запустить пилот BugsInPy</button>}
     </div>
     </>}

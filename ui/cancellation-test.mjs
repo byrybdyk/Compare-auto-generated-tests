@@ -7,6 +7,7 @@ try {
   const page = await browser.newPage();
   await page.goto(base);
   await page.getByLabel('Провайдер', {exact: true}).selectOption('Mock');
+  await page.locator('#pilot-protocol').selectOption('legacy');
   await page.getByLabel('Метод', {exact: true}).selectOption('A');
   await page.getByLabel('Требования', {exact: true}).selectOption('Full');
   await page.getByLabel('Сценарий Mock', {exact: true}).selectOption('timeout');
@@ -33,6 +34,7 @@ try {
   assert.equal(blocked.events.at(-1).stage, 'provider_paused');
   await page.goto(base);
   await page.getByLabel('Провайдер', {exact: true}).selectOption('Mock');
+  await page.locator('#pilot-protocol').selectOption('legacy');
   await page.getByLabel('Метод', {exact: true}).selectOption('A');
   await page.getByLabel('Требования', {exact: true}).selectOption('Full');
   await page.getByRole('button', {name: 'Запустить пилот BugsInPy'}).click();

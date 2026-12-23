@@ -13,6 +13,7 @@ try {
   assert.deepEqual(await page.locator("#provider option").evaluateAll(options =>
     options.map(option => option.value)), ["Mock", "Ollama", "Codex"]);
   await page.getByLabel("Провайдер", {exact: true}).selectOption("Mock");
+  await page.locator('#pilot-protocol').selectOption('legacy');
   await page.getByLabel("Метод", {exact: true}).selectOption("A");
   await page.getByLabel("Независимые прогоны").fill("2");
   await page.getByLabel("Требования", {exact: true}).selectOption("Both");
@@ -29,6 +30,7 @@ try {
   await completed.getByText("Buggy Пройдено", { exact: true }).waitFor();
   await page.getByRole("link", {name: "Новый эксперимент", exact: true}).click();
   await page.getByLabel("Провайдер", {exact: true}).selectOption("Mock");
+  await page.locator('#pilot-protocol').selectOption('legacy');
   await page.getByLabel("Метод", {exact: true}).selectOption("A");
   await page.getByLabel("Требования", {exact: true}).selectOption("Full");
   await page.getByRole("button", { name: "Запустить пилот BugsInPy" }).click();
@@ -37,6 +39,7 @@ try {
   await completed.getByRole("link", { name: "Скачать Mock ZIP" }).waitFor();
   await page.getByRole("link", {name: "Новый эксперимент", exact: true}).click();
   await page.getByLabel("Провайдер", {exact: true}).selectOption("Mock");
+  await page.locator('#pilot-protocol').selectOption('legacy');
   await page.getByLabel("Требования", {exact: true}).selectOption("Full");
   await page.getByLabel("Метод", {exact: true}).selectOption("Both");
   await page.getByText(/Запланировано прогонов: 2/).waitFor();

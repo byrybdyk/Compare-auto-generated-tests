@@ -30,6 +30,7 @@ try {
   await page.getByRole("button", {name: "Проверить подключение Codex"}).click();
   await page.getByText("Войдите в ChatGPT через сервис генерации WSL.", {exact: true}).waitFor();
   const pilot = page.getByRole("button", {name: "Запустить пилот BugsInPy"});
+  await page.locator('#pilot-protocol').selectOption('legacy');
   assert(await pilot.isDisabled());
   await page.getByRole("button", {name: "Войти в ChatGPT"}).click();
   await page.getByText("TEST-ONLY", {exact: true}).waitFor();
