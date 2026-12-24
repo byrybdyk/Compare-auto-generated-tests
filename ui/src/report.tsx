@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react';
 import {Paged} from './paged';
 import {RunJournal} from './journal';
-import {OutcomeEvidence, PropertyTable, ReplayCoverage, RunMode, phaseLabel, revisionLabel, seconds, type PhaseResult} from './diagnostics';
+import {ExecutionEvidence, OutcomeEvidence, PropertyTable, ReplayCoverage, RunMode, phaseLabel, revisionLabel, seconds,
+  type ExecutionDiagnostics, type PhaseResult} from './diagnostics';
 import {ru} from './labels';
 
 type Metric = {lower: number | null; upper: number | null; defined: number | null;
@@ -24,6 +25,7 @@ export type Run = {id: string; number: number; provider: string; model?: string;
   status: string; reason: string | null; generation_seconds: number | null; phase_seconds: number | null;
   elapsed_seconds: number | null; metrics: {D: number | string; F: number | string; F_all?: number | string};
   unknown_reasons?: Record<string, string[]>; replay_coverage?: Record<string, number | null>;
+  execution_diagnostics?: ExecutionDiagnostics;
   execution_budget?: {available_per_revision: number | null};
   attempts: number; phases: Phase[]; remaining: Record<string, number>;
   generation_attempts?: GenerationAttempt[];
@@ -80,7 +82,8 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
       <RunMode provider={run.provider} profile={run.settings?.generation_profile} historical={!!reexecution} />
       {run.reason && <p><strong>Причина остановки прогона</strong> {ru(run.reason)}</p>}
       <OutcomeEvidence metrics={run.metrics} incomplete={run.observation_delivery_incomplete} blockers={blockers} />
-      <ReplayCoverage coverage={run.replay_coverage} />
+      <ExecutionEvidence summary={run.execution_diagnostics} runId={run.id} />
+      {!run.execution_diagnostics && <ReplayCoverage coverage={run.replay_coverage} />}
       <dl className="report-timing">
         <div><dt>{run.elapsed_seconds == null ? 'Учтённое время' : 'Прошедшее время'}</dt>
           <dd>{seconds(run.elapsed_seconds ?? recorded)}</dd></div>
@@ -115,7 +118,7 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
       {reexecution && <p>Техническое повторное исполнение <code>{reexecution.source_run_id}</code>
         {' · '}историческое G {seconds(reexecution.historical_generation_seconds)}
         {' · '}T−G на ревизию {seconds(reexecution.execution_budget_seconds)}</p>}
-      {(Object.keys(run.rechecks).length > 0 || replay || completed?.exploration) &&
+      {!run.execution_diagnostics && (Object.keys(run.rechecks).length > 0 || replay || completed?.exploration) &&
         <details><summary>Перепроверка, повторное исполнение и исследование</summary>
           <dl className="report-timing">
             {Object.entries(run.rechecks).map(([label, count]) => <div key={label}>
@@ -128,7 +131,9 @@ function RunDetails({run, selected}: {run: Run; selected: boolean}) {
         </details>}
       {!!Object.keys(run.execution_counters ?? {}).length && <>
         <h3>Счётчики исполнения</h3>
-        <dl className="report-timing">{Object.entries(run.execution_counters ?? {}).map(([key, value]) =>
+        <dl className="report-timing">{Object.entries(run.execution_counters ?? {})
+          .filter(([key]) => !run.execution_diagnostics || !['unique_inputs', 'repeat_inputs', 'input_observations'].includes(key))
+          .map(([key, value]) =>
           <div key={key}><dt>{counterLabels[key] ?? key}</dt><dd>{value}</dd></div>)}</dl>
       </>}
       <h3>Входы с ошибками</h3>

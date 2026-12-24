@@ -55,7 +55,7 @@ class Evaluation:
         if self.scientific:
             self.classification = execution_order
 
-    def phase(self, revision, phase, case=None, *, reserve=0):
+    def phase(self, revision, phase, case=None, *, reserve=0, recheck_mode=None):
         start = monotonic()
         left = self.budgets[revision]
         if self.accumulated:
@@ -69,8 +69,11 @@ class Evaluation:
             result = {'status': 'NOT_RUN', 'stop_reason': reason, 'completed_checks': 0}
             if self.scientific:
                 self.publish({'stage': 'phase_skipped', 'revision': revision, 'phase': phase, 'selection': case,
-                              'artifact_sha256': self.digest, 'result': result})
+                              'artifact_sha256': self.digest, 'result': result,
+                              **({'recheck_mode': recheck_mode} if recheck_mode else {})})
             return result
+        if recheck_mode:
+            case = {**case, 'recheck_mode': recheck_mode}
         result = self.execute(revision, self.code, self.digest, left - reserve, phase, case)
         if self.accumulated and result.get('observation_delivery_incomplete'):
             self.observation_delivery_incomplete = True
@@ -89,12 +92,15 @@ class Evaluation:
         self.publish({'stage': 'outcome_checkpoint', 'classification_version': self.classification,
                       'outcomes': dict(self.outcomes)})
 
-    def confirmed(self, revision, case, phase='recheck', *, observed=None):
+    def confirmed(self, revision, case, phase='recheck', *, observed=None, early=False):
+        source = 'early' if early or observed is not None and phase != 'replay' else 'late'
         if observed is None and self.budgets[revision] <= 0:
+            source = 'not_started'
             status = 'NOT_RECHECKED'
             interrupted = True
         else:
-            result = observed if observed is not None else self.phase(revision, phase, selection(case))
+            result = observed if observed is not None else self.phase(
+                revision, phase, selection(case), recheck_mode=source if self.scientific else None)
             interrupted = (result['status'] in {'TIMEOUT', 'CANCELLED', 'INFRASTRUCTURE_ERROR', 'NOT_RUN'}
                            or self.scientific and check_status(result) is None)
             status = ('REPRODUCED' if check_status(result) == 'FAIL' else
@@ -107,6 +113,7 @@ class Evaluation:
         self.publish({'stage': 'recheck', 'revision': revision, 'phase': phase, 'case_id': case['id'],
                       'input': case['input'], 'arguments': case['input']['args'],
                       'artifact_sha256': self.digest, 'reproduction': status,
+                      **({'source': source} if self.scientific else {}),
                       **({'counterexample_id': case['counterexample_id']} if 'counterexample_id' in case else {})})
         return status == 'REPRODUCED' if self.accumulated else status != 'UNSTABLE'
 
@@ -210,10 +217,10 @@ class Evaluation:
         self.publish(plan)
         return selected, plan
 
-    def fixed_recheck(self, case, deferred):
+    def fixed_recheck(self, case, deferred, *, early=False):
         reserve = self.exploration_start_seconds
         if reserve is None:
-            return self.confirmed('fixed', case, 'replay')
+            return self.confirmed('fixed', case, 'replay', early=early)
         # Strict calls have the same isolation and launch path as Replay.
         left = min(self.budgets['fixed'], self.deadlines['fixed'] - monotonic())
         if left <= reserve + self.fixed_replay_cost:
@@ -223,7 +230,8 @@ class Evaluation:
                           'remaining_seconds': left, 'exploration_start_seconds': reserve,
                           'strict_call_seconds': self.fixed_replay_cost})
             return False
-        observed = self.phase('fixed', 'replay', selection(case), reserve=reserve)
+        observed = self.phase('fixed', 'replay', selection(case), reserve=reserve,
+                              recheck_mode=('early' if early else 'late') if self.scientific else None)
         return self.confirmed('fixed', case, 'replay', observed=observed)
 
     def fixed_replay(self, case, reserved_stop):
@@ -277,7 +285,7 @@ class Evaluation:
             fixed_failure = outcome == 'FAIL' and not self.typed and self.confirmed('fixed', case, 'replay')
             if outcome == 'FAIL' and self.typed:
                 if self.early_fixed_replay and case['id'] not in early_fixed_properties:
-                    fixed_failure = self.fixed_recheck(case, deferred_rechecks)
+                    fixed_failure = self.fixed_recheck(case, deferred_rechecks, early=True)
                     if fixed_failure or self.execution_order != SCIENTIFIC_V2:
                         early_fixed_properties.add(case['id'])
                     pending |= not fixed_failure

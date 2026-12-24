@@ -1,7 +1,7 @@
 ﻿import pdfMake from 'pdfmake/build/pdfmake';
 import embeddedFonts from 'pdfmake/build/vfs_fonts';
 import type {Content, TDocumentDefinitions} from 'pdfmake/interfaces';
-import {phaseLabel, revisionLabel, seconds, type PropertyStats} from './diagnostics';
+import {diagnosticEvidenceText, executionDiagnosticRows, phaseLabel, revisionLabel, seconds, type PropertyStats} from './diagnostics';
 import type {Run} from './report';
 import {ru} from './labels';
 
@@ -34,10 +34,11 @@ const counters: Record<string, string> = {
 const code = (text?: string | null): Content => ({text: text ?? missing, fontSize: 8, preserveLeadingSpaces: true,
   margin: [0, 3, 0, 5], color: '#25394d'});
 const label = (text: string): Content => ({text, style: 'subheading'});
-function table(headers: string[], rows: string[][]): Content {
+function table(headers: string[], rows: string[][], diagnosticRows = false): Content {
   if (!rows.length) return missing;
   return {layout: 'lightHorizontalLines', margin: [0, 2, 0, 5], table: {
-    headerRows: 1, widths: headers.map(() => '*'), body: [
+    headerRows: 1, widths: diagnosticRows ? [120, '*'] : headers.map(() => '*'),
+    dontBreakRows: diagnosticRows, body: [
       headers.map(text => ({text, bold: true, fillColor: '#e8eef5'})), ...rows,
     ],
   }};
@@ -84,20 +85,28 @@ function runContent(run: EvidenceRun): Content[] {
         [`${revisionLabel(item.revision)} / ${phaseLabel(item.phase)}`, timingNames[field] ?? field,
           seconds(measurement.seconds), `${measurement.count} / ${item.count}`]))),
     label('Результаты проверок'),
-    table(['Показатель', 'Значение'], Object.entries(run.execution_counters ?? {}).map(([key, count]) =>
+    table(['Показатель', 'Значение'], Object.entries(run.execution_counters ?? {})
+      .filter(([key]) => !run.execution_diagnostics || !['unique_inputs', 'repeat_inputs', 'input_observations'].includes(key))
+      .map(([key, count]) =>
       [counters[key] ?? key, value(count)])),
     table(['Ревизия / этап', 'Случай', 'Вход', 'Результат'], run.check_sample.map(item =>
       [`${revisionLabel(item.revision)} / ${phaseLabel(item.phase)}`, value(item.id),
         JSON.stringify(item.input) ?? missing, [ru(item.status), item.reason && ru(item.reason)].filter(Boolean).join(' · ')])),
     ...(run.check_sample.length ? ['В таблице показаны до 30 сохранённых результатов отдельных проверок.'] : []),
     label('Перепроверка и повторное исполнение'),
-    table(['Перепроверка', 'Число'], Object.entries(run.rechecks).map(([key, count]) =>
-      [key.split(' / ').map(ru).join(' / '), value(count)])),
-    table(['Показатель повторного исполнения', 'Значение'], Object.entries(run.replay_coverage ?? {})
-      .map(([key, count]) => [counters[key] ?? key, value(count)])),
-    ...(run.evidence.completed?.replay_counts ? [
-      `Записанное повторное исполнение на Fixed: ${run.evidence.completed.replay_counts.completed} / ${run.evidence.completed.replay_counts.recorded}.`,
-    ] : []),
+    ...(run.execution_diagnostics ? [
+      table(['Этап', 'Записанные свидетельства'], executionDiagnosticRows(run.execution_diagnostics, true), true),
+      ...run.execution_diagnostics.evidence.map(entry => diagnosticEvidenceText(entry)
+        + (entry.event_index == null ? ' · Нет связанной записи' : ` · Событие ${entry.event_index}`)),
+    ] : [
+      table(['Перепроверка', 'Число'], Object.entries(run.rechecks).map(([key, count]) =>
+        [key.split(' / ').map(ru).join(' / '), value(count)])),
+      table(['Показатель повторного исполнения', 'Значение'], Object.entries(run.replay_coverage ?? {})
+        .map(([key, count]) => [counters[key] ?? key, value(count)])),
+      ...(run.evidence.completed?.replay_counts ? [
+        `Записанное повторное исполнение на Fixed: ${run.evidence.completed.replay_counts.completed} / ${run.evidence.completed.replay_counts.recorded}.`,
+      ] : []),
+    ]),
     ...run.failing_inputs.map(item => code(`${revisionLabel(item.revision)} / ${value(item.caseId)}\n${JSON.stringify(item.input, null, 2)}`)),
     label('Проверка свойств Hypothesis'),
   ];

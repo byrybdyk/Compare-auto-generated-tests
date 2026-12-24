@@ -263,11 +263,23 @@ def metrics_table(cells):
         return value(run['execution_counters'].get(name))
 
     def reasons(run):
-        entries = run.get('unknown_reasons', {})
-        return '<br>'.join(f'{escape(name)} · {escape(", ".join(entries.get(name, [])) or MISSING)}'
+        diagnostics = run.get('execution_diagnostics', {})
+        entries = diagnostics.get('unknown', run.get('unknown_reasons', {}))
+        def explain(name, reason):
+            evidence = diagnostics.get('unknown_evidence', {}).get(name, {}).get(reason)
+            if evidence:
+                scope = ' / '.join(value(evidence[field]) for field in ('revision', 'phase') if evidence.get(field))
+                return f'{escape(reason)} · {scope} · событие {evidence["event_index"]}'
+            return f'{escape(reason)} · {MISSING}'
+        return '<br>'.join(f'{escape(name)} · {", ".join(explain(name, reason) for reason in entries.get(name, [])) or MISSING}'
                            for name, metric in run['metrics'].items() if metric == 'UNKNOWN') or '—'
 
     def replay(run):
+        reconciled = run.get('execution_diagnostics', {}).get('replay')
+        if reconciled is not None:
+            return (f'{value(reconciled["completed"])} / {value(reconciled["planned"])} завершено'
+                    f'<br>{value(reconciled["incomplete"])} прервано · {value(reconciled["not_attempted"])} без запуска'
+                    f'<br>{value(reconciled["omitted"])} вне плана из {value(reconciled["saved"])} находок')
         coverage = run.get('replay_coverage')
         if coverage is None:
             return 'Не применимо' if run['method'] == 'A' else MISSING
@@ -277,6 +289,11 @@ def metrics_table(cells):
     def exploration(run):
         if run['method'] == 'A':
             return 'Не применимо'
+        reconciled = run.get('execution_diagnostics', {}).get('exploration')
+        if reconciled is not None:
+            return (f'{value(reconciled["status"])} · {value(reconciled["reason"])}'
+                    f'<br>{value(reconciled["completed_checks"])} проверок · {value(reconciled["observed_calls"])} вызовов'
+                    f' · {value(reconciled["observed_findings"])} находок')
         phases = [entry['result'] for entry in run['phases'] if entry.get('phase') == 'explore']
         if not phases:
             return MISSING
@@ -290,6 +307,17 @@ def metrics_table(cells):
     def finding_count(run):
         return str(sum(run['findings'].values())) if run['findings'] else MISSING
 
+    def rechecks(run):
+        reconciled = run.get('execution_diagnostics')
+        if reconciled is None:
+            return '<br>'.join(f'{escape(status)} × {count}' for status, count in sorted(run['rechecks'].items())) or MISSING
+        return '<br>'.join(
+            f'{value(row["revision"])} / {value(PHASES.get(row["phase"], row["phase"]))} · '
+            f'{row["early"]} ранних, {row["late"]} поздних, {row["REPRODUCED"]} воспроизведено, '
+            f'{row["UNSTABLE"]} нестабильно, {row["NOT_RECHECKED"]} без вердикта, '
+            f'{row["not_attempted"]} без запуска, {row["unlinked_markers"]} без связи с попыткой'
+            for row in reconciled['rechecks']) or MISSING
+
     fields = [('Провайдер / модель', lambda run: value(run['provider']) + ' / ' + value(run['model'])),
               *((name, lambda run, name=name: metric(run, name)) for name in ('D', 'F', 'F_all')),
               ('Причины неопределённости', reasons),
@@ -297,8 +325,7 @@ def metrics_table(cells):
               ('Свойства Hypothesis', lambda run: count(run, 'generated_properties')
                if run['method'] == 'C' else 'Не применимо'),
               ('Сохранённые находки', finding_count),
-              ('Перепроверка', lambda run: '<br>'.join(f'{escape(status)} × {count}'
-                                                 for status, count in sorted(run['rechecks'].items())) or MISSING),
+              ('Перепроверка', rechecks),
               ('Повторное исполнение на Fixed', replay), ('Исследование на Fixed', exploration)]
     return table(('Показатель', *(f'{method} / {REQUIREMENTS[req]}' for method, req in CELLS)),
                  [(f'<b>{label}</b>', *('<hr>'.join(cell(run) for run in runs) if runs else MISSING
@@ -356,6 +383,7 @@ def render(session_id, runs, fixture=None):
                            + ('<p class="review">Доставка первичных событий неполная.</p>'
                               if run.get('observation_delivery_incomplete') else '')
                            + '<h3>Время исполнения</h3>' + timing(run)
+                           + execution_evidence(run.get('execution_diagnostics'))
                            + '<h3>Накопление находок</h3>' + timeline_chart(run)
                            + details('Сгенерированный код Python', python_source(run['source']))
                            + details('Контрпримеры · выборка сохранённых случаев', cards(run, reviewed))
@@ -370,6 +398,22 @@ def render(session_id, runs, fixture=None):
               'свойства Hypothesis. Прогоны перечислены в порядке сессии.</p>'
             + f'<div class="matrix">{comparison}</div></section>'
             + ''.join(content) + '</main></html>')
+
+
+def execution_evidence(diagnostics):
+    if diagnostics is None:
+        return ''
+    calls = table(('Ревизия / этап', 'Вызовы с входом / наблюдавшиеся', 'Уникальные входы', 'Повторные вызовы'), [
+        (f'{value(row["revision"])} / {value(PHASES.get(row["phase"], row["phase"]))} / {value(row["operation"])}',
+         f'{row["inputs_recorded"]} / {row["observed_calls"]}', str(row['unique_inputs']), str(row['repeat_calls']))
+        for row in diagnostics['typed_calls']])
+    evidence = table(('Ревизия / этап', 'Причина', 'Свидетельство'), [
+        (f'{value(row["revision"])} / {value(row["phase"])}', value(row['reason']),
+         f'{value(row["event_index"])} · ' + ', '.join(f'{escape(key)}={value(detail)}'
+                                                      for key, detail in row['details'].items()))
+        for row in diagnostics['evidence']])
+    coverage = ('<p>Счётчики ограничены сохранёнными первичными событиями.</p>' if diagnostics['incomplete'] else '')
+    return '<h3>Сверка диагностических счётчиков</h3>' + coverage + calls + evidence
 
 
 STYLE = """

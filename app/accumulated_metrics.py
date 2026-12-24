@@ -14,7 +14,7 @@ def incomplete_delivery(events):
             incomplete |= delivery_id is None or event['delivery_sequence'] != expected
             cursors[delivery_id] = expected
         if event['stage'] in {'phase_started', 'phase_result'}:
-            scope = delivery_id or (event.get('artifact_sha256'), event['revision'], event['phase'])
+            scope = delivery_id or (event.get('artifact_sha256'), event.get('revision'), event.get('phase'))
             if event['stage'] == 'phase_started':
                 pending.add(scope)
             else:

@@ -7,7 +7,7 @@ import {SessionPdf} from './session-pdf';
 import {ru} from './labels';
 import {Paged} from './paged';
 import {RunJournal} from './journal';
-import {LiveDiagnostics, phaseLabel, revisionLabel, type DiagnosticEvent, type PropertyStats} from './diagnostics';
+import {LiveDiagnostics, phaseLabel, revisionLabel, type DiagnosticEvent, type ExecutionDiagnostics, type PropertyStats} from './diagnostics';
 
 type Event = DiagnosticEvent & {
   stage: string;
@@ -100,6 +100,7 @@ function App() {
     && (provider === 'Mock' && !generation4 || Number.isInteger(masterSeed) && masterSeed >= 0 && masterSeed <= 2147483647);
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("run"));
   const [events, setEvents] = useState<Event[]>([]);
+  const [diagnostics, setDiagnostics] = useState<ExecutionDiagnostics | null>();
   const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
@@ -153,6 +154,7 @@ function App() {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     let updateTimer: ReturnType<typeof setTimeout> | undefined;
+    let diagnosticsTimer: ReturnType<typeof setTimeout> | undefined;
     let source: EventSource | undefined;
     const controller = new AbortController();
     let first: {id: number; event: Event} | undefined;
@@ -160,8 +162,12 @@ function App() {
     const signals = new Map<string, {id: number; event: Event}>();
     const properties = new Map<string, {id: number; event: Event}>();
     let cursor = 0;
+    let diagnosticsCursor = 0;
+    let requestedDiagnosticsCursor = 0;
+    let diagnosticsPending = false;
     let loaded = false;
     setEvents([]);
+    setDiagnostics(undefined);
     function ingest(entry: {id: number; event: Event}) {
       const {id, event} = entry;
       first ??= entry;
@@ -187,16 +193,41 @@ function App() {
       for (const {id, event} of [...properties.values(), ...signals.values()]) entries.set(id, event);
       setEvents([...entries].sort(([left], [right]) => left - right).map(([, event]) => event));
     };
+    const monitorUrl = `/api/runs/${encodeURIComponent(id)}/monitor`;
+    const refreshDiagnostics = () => {
+      if (!active || diagnosticsPending || diagnosticsTimer !== undefined || diagnosticsCursor >= requestedDiagnosticsCursor) return;
+      diagnosticsTimer = setTimeout(async () => {
+        diagnosticsTimer = undefined;
+        diagnosticsPending = true;
+        try {
+          const response = await fetch(`${monitorUrl}?diagnostics_only=true`, {signal: controller.signal});
+          if (!response.ok) throw new Error();
+          const data: {cursor: number; diagnostics: ExecutionDiagnostics | null} = await response.json();
+          if (active) {
+            setDiagnostics(data.diagnostics);
+            diagnosticsCursor = data.cursor;
+          }
+        } catch {
+          // A temporary disconnect remains eligible for refresh while the monitor is open.
+        } finally {
+          diagnosticsPending = false;
+          refreshDiagnostics();
+        }
+      }, 1000);
+    };
     async function reconnect() {
       try {
         source?.close();
         if (!loaded) {
-          const response = await fetch(`/api/runs/${id}/monitor?compact=true`, {signal: controller.signal});
+          const response = await fetch(`${monitorUrl}?compact=true`, {signal: controller.signal});
           if (!response.ok) throw new Error("Не удалось прочитать данные прогона.");
-          const data: {entries: {id: number; event: Event}[]; cursor: number; terminal: boolean} = await response.json();
+          const data: {entries: {id: number; event: Event}[]; cursor: number; terminal: boolean;
+            diagnostics: ExecutionDiagnostics | null} = await response.json();
           if (!active) return;
           for (const entry of data.entries) ingest(entry);
           cursor = data.cursor;
+          diagnosticsCursor = data.cursor;
+          setDiagnostics(data.diagnostics);
           loaded = true;
           setReconnecting(false);
           update();
@@ -211,6 +242,11 @@ function App() {
             if (entry.id <= cursor) return;
             ingest(entry);
             cursor = entry.id;
+            if (['phase_started', 'phase_result', 'phase_skipped', 'generation_stopped', 'early_recheck', 'completed']
+                .includes(entry.event.stage) && first?.event.settings?.execution_order) {
+              requestedDiagnosticsCursor = cursor;
+              refreshDiagnostics();
+            }
             if (entry.event.stage === 'completed') {
               update();
               source?.close();
@@ -240,6 +276,7 @@ function App() {
       source?.close();
       clearTimeout(timer);
       if (updateTimer !== undefined) clearTimeout(updateTimer);
+      if (diagnosticsTimer !== undefined) clearTimeout(diagnosticsTimer);
     };
   }, [id, view]);
 
@@ -504,7 +541,7 @@ function App() {
     </section>}
 
     {view === "monitor" && <>
-    <LiveDiagnostics events={events} queueStatus={runs.find(run => run.id === id)?.status} />
+    <LiveDiagnostics events={events} runId={id ?? ''} summary={diagnostics} queueStatus={runs.find(run => run.id === id)?.status} />
     <RunJournal key={id} runId={id} />
     <section aria-live="polite">
       {(events.at(-1)?.stage === "provider_paused" || events.at(-1)?.reason === "GATEWAY_RETRIES_EXHAUSTED") && <button type="button" onClick={async () => {

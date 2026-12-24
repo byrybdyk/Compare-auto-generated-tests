@@ -12,12 +12,88 @@ export type DiagnosticEvent = {stage: string; at?: string; revision?: string; ph
   result?: PhaseResult; metrics?: Outcomes; outcomes?: Outcomes; observation_delivery_incomplete?: boolean;
   unknown_reasons?: Record<string, string[]>; replay_coverage?: Record<string, number | null>};
 type Outcomes = {D: number | string; F: number | string; F_all?: number | string};
+type DiagnosticScope = {revision?: string | null; phase?: string | null};
+export type ExecutionDiagnostics = {
+  metrics: Outcomes;
+  rechecks: (DiagnosticScope & {early: number; late: number; REPRODUCED: number; UNSTABLE: number;
+    NOT_RECHECKED: number; not_attempted: number; unlinked_markers: number})[];
+  replay: {saved: number; planned: number | null; completed: number | null; omitted: number | null;
+    attempted: number | null; incomplete: number | null; not_attempted: number | null} | null;
+  exploration: {status: string | null; reason: string | null; completed_checks: number | null;
+    observed_calls: number | null; observed_findings: number | null} | null;
+  typed_calls: (DiagnosticScope & {operation: string; observed_calls: number; inputs_recorded: number;
+    unique_inputs: number; repeat_calls: number})[];
+  unknown: Record<string, string[]>;
+  unknown_evidence: Record<string, Record<string, (DiagnosticScope & {event_index: number}) | null>>;
+  evidence: (DiagnosticScope & {reason: string; event_index: number | null; details: Record<string, unknown>})[];
+  incomplete: boolean;
+};
 
 export const seconds = (value?: number | null) => value == null ? 'Нет записи' : `${value.toFixed(3)} с`;
 export const revisionLabel = (revision?: string) => revision === 'buggy' ? 'Buggy' : revision === 'fixed' ? 'Fixed' : 'Ревизия неизвестна';
 const phaseLabels: Record<string, string> = {search: 'Поиск', evaluate: 'Проверка', recheck: 'Перепроверка',
   replay: 'Повторное исполнение', explore: 'Исследование', explore_recheck: 'Перепроверка находки исследования'};
 export const phaseLabel = (phase?: string) => phaseLabels[phase ?? ''] ?? phase ?? 'Исполнение';
+
+const diagnosticValue = (value: string | number | null) => value == null ? '—' : String(value);
+const scopeLabel = ({revision, phase}: DiagnosticScope) =>
+  [revision && revisionLabel(revision), phase === 'generation' ? 'Генерация' : phase && phaseLabel(phase)]
+    .filter(Boolean).join(' / ') || 'Прогон';
+
+export function executionDiagnosticRows(summary: ExecutionDiagnostics, includeEvidencePositions = false) {
+  const {replay, exploration, rechecks, typed_calls} = summary;
+  const rows: [string, string][] = [];
+  for (const row of rechecks) rows.push([scopeLabel(row),
+    `Перепроверки · ранние ${row.early}, поздние ${row.late}, воспроизведено ${row.REPRODUCED}, нестабильно ${row.UNSTABLE}, `
+    + `без вердикта ${row.NOT_RECHECKED}, без запуска ${row.not_attempted}, без связи с попыткой ${row.unlinked_markers}`]);
+  if (replay) rows.push(['Fixed / Replay',
+    `Завершено ${diagnosticValue(replay.completed)} / ${diagnosticValue(replay.planned)} запланированных; `
+    + `попыток ${diagnosticValue(replay.attempted)}, прервано ${diagnosticValue(replay.incomplete)}, `
+    + `без запуска ${diagnosticValue(replay.not_attempted)}, вне плана ${diagnosticValue(replay.omitted)} из ${replay.saved} находок`]);
+  if (exploration) rows.push(['Fixed / Exploration',
+    `${exploration.status ? ru(exploration.status) : 'Нет записи'}${exploration.reason ? ` · ${ru(exploration.reason)}` : ''} · `
+    + `проверок ${diagnosticValue(exploration.completed_checks)}, вызовов ${diagnosticValue(exploration.observed_calls)}, `
+    + `находок ${diagnosticValue(exploration.observed_findings)}`]);
+  const operations: Record<string, string> = {early_recheck: ' / ранняя перепроверка', late_recheck: ' / поздняя перепроверка'};
+  for (const row of typed_calls) rows.push([scopeLabel(row) + (operations[row.operation] ?? ''),
+    `Уникальных входов ${row.unique_inputs}, повторных вызовов ${row.repeat_calls}, `
+    + `вызовов с входом ${row.inputs_recorded} / ${row.observed_calls} наблюдавшихся`]);
+  for (const [metric, reasons] of Object.entries(summary.unknown)) rows.push([`${metric} · UNKNOWN`,
+    reasons.map(reason => {
+      const label = reason === 'INSUFFICIENT_EVIDENCE' ? 'Недостаточно сохранённых свидетельств' : ru(reason);
+      const evidence = summary.unknown_evidence[metric]?.[reason];
+      return includeEvidencePositions
+        ? `${label} · ${evidence ? `${scopeLabel(evidence)} · событие ${evidence.event_index}` : 'Нет связанной записи'}`
+        : label;
+    }).join(' · ')]);
+  if (summary.incomplete) rows.push(['Полнота свидетельств', 'Счётчики ограничены сохранёнными первичными событиями']);
+  return rows;
+}
+
+export const diagnosticEvidenceText = (entry: ExecutionDiagnostics['evidence'][number]) =>
+  [scopeLabel(entry), ru(entry.reason), ...Object.entries(entry.details).map(([field, value]) =>
+    `${field}=${typeof value === 'string' ? value : JSON.stringify(value)}`)].join(' · ');
+
+export function ExecutionEvidence({summary, runId}: {summary?: ExecutionDiagnostics | null; runId: string}) {
+  if (!summary) return null;
+  const link = (index: number) => <a target="_blank" rel="noopener"
+    href={`/api/runs/${encodeURIComponent(runId)}/evidence/${index}`}>Событие {index}</a>;
+  return <section aria-label="Сверка диагностических счётчиков">
+    <h3>Сверка диагностических счётчиков</h3>
+    <table><tbody>{executionDiagnosticRows(summary).map(([label, row], index) =>
+      <tr key={index}><th scope="row">{label}</th><td>{row}</td></tr>)}</tbody></table>
+    {summary.evidence.length > 0 && <ul>{summary.evidence.map(entry =>
+      <li key={JSON.stringify([entry.phase, entry.revision, entry.reason])}>
+        {diagnosticEvidenceText(entry)}
+        {entry.event_index != null ? <> · {link(entry.event_index)}</>
+          : ' · Нет связанной записи'}
+      </li>)}</ul>}
+    {Object.entries(summary.unknown_evidence).flatMap(([metric, reasons]) => Object.entries(reasons).map(([reason, evidence]) =>
+      <p key={`${metric}/${reason}`}>{metric} · {ru(reason)} · {evidence
+        ? <>{scopeLabel(evidence)} · {link(evidence.event_index)}</>
+        : 'Нет связанной записи'}</p>))}
+  </section>;
+}
 
 export function RunMode({provider, profile, historical}: {provider?: string; profile?: string; historical?: boolean}) {
   if (provider === 'Mock') return <p>Режим · Mock (технический)</p>;
@@ -57,9 +133,9 @@ export function ReplayCoverage({coverage}: {coverage?: Record<string, number | n
   </dl>;
 }
 
-export function LiveDiagnostics({events, queueStatus}: {
+export function LiveDiagnostics({events, queueStatus, summary, runId}: {
   events: (DiagnosticEvent & {property?: PropertyStats})[];
-  queueStatus?: string;
+  queueStatus?: string; summary?: ExecutionDiagnostics | null; runId: string;
 }) {
   const recent = [...events].reverse();
   const terminal = recent.find(event => event.stage === 'completed');
@@ -90,11 +166,11 @@ export function LiveDiagnostics({events, queueStatus}: {
     return {revision, stage: last, value: last ? last.budget == null || spent == null ? undefined
       : Math.max(0, last.budget - spent) : initial};
   });
-  const outcome = terminal?.metrics ?? recent.find(event => event.outcomes)?.outcomes;
+  const outcome = (closed ? summary?.metrics : undefined) ?? terminal?.metrics ?? recent.find(event => event.outcomes)?.outcomes;
   const generationElapsed = generationActive ? elapsed(attempt?.at ?? kickoff?.at) : undefined;
   const generationBudget = attempt?.generation_budget ?? kickoff?.budget;
   const openDelivery = budgets.some(({stage}) => stage?.stage === 'phase_started' && stage.delivery_id);
-  const incomplete = terminal?.observation_delivery_incomplete ||
+  const incomplete = (closed && summary?.incomplete) || terminal?.observation_delivery_incomplete ||
     (closed && openDelivery) || budgets.some(({stage}) => stage?.result?.observation_delivery_incomplete);
   const pending = !closed && openDelivery;
   const properties = new Map<string, PropertyStats>();
@@ -127,7 +203,8 @@ export function LiveDiagnostics({events, queueStatus}: {
     <PropertyTable rows={[...properties]} />
     {pending && !incomplete && <p role="status">Первичные события ещё доставляются</p>}
     {incomplete && !outcome && <p role="status">Доставка первичных событий неполная</p>}
-    <ReplayCoverage coverage={terminal?.replay_coverage} />
+    <ExecutionEvidence summary={summary} runId={runId} />
+    {!summary && <ReplayCoverage coverage={terminal?.replay_coverage} />}
     {outcome && <OutcomeEvidence metrics={outcome} incomplete={incomplete}
       blockers={[terminal?.reason, ...Object.values(terminal?.unknown_reasons ?? {}).flat(),
         ...budgets.map(({stage}) => stage?.result?.stop_reason)]

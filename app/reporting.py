@@ -6,6 +6,7 @@ from statistics import mean
 
 from app.run_queue import preserved_metrics
 from app.accumulated_metrics import incomplete_delivery
+from app.execution_diagnostics import execution_diagnostics
 from app.scientific_metrics import scientific_method, scientific_outcomes
 from app.technical_execution import SCIENTIFIC_ORDERS
 
@@ -132,7 +133,10 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
                    if start is not None and end is not None else None)
         started = record.get('attempts', 0) > 0 or record['status'] in {'COMPLETED', 'CANCELLED_DURING_EXECUTION'}
         method = scientific_method(events)
-        scientific = scientific_outcomes(events, method, incomplete=incomplete_delivery(events)) if method else {}
+        delivery_incomplete = incomplete_delivery(events) if method else False
+        reason_sources = {}
+        scientific = scientific_outcomes(events, method, incomplete=delivery_incomplete,
+                                         reason_sources=reason_sources) if method else {}
         metrics = scientific['metrics'] if method else preserved_metrics(events)
         if settings.get('execution_order') in SCIENTIFIC_ORDERS:
             metrics.setdefault('F_all', 'UNKNOWN')
@@ -199,8 +203,11 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
                          'open_wait': record['status'] == 'WAITING_FOR_QUOTA', 'history': waits}}
         if include_events:
             row['events'] = events
+        if method:
+            row['execution_diagnostics'] = execution_diagnostics(
+                events, method, incomplete=delivery_incomplete, outcomes=scientific, reason_sources=reason_sources)
         if row['protocol_version'] == ACCUMULATED_PROTOCOL:
-            row['observation_delivery_incomplete'] = incomplete_delivery(events)
+            row['observation_delivery_incomplete'] = delivery_incomplete if method else incomplete_delivery(events)
             budget_g = row['budget_generation_seconds'] if any('budget_seconds' in item for item in timings) else generation
             if record['status'] == 'WAITING_FOR_QUOTA' and any('budget_seconds' in item for item in timings):
                 budget_g = 0

@@ -1,6 +1,7 @@
 """Verify scientific execution on an isolated Mock-only Web and Runner stack."""
 
 import io
+import os
 import json
 import runpy
 import subprocess
@@ -13,11 +14,12 @@ from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from app.accumulated_fixture import PROVENANCE, TARGET
+from app.execution_diagnostics import diagnostic_snapshot
 from app.protocol_v2 import build_artifact, ACCUMULATED_ARTIFACT
 from app.technical_execution import SCIENTIFIC_V1, SCIENTIFIC_V2
 
 
-ROOT = 'http://127.0.0.1:8000'
+ROOT = os.environ.get('BENCHMARK_URL', 'http://127.0.0.1:8000')
 SETTINGS = dict(defect='synthetic-typed', generation_profile='technical', execution_order=SCIENTIFIC_V1)
 
 
@@ -69,6 +71,55 @@ def mock():
         assert events[-1]['event']['metrics'] == metrics
     check_zip(api(path + '/export'), expected)
     print('Mock A/C, Monitor, Report, ZIP and standalone recompute verified', flush=True)
+
+
+def diagnostics():
+    for method, order, expected in (
+        ('A', SCIENTIFIC_V1, dict(D=0, F=0, F_all=0)),
+        ('C', SCIENTIFIC_V2, dict(D=1, F=0, F_all=0)),
+    ):
+        session = json.loads(api('/api/runs', {**SETTINGS, 'methods': [method], 'execution_order': order}))
+        session_path = '/api/sessions/' + session['session_id']
+        run_path = '/api/runs/' + session['id']
+        with urlopen(ROOT + run_path + '/stream', timeout=20) as stream:
+            cursor = int(stream.readline().split(b':', 1)[1])
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            [run] = json.loads(api(session_path + '/report?compact=true'))['runs']
+            if run['status'] == 'COMPLETED':
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError('Mock queue did not complete')
+        request = Request(ROOT + run_path + '/stream', headers={'Last-Event-ID': str(cursor)})
+        with urlopen(request, timeout=30) as stream:
+            replayed = [int(line.split(b':', 1)[1]) for line in stream if line.startswith(b'id:')]
+        raw = json.loads(api(run_path))
+        assert replayed == [entry['id'] for entry in raw['entries'] if entry['id'] > cursor]
+        assert run['metrics'] == expected
+        summary = run['execution_diagnostics']
+        monitor = json.loads(api(run_path + '/monitor?compact=true'))
+        assert monitor['cursor'] == raw['cursor']
+        assert monitor['diagnostics'] == summary == json.loads(api(run_path + '/monitor?diagnostics_only=true'))['diagnostics']
+        [pdf] = json.loads(api(session_path + '/pdf-evidence'))['runs']
+        assert pdf['execution_diagnostics'] == summary
+        for evidence in summary['evidence']:
+            position = evidence['event_index']
+            if position is not None:
+                assert json.loads(api(f'{run_path}/evidence/{position}')) == raw['events'][position]
+        archived = api(session_path + '/export')
+        with ZipFile(io.BytesIO(archived)) as bundle:
+            assert json.loads(bundle.read('metrics.json'))['runs'][0]['execution_diagnostics'] == summary
+        check_zip(archived, [expected])
+        html = api(session_path + '/experiment-summary').decode()
+        assert 'Сверка диагностических счётчиков' in html
+        if method == 'A':
+            assert {row['observed_calls'] for row in summary['typed_calls']} == {100}
+        else:
+            assert summary['replay']['planned'] == summary['replay']['completed'] > 0
+            assert summary['exploration']['completed_checks'] > 0
+            assert any(row['early'] for row in summary['rechecks'])
+        print(order, method, session['session_id'], session['id'], 'diagnostics and SSE resume verified', flush=True)
 
 
 def run_saved(web, settings, code, duration, *, seeds=None, source=None):
@@ -296,6 +347,12 @@ def failing(readings, window):
         first_failure = failures.pop(0)
         expected.insert(expected.index(first_failure) + 1, first_failure)
     assert [event['selection'] for event in replays] == expected + failures
+    expected_modes = (['early'] if order == SCIENTIFIC_V2 else []) + ['late'] * len(failures)
+    assert [event['recheck_mode'] for event in replays if event.get('recheck_mode')] == expected_modes
+    [fixed_rechecks] = [row for row in diagnostic_snapshot(events)['rechecks']
+                        if row['revision'] == 'fixed' and row['phase'] == 'replay']
+    assert fixed_rechecks['early'] == expected_modes.count('early')
+    assert fixed_rechecks['late'] == expected_modes.count('late')
     assert events.index(replays[-1]) < next(index for index, event in enumerate(events)
                                            if event['stage'] == 'phase_started' and event['phase'] == 'explore')
     auditor = Path(__file__).resolve().parents[1] / 'checks/generation-4-admission/audit-c-scheduling.py'
@@ -307,6 +364,8 @@ if __name__ == '__main__':
     scope = set(sys.argv[1:]) or {'mock', 'a', 'c', 'c-v2', 'archived', 'exceptions'}
     if 'mock' in scope:
         mock()
+    if 'diagnostics' in scope:
+        diagnostics()
     from app import web
 
     with tempfile.TemporaryDirectory() as temporary:

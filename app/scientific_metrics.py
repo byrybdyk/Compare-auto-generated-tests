@@ -24,7 +24,7 @@ def scientific_method(events):
     return scientific_profile(events)[1]
 
 
-def scientific_outcomes(events, method, *, incomplete):
+def scientific_outcomes(events, method, *, incomplete, reason_sources=None):
     def key(case):
         return replay_input_key(case['id'], case['input'])
 
@@ -47,7 +47,8 @@ def scientific_outcomes(events, method, *, incomplete):
     fixed_budget_boundary = False
     ambiguous_exception = set()
     termination_reason = None
-    for event in events:
+    finding_indices, fixed_failure_indices = {}, {}
+    for event_index, event in enumerate(events):
         stage = event['stage']
         if stage == 'generation':
             generation_budget = event['budget']
@@ -72,10 +73,14 @@ def scientific_outcomes(events, method, *, incomplete):
             findings_by_id[event['counterexample_id']] = identity
             if revision == 'buggy':
                 findings.setdefault(identity, event)
+                if reason_sources is not None:
+                    finding_indices.setdefault(identity, event_index)
             else:
                 fixed_failures.add((phase, identity))
+                if reason_sources is not None:
+                    fixed_failure_indices.setdefault((phase, identity), event_index)
         elif stage == 'early_recheck':
-            identity = findings_by_id.get(event['counterexample_id'])
+            identity = findings_by_id.get(event.get('counterexample_id'))
             if identity is not None:
                 status = check_status(event['result'])
                 repeats[revision, phase, identity].add(
@@ -100,6 +105,8 @@ def scientific_outcomes(events, method, *, incomplete):
                         replay[identity] = status
                         if status == 'FAIL':
                             fixed_failures.add(('replay', identity))
+                            if reason_sources is not None:
+                                fixed_failure_indices.setdefault(('replay', identity), event_index)
                     elif phase in {'replay', 'recheck', 'explore_recheck'}:
                         original = 'replay' if phase == 'replay' else buggy_phase if revision == 'buggy' else fixed_phase
                         repeats[revision, original, identity].add(
@@ -117,6 +124,8 @@ def scientific_outcomes(events, method, *, incomplete):
                     statuses[identity].add(case['status'])
                 if case['status'] == 'FAIL':
                     fixed_failures.add((phase, identity))
+                    if reason_sources is not None:
+                        fixed_failure_indices.setdefault((phase, identity), event_index)
 
     def reproduced(revision, phase, identity):
         return repeats[revision, phase, identity] == {'REPRODUCED'}
@@ -197,6 +206,16 @@ def scientific_outcomes(events, method, *, incomplete):
     for metric, revisions in {'D': {'buggy', 'fixed'}, 'F': {'fixed'}, 'F_all': {'fixed'}}.items():
         if metric in reasons and ambiguous_exception & revisions:
             reasons[metric].append('UNEXPECTED_EXCEPTION_UNVERIFIED')
+    if reason_sources is not None:
+        if unresolved:
+            reason_sources['UNRESOLVED_BUGGY_FINDINGS'] = finding_indices[unresolved[0]]
+        if len(passed) != len(findings):
+            reason_sources['BUGGY_FINDINGS_WITHOUT_FIXED_PASS'] = next(
+                finding_indices[identity] for identity in findings if identity not in passed)
+        unconfirmed_sources = [index for (phase, identity), index in fixed_failure_indices.items()
+                               if not reproduced('fixed', phase, identity)]
+        if unconfirmed_sources:
+            reason_sources['FIXED_FAILURE_NOT_CONFIRMED'] = min(unconfirmed_sources)
     coverage = None
     if method == 'C':
         completed = [identity for identity in selected if replay.get(identity) in SUBSTANTIVE]

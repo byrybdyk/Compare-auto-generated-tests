@@ -30,6 +30,7 @@ from app.archive import RECOMPUTE_SCRIPT, TemporaryResponse, write_json_member, 
 from app.report_events import ReportEvents, write_document
 from app.pdf_evidence import prepare_pdf_run
 from app.diagnostics_view import JOURNAL_STAGES, monitor_event, report_run
+from app.execution_diagnostics import diagnostic_snapshot
 from app.fixture import BUGGY_CODE, REQUIREMENTS
 from app.method_a import Event, run_buggy, run_pair
 from app.method_c import run_search_pair
@@ -334,6 +335,10 @@ def run_fixture(
         if phase == 'evaluate':
             evaluations[revision] = evaluations.get(revision, 0) + 1
         recorded_phase = 'recheck' if phase == 'evaluate' and evaluations[revision] > 1 else phase
+        recheck_mode = arguments.get('recheck_mode') if isinstance(arguments, dict) else None
+        if recheck_mode:
+            arguments = {key: value for key, value in arguments.items() if key != 'recheck_mode'}
+        recheck_fields = {'recheck_mode': recheck_mode} if recheck_mode else {}
         streaming = accumulated or phase in {"search", "explore"}
         delivery_id = uuid4().hex if scientific or accumulated and phase in {"search", "explore"} else None
         findings = []
@@ -356,6 +361,7 @@ def run_fixture(
         if accumulated:
             save(run_id, {'stage': 'phase_started', 'revision': revision, 'phase': recorded_phase,
                           'artifact_sha256': digest, 'selection': arguments, 'budget': budget,
+                          **recheck_fields,
                           **({'delivery_id': delivery_id, 'method': settings.methods[0]}
                              if delivery_id else {})}, observation=True)
 
@@ -366,6 +372,7 @@ def run_fixture(
                         arguments.get('input', {}).get('args') if isinstance(arguments, dict)
                         else arguments if arguments is not None else check.get('arguments') if check else None),
                     **({'selection': arguments} if versioned else {}),
+                    **recheck_fields,
                     **({'delivery_id': delivery_id} if delivery_id else {}), 'result': result}
 
         def retain_phase(result):
@@ -1067,6 +1074,7 @@ def write_session_zip(archive, primary, report, db):
     # Standalone standard-library analysis of saved primary data. It never
     # imports or executes generated test artifacts or contacts a provider.
     for name in ['reporting', 'run_queue', 'method_a', 'protocol_v2', 'argument_wire', 'accumulated_metrics',
+                 'execution_diagnostics',
                  'technical_execution', 'scientific_metrics']:
         files[f'analysis/app/{name}.py'] = Path(__file__).with_name(name + '.py').read_bytes()
     for path in Path(__file__).parent.glob('*.py'):
@@ -1137,13 +1145,17 @@ def is_terminal(db, run_id):
 
 
 @app.get('/api/runs/{run_id}/monitor')
-def monitor(run_id: str, compact: bool = False):
+def monitor(run_id: str, compact: bool = False, diagnostics_only: bool = False):
     with sqlite3.connect(DATABASE) as db:
         db.execute('BEGIN')
         first = db.execute('SELECT id,payload FROM events WHERE run_id=? ORDER BY id LIMIT 1', (run_id,)).fetchone()
         if first is None:
             raise HTTPException(status_code=404, detail='Unknown run')
         last = db.execute('SELECT id FROM events WHERE run_id=? ORDER BY id DESC LIMIT 1', (run_id,)).fetchone()
+        diagnostics = (diagnostic_snapshot(ReportEvents(db, run_id).for_report())
+                       if compact or diagnostics_only else None)
+        if diagnostics_only:
+            return {'cursor': last[0], 'diagnostics': diagnostics}
         terminal = is_terminal(db, run_id)
         if compact and not terminal:
             job = db.execute('SELECT status FROM jobs WHERE run_id=?', (run_id,)).fetchone()
@@ -1165,7 +1177,19 @@ def monitor(run_id: str, compact: bool = False):
     entries = dict([first, *timeline, *properties, *markers])
     return {'entries': [{'id': key, 'event': monitor_event(json.loads(value)) if compact else json.loads(value)}
                         for key, value in sorted(entries.items())],
-            'cursor': last[0], 'terminal': terminal}
+            'cursor': last[0], 'terminal': terminal, **({'diagnostics': diagnostics} if compact else {})}
+
+
+@app.get('/api/runs/{run_id}/evidence/{index}')
+def event_evidence(run_id: str, index: int):
+    if not 0 <= index <= 9223372036854775807:
+        raise HTTPException(status_code=404, detail='Unknown evidence')
+    with sqlite3.connect(DATABASE) as db:
+        row = db.execute('SELECT payload FROM events WHERE run_id=? ORDER BY id LIMIT 1 OFFSET ?',
+                         (run_id, index)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Unknown evidence')
+    return json.loads(row[0])
 
 
 @app.get('/api/runs/{run_id}/events')
@@ -1277,6 +1301,9 @@ def export(run_id: str):
         }))
         bundle.writestr("events.json", json.dumps(events))
         bundle.writestr("metrics.json", json.dumps(metrics))
+        diagnostics = diagnostic_snapshot(events)
+        if diagnostics is not None:
+            bundle.writestr('execution-diagnostics.json', json.dumps(diagnostics))
         checks = next((event["code"] for event in events if "code" in event), None)
         if checks is not None:
             bundle.writestr("checks.py", checks)
