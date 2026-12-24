@@ -19,8 +19,9 @@ from app.versioned_run import run_versioned
 from app.web import journal_event
 
 
-VARIANTS = ('baseline', 'buggy-per-property', 'fixed-inline', 'combined', 'combined-reserve',
-            'combined-replay-reserve')
+DEFAULT_VARIANTS = ('baseline', 'buggy-per-property', 'fixed-inline', 'combined-reserve',
+                    'combined-replay-reserve')
+VARIANTS = (*DEFAULT_VARIANTS, 'combined')
 RESERVE_VARIANTS = {'combined-reserve', 'combined-replay-reserve'}
 COMBINED_VARIANTS = {'combined', *RESERVE_VARIANTS}
 
@@ -197,12 +198,13 @@ def main():
     parser.add_argument('--variant', choices=VARIANTS, action='append', help='Repeat only the selected variants')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    variants = VARIANTS if args.variant else DEFAULT_VARIANTS
     for archive in args.archives:
         for row, saved, digest in archived_cases(archive):
             if args.requirements and row['settings']['requirements'] != [args.requirements]:
                 continue
             reserve = None
-            for variant in VARIANTS:
+            for variant in variants:
                 calibration = reserve if variant in RESERVE_VARIANTS else None
                 settings = row['settings']
                 label = f'{settings["defect"]}-{settings["requirements"][0]}-{variant}'
