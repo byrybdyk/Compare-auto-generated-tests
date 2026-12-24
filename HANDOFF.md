@@ -2,6 +2,8 @@
 
 ## Продолжение generation-4
 
+- [#61](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/61) — завершено техническое сравнение 15 повторов C/Full на `youtube-dl/1`, `intervals` и `reservations`. Совмещение ранних Recheck с резервом во время Replay дало на `youtube-dl/1` D/F/F_all=1/1/1, 15/25 Replay и 97 проверок Exploration. На технических парах все варианты сохранили 1/0/UNKNOWN и полный Replay. Прошли 162 unit-теста и независимый пересчёт. Действующий научный профиль сохраняет прежний порядок. Следующий шаг после отдельного согласования — повторный допуск выбранного расписания и критерия приоритета Replay/Exploration. [Сравнение](docs/generation-4-c-scheduling.md)
+
 - [#60](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/60) — форма запуска `youtube-dl/1` по умолчанию выбирает техническую демонстрацию `scientific-generation-4-v1` и показывает `universal-4` / `checks-4` перед постановкой в очередь. Mock доступен в базовом стенде. Ручной Codex включается параметром `BENCHMARK_CODEX_UI_DEMONSTRATION=1` через Codex overlay. [Запуск и проверка версий](docs/codex-ui-quickstart.md)
 
 - Интерфейс и отчёты переведены на русский. Начальная форма предлагает Codex,

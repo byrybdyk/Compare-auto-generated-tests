@@ -81,3 +81,16 @@ class CSchedulingTests(unittest.TestCase):
         replay_skip = next(event for event in events if event['stage'] == 'phase_skipped')
         self.assertEqual(replay_skip['selection']['input']['args'], [3])
         self.assertEqual(replay_skip['result']['stop_reason'], 'EXPLORATION_RESERVE')
+
+    def test_phase_preserves_reserve_when_admission_runs_out_of_time(self):
+        events = []
+
+        def unexpected_execution(*_args):
+            self.fail('Strict call would consume the Exploration reserve')
+
+        evaluation = Evaluation(1, unexpected_execution, events.append, '', ACCUMULATED_PROTOCOL,
+                                execution_order=SCIENTIFIC_V1)
+        result = evaluation.phase('fixed', 'replay', {'id': 'first'}, reserve=1)
+        self.assertEqual(result['stop_reason'], 'EXPLORATION_RESERVE')
+        self.assertEqual(evaluation.budgets['fixed'], 1)
+        self.assertEqual(events[0]['stage'], 'phase_skipped')

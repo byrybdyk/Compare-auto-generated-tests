@@ -63,9 +63,10 @@ class Evaluation:
                 left = min(left, self.deadlines[revision] - start)
             else:
                 self.deadlines[revision] = start + left
-        if left <= 0:
-            self.budgets[revision] = 0
-            result = {'status': 'NOT_RUN', 'stop_reason': 'BUDGET_EXHAUSTED', 'completed_checks': 0}
+        if left <= reserve:
+            self.budgets[revision] = max(0, left)
+            reason = 'BUDGET_EXHAUSTED' if left <= 0 else 'EXPLORATION_RESERVE'
+            result = {'status': 'NOT_RUN', 'stop_reason': reason, 'completed_checks': 0}
             if self.scientific:
                 self.publish({'stage': 'phase_skipped', 'revision': revision, 'phase': phase, 'selection': case,
                               'artifact_sha256': self.digest, 'result': result})
@@ -238,7 +239,10 @@ class Evaluation:
                           'artifact_sha256': self.digest, 'selection': selection(case), 'result': result})
             return result, True
         result = self.phase('fixed', 'replay', selection(case), reserve=reserve)
-        return result, result['status'] == 'TIMEOUT' and result.get('stop_reason') == 'BUDGET_EXHAUSTED'
+        reason = result.get('stop_reason')
+        return result, reason == 'EXPLORATION_RESERVE' or (
+            result['status'] == 'TIMEOUT' and reason == 'BUDGET_EXHAUSTED'
+        )
 
     def run_c(self):
         buggy = self.phase('buggy', 'search')
