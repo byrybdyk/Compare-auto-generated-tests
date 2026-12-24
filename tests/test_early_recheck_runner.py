@@ -27,7 +27,7 @@ class EarlyRecheckRunnerTests(unittest.IsolatedAsyncioTestCase):
         job = self.job()
         legacy = create_model('LegacyObservedJob', __base__=service.TestJob,
                               observation_deadline=(float, ...))
-        request = legacy(**job.model_dump(exclude={'execution_order'}))
+        request = legacy(**job.model_dump(exclude={'execution_order', 'recheck_per_property'}))
         request_hash = sha256(request.model_dump_json().encode()).hexdigest()
         phase = '1' * 32
         with tempfile.TemporaryDirectory() as work:

@@ -137,6 +137,7 @@ class RunControl(BaseModel, extra='forbid'):
 class ObservedJob(TestJob):
     observation_deadline: float = Field(allow_inf_nan=False)
     execution_order: Literal[EARLY_RECHECK_V1, SCIENTIFIC_V1] | None = None
+    recheck_per_property: Literal[True] | None = None
 
 
 async def docker_control(*arguments, deadline=None):
@@ -232,9 +233,13 @@ async def start_observed_phase(phase_id: PhaseId, job: ObservedJob):
         job.phase not in {"search", "explore"} and job.execution_order != SCIENTIFIC_V1
     ):
         raise HTTPException(status_code=422, detail="Expected accumulated Search or Exploration")
+    if job.recheck_per_property and (job.execution_order != SCIENTIFIC_V1 or job.phase != 'search'):
+        raise HTTPException(status_code=422, detail="Per-property Recheck requires generation-4 Buggy Search")
     journal = app.state.journal
     try:
-        exclude = {"execution_order"} if job.execution_order is None else None
+        exclude = {"recheck_per_property"} if job.recheck_per_property is None else set()
+        if job.execution_order is None:
+            exclude.add("execution_order")
         request = job.model_dump_json(exclude=exclude)
         started = journal.start(phase_id, job.run_id, sha256(request.encode()).hexdigest())
     except ValueError as error:
@@ -398,6 +403,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     early_recheck = (searching and order == EARLY_RECHECK_V1
                      or scientific and job.phase in {'evaluate', 'search', 'explore'})
     early_confirmed = False
+    per_property = getattr(job, 'recheck_per_property', None)
+    confirmed_properties = set()
     trace = None
 
     def count_completed() -> None:
@@ -474,6 +481,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                              'manifest': manifest}
             if early_recheck:
                 configuration['early_recheck'] = True
+            if per_property:
+                configuration['recheck_per_property'] = True
             if scientific:
                 configuration['scientific'] = True
             evaluator = Path(__file__).with_name('evaluator_v2.py').read_text(encoding='utf-8')
@@ -558,7 +567,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
         if accumulated and event['type'] in {'property_progress', 'property_finished'} and on_candidate is not None:
             await on_candidate({'property_progress': {'id': event['id'], **trace.properties[event['id']]}})
         if (searching or scientific and job.phase == 'evaluate') and event['type'] == 'result' and event['status'] == 'FAIL':
-            waiting = early_recheck and not early_confirmed
+            waiting = early_recheck and (event['id'] not in confirmed_properties if per_property
+                                         else not early_confirmed)
             finding = {'id': event['id'], 'input': event['input']}
             if job.protocol in {TYPED_PROTOCOL, ACCUMULATED_PROTOCOL}:
                 check = next(check for check in manifest['checks'] if check['id'] == event['id'])
@@ -585,16 +595,19 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                             'phase': 'explore_recheck' if job.phase == 'explore' else 'recheck',
                             'selection': {'id': finding['id'], 'input': finding['input']},
                             'execution_order': SCIENTIFIC_V1 if scientific else None,
+                            **({'recheck_per_property': None} if per_property else {}),
                         })
                         repeat = await execute_early_recheck(recheck, cutoff)
                         early_confirmed = repeat['status'] == 'FAIL' and repeat.get('completed_checks', 0) > 0
+                        if per_property and early_confirmed:
+                            confirmed_properties.add(event['id'])
                         await on_candidate({'counterexample_id': finding['counterexample_id'],
                                             'early_recheck': {'result': repeat,
                                                               'elapsed_ms': round((monotonic() - creation_started) * 1000)}})
                 if waiting and monotonic() < deadline and process.returncode is None:
-                    # The evaluator stops waiting after the first confirmation.
+                    confirmed_now = event['id'] in confirmed_properties if per_property else early_confirmed
                     try:
-                        process.stdin.write(b'1\n' if early_confirmed else b'0\n')
+                        process.stdin.write(b'1\n' if confirmed_now else b'0\n')
                         await process.stdin.drain()
                     except (BrokenPipeError, ConnectionResetError):
                         pass

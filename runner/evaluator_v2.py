@@ -171,6 +171,8 @@ def property_seed(*scope):
 
 def accumulated_search(checks, namespace, signature, target, configuration, *, chunk_sizes=None):
     await_recheck = configuration.get('early_recheck', False)
+    per_property = configuration.get('recheck_per_property', False)
+    confirmed_properties = set()
     from collections import deque
     from hypothesis import Phase, given, seed, settings
     from hypothesis.strategies import SearchStrategy
@@ -205,8 +207,12 @@ def accumulated_search(checks, namespace, signature, target, configuration, *, c
             seen.add(sha256(key.encode()).digest())
             status = evaluate(check, wire, namespace, signature, searching=False, typed=True, target=target,
                               scientific=configuration.get('scientific', False))
-            if status == 'FAIL' and await_recheck:
-                await_recheck = sys.stdin.readline() != '1\n'
+            if status == 'FAIL' and await_recheck and identifier not in confirmed_properties:
+                if sys.stdin.readline() == '1\n':
+                    if per_property:
+                        confirmed_properties.add(identifier)
+                    else:
+                        await_recheck = False
             if status not in {'PASS', 'FAIL', 'PRECONDITION_SKIPPED'}:
                 invalid = True
                 raise InvalidCheck()

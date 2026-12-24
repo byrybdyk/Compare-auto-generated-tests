@@ -29,7 +29,8 @@ def check_status(result):
 
 
 class Evaluation:
-    def __init__(self, budget, execute, publish, code, protocol=None, *, execution_order=None, replay_limit=None):
+    def __init__(self, budget, execute, publish, code, protocol=None, *, execution_order=None, replay_limit=None,
+                 early_fixed_replay=False, exploration_start_seconds=None):
         self.budgets = {'buggy': budget, 'fixed': budget}
         self.deadlines = {}
         self.execute = execute
@@ -45,12 +46,15 @@ class Evaluation:
         self.observation_delivery_incomplete = False
         self.execution_order = execution_order
         self.replay_limit = replay_limit
+        self.early_fixed_replay = early_fixed_replay
+        self.exploration_start_seconds = exploration_start_seconds
+        self.fixed_replay_cost = 0
         self.scientific = execution_order == SCIENTIFIC_V1
         self.reproductions = {}
         if self.scientific:
             self.classification = SCIENTIFIC_V1
 
-    def phase(self, revision, phase, case=None):
+    def phase(self, revision, phase, case=None, *, reserve=0):
         start = monotonic()
         left = self.budgets[revision]
         if self.accumulated:
@@ -65,7 +69,7 @@ class Evaluation:
                 self.publish({'stage': 'phase_skipped', 'revision': revision, 'phase': phase, 'selection': case,
                               'artifact_sha256': self.digest, 'result': result})
             return result
-        result = self.execute(revision, self.code, self.digest, left, phase, case)
+        result = self.execute(revision, self.code, self.digest, left - reserve, phase, case)
         if self.accumulated and result.get('observation_delivery_incomplete'):
             self.observation_delivery_incomplete = True
             result = {**result, 'status': 'INFRASTRUCTURE_ERROR', 'complete': False, 'case_results': []}
@@ -73,6 +77,8 @@ class Evaluation:
         if self.accumulated:
             used = max(monotonic() - start, used or 0)
         self.budgets[revision] = max(0, left - (used if isinstance(used, (int, float)) else monotonic() - start))
+        if self.exploration_start_seconds is not None and phase == 'replay' and check_status(result):
+            self.fixed_replay_cost = max(self.fixed_replay_cost, used)
         return result
 
     def checkpoint(self):
@@ -202,6 +208,22 @@ class Evaluation:
         self.publish(plan)
         return selected, plan
 
+    def fixed_recheck(self, case, deferred):
+        reserve = self.exploration_start_seconds
+        if reserve is None:
+            return self.confirmed('fixed', case, 'replay')
+        # Strict calls have the same isolation and launch path as Replay.
+        left = min(self.budgets['fixed'], self.deadlines['fixed'] - monotonic())
+        if left <= reserve + self.fixed_replay_cost:
+            deferred.append(case)
+            self.publish({'stage': 'recheck_deferred', 'revision': 'fixed', 'phase': 'replay',
+                          'selection': selection(case), 'artifact_sha256': self.digest,
+                          'remaining_seconds': left, 'exploration_start_seconds': reserve,
+                          'strict_call_seconds': self.fixed_replay_cost})
+            return False
+        observed = self.phase('fixed', 'replay', selection(case), reserve=reserve)
+        return self.confirmed('fixed', case, 'replay', observed=observed)
+
     def run_c(self):
         buggy = self.phase('buggy', 'search')
         candidates = buggy.get('candidates', [])
@@ -219,6 +241,9 @@ class Evaluation:
             buggy_confirmations, plan = self.plan_replay(buggy_confirmations)
             pending = bool(plan['omitted'])
         fixed_failures = []
+        early_fixed_properties = set()
+        deferred_rechecks = []
+
         for case, confirmation in buggy_confirmations:
             reliable = confirmation if self.typed else self.confirmed('buggy', case)
             replay = self.phase('fixed', 'replay', selection(case))
@@ -229,7 +254,13 @@ class Evaluation:
             outcome = check_status(replay)
             fixed_failure = outcome == 'FAIL' and not self.typed and self.confirmed('fixed', case, 'replay')
             if outcome == 'FAIL' and self.typed:
-                fixed_failures.append(case)
+                if self.early_fixed_replay and case['id'] not in early_fixed_properties:
+                    early_fixed_properties.add(case['id'])
+                    fixed_failure = self.fixed_recheck(case, deferred_rechecks)
+                    pending |= not fixed_failure
+                    fixed_replays_complete &= fixed_failure
+                else:
+                    fixed_failures.append(case)
             if reliable and outcome == 'PASS':
                 self.outcomes['D'] = 1
             pending |= not reliable or not outcome or (outcome == 'FAIL' and not self.typed and not fixed_failure)
@@ -239,7 +270,7 @@ class Evaluation:
             self.checkpoint()
             replays.append({**case, 'result': replay})
         for case in fixed_failures:
-            if self.confirmed('fixed', case, 'replay'):
+            if self.fixed_recheck(case, deferred_rechecks):
                 self.outcomes['F'] = 1
                 self.checkpoint()
             else:
@@ -258,6 +289,9 @@ class Evaluation:
                 self.checkpoint()
             else:
                 unstable = True
+        for case in deferred_rechecks:
+            if self.confirmed('fixed', case, 'replay'):
+                self.outcomes['F'] = 1
         search_valid = (buggy['status'] in SUBSTANTIVE | {'TIMEOUT'} and buggy.get('completed_checks', 0) > 0)
         if self.accumulated:
             search_valid = search_valid and not buggy.get('counters', {}).get('technical_errors')
@@ -283,8 +317,13 @@ class Evaluation:
 
 
 def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None, execution_order=None,
-                  replay_limit=None, summarize_evidence=None):
+                  replay_limit=None, summarize_evidence=None, early_fixed_replay=False, exploration_start_seconds=None):
     scientific = execution_order == SCIENTIFIC_V1
+    if early_fixed_replay or exploration_start_seconds is not None:
+        if not scientific or method != 'C' or not early_fixed_replay or (
+            exploration_start_seconds is not None and not 0 < exploration_start_seconds < budget
+        ):
+            raise ValueError('Experimental scheduling requires the generation-4 method C contract')
     if scientific:
         if (protocol != ACCUMULATED_PROTOCOL or method not in {'A', 'C'} or budget != 120
                 or replay_limit is not None or summarize_evidence is None):
@@ -307,7 +346,8 @@ def run_versioned(method, context, budget, generate, execute, publish, *, protoc
                  **(summarize_evidence() if scientific else {})})
         return
     lifecycle = Evaluation(budget - used, execute, publish, code, protocol, execution_order=execution_order,
-                           replay_limit=replay_limit)
+                           replay_limit=replay_limit, early_fixed_replay=early_fixed_replay,
+                           exploration_start_seconds=exploration_start_seconds)
     result = lifecycle.run_a() if method == 'A' else lifecycle.run_c()
     if lifecycle.observation_delivery_incomplete:
         lifecycle.outcomes = {key: 1 if value == 1 else 'UNKNOWN' for key, value in lifecycle.outcomes.items()}
