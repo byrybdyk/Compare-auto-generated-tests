@@ -19,8 +19,10 @@ from app.versioned_run import run_versioned
 from app.web import journal_event
 
 
-VARIANTS = ('baseline', 'buggy-per-property', 'fixed-inline', 'combined-reserve', 'combined-replay-reserve')
+VARIANTS = ('baseline', 'buggy-per-property', 'fixed-inline', 'combined', 'combined-reserve',
+            'combined-replay-reserve')
 RESERVE_VARIANTS = {'combined-reserve', 'combined-replay-reserve'}
+COMBINED_VARIANTS = {'combined', *RESERVE_VARIANTS}
 
 
 def archived_cases(path):
@@ -58,8 +60,9 @@ def compare(output, row, saved, archive_digest, variant, reserve):
         db.execute('CREATE TABLE events (run_id TEXT, payload TEXT)')
         db.execute("INSERT INTO jobs VALUES (?, 'RUNNING')", (run_id,))
     observation_delivery.initialize(database)
-    timings, first_checks = {}, {}
+    timings, first_checks, revision_starts = {}, {}, {}
     terminal = {}
+    started = monotonic()
 
     def publish(event):
         if event['stage'] == 'completed':
@@ -67,13 +70,16 @@ def compare(output, row, saved, archive_digest, variant, reserve):
                              'replay_completed', 'replay_rechecks_completed', 'exploration_completed')})
             event = {'stage': 'completed', **terminal}
         with sqlite3.connect(database) as db:
-            db.execute('INSERT INTO events VALUES (?, ?)', (run_id, json.dumps(event)))
+            db.execute('INSERT INTO events VALUES (?, ?)',
+                       (run_id, json.dumps({**event, 'client_elapsed': monotonic() - started})))
 
     def execute(revision, code, digest, budget, phase, case):
         delivery_id = uuid4().hex
         start = monotonic()
+        revision_starts.setdefault(revision, start)
         scope = {'revision': revision, 'phase': phase, 'artifact_sha256': digest,
-                 'method': 'C', 'budget': budget, 'selection': case, 'delivery_id': delivery_id}
+                 'method': 'C', 'budget': budget, 'selection': case, 'delivery_id': delivery_id,
+                 'revision_elapsed': start - revision_starts[revision]}
         publish({'stage': 'phase_started', **scope})
         findings, early_rechecks = [], []
         completed = 0
@@ -108,7 +114,7 @@ def compare(output, row, saved, archive_digest, variant, reserve):
                       code=code, artifact_sha256=digest, selection=case,
                       hypothesis_seed=settings['seeds']['hypothesis_search' if revision == 'buggy'
                                                        else 'hypothesis_explore'])
-        if phase == 'search' and (variant == 'buggy-per-property' or variant in RESERVE_VARIANTS):
+        if phase == 'search' and (variant == 'buggy-per-property' or variant in COMBINED_VARIANTS):
             submit['recheck_per_property'] = True
         result = observation_delivery.transfer(database, run_id, delivery_id, transform, summarize,
                                                submit=submit, allowance=budget + 40)
@@ -134,7 +140,7 @@ def compare(output, row, saved, archive_digest, variant, reserve):
 
     run_versioned('C', None, 120, generate, execute, publish, protocol=ACCUMULATED_PROTOCOL,
                   execution_order=SCIENTIFIC_V1, summarize_evidence=score,
-                  early_fixed_replay=variant == 'fixed-inline' or variant in RESERVE_VARIANTS,
+                  early_fixed_replay=variant == 'fixed-inline' or variant in COMBINED_VARIANTS,
                   exploration_start_seconds=reserve, reserve_during_replay=variant == 'combined-replay-reserve')
     recomputed = score()
     assert all(recomputed[key] == value for key, value in terminal.items()), label
