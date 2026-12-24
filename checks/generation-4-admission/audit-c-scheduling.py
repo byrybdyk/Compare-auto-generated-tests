@@ -24,17 +24,22 @@ def audit(events):
     discovered, replayed, raw_rechecks = {}, {}, defaultdict(set)
     exploration, exploration_ids, fixed_failures = defaultdict(set), {}, set()
     phases, unresolved_deliveries = {}, set()
+    sequences = Counter()
     samples, failed_properties = defaultdict(set), defaultdict(set)
     measurements = defaultdict(Counter)
     transfer = incomplete = budget_stop = False
     plan = None
     fixed_attempts = []
+    reserved_replays = deferred_rechecks = 0
     for event in events:
         kind = event['stage']
         revision, phase = event.get('revision'), event.get('phase')
         result = event.get('result', {})
         selection = event.get('selection')
         delivery = event.get('delivery_id')
+        if 'delivery_sequence' in event:
+            sequences[delivery] += 1
+            incomplete |= delivery is None or sequences[delivery] != event['delivery_sequence']
         if kind == 'transfer_incompatible':
             transfer = True
         elif kind == 'replay_plan':
@@ -63,9 +68,14 @@ def audit(events):
                         fixed_failures.add(('explore', key))
         elif kind == 'phase_started' and delivery:
             unresolved_deliveries.add(delivery)
+        elif kind == 'recheck_deferred':
+            deferred_rechecks += 1
         elif kind in {'phase_result', 'phase_skipped'}:
             unresolved_deliveries.discard(delivery)
             incomplete |= bool(result.get('observation_delivery_incomplete'))
+            if delivery:
+                incomplete |= not (sequences[delivery] == result.get('delivered_observations')
+                                   == result.get('runner_observations'))
             if revision == 'fixed':
                 budget_stop |= result.get('stop_reason') == 'BUDGET_EXHAUSTED' or result['status'] == 'TIMEOUT'
             scope = revision + '/' + phase
@@ -88,6 +98,7 @@ def audit(events):
                 if key in replayed:
                     raw_rechecks['fixed', 'replay', key].add(outcome)
                 else:
+                    reserved_replays += result.get('stop_reason') == 'EXPLORATION_RESERVE'
                     replayed[key] = outcome
                     if outcome:
                         fixed_attempts.append(key)
@@ -152,6 +163,9 @@ def audit(events):
             'confirmed_fixed': len(fixed_confirmed), 'planned': len(selected), 'replayed': len(fixed_attempts),
             'replay_results': dict(Counter(replayed[key] for key in fixed_attempts)),
             'saved': len(findings), 'exploration_checks': fixed.get('completed_checks', 0),
+            'replay_skipped_for_exploration': reserved_replays, 'deferred_rechecks': deferred_rechecks,
+            'replay_skipped_for_exploration': reserved_replays, 'deferred_rechecks': deferred_rechecks,
+            'replay_skipped_for_exploration': reserved_replays, 'deferred_rechecks': deferred_rechecks,
             'detection_properties': sorted(witnesses),
             'fixed_confirmed_properties': sorted({key[0] for key in fixed_confirmed}),
             'phases': {scope: {**values, 'unique_inputs': len(samples[scope]),

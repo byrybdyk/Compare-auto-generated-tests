@@ -19,7 +19,8 @@ from app.versioned_run import run_versioned
 from app.web import journal_event
 
 
-VARIANTS = ('baseline', 'buggy-per-property', 'fixed-inline', 'combined-reserve')
+VARIANTS = ('baseline', 'buggy-per-property', 'fixed-inline', 'combined-reserve', 'combined-replay-reserve')
+RESERVE_VARIANTS = {'combined-reserve', 'combined-replay-reserve'}
 
 
 def archived_cases(path):
@@ -107,7 +108,7 @@ def compare(output, row, saved, archive_digest, variant, reserve):
                       code=code, artifact_sha256=digest, selection=case,
                       hypothesis_seed=settings['seeds']['hypothesis_search' if revision == 'buggy'
                                                        else 'hypothesis_explore'])
-        if phase == 'search' and variant in {'buggy-per-property', 'combined-reserve'}:
+        if phase == 'search' and (variant == 'buggy-per-property' or variant in RESERVE_VARIANTS):
             submit['recheck_per_property'] = True
         result = observation_delivery.transfer(database, run_id, delivery_id, transform, summarize,
                                                submit=submit, allowance=budget + 40)
@@ -133,8 +134,8 @@ def compare(output, row, saved, archive_digest, variant, reserve):
 
     run_versioned('C', None, 120, generate, execute, publish, protocol=ACCUMULATED_PROTOCOL,
                   execution_order=SCIENTIFIC_V1, summarize_evidence=score,
-                  early_fixed_replay=variant in {'fixed-inline', 'combined-reserve'},
-                  exploration_start_seconds=reserve)
+                  early_fixed_replay=variant == 'fixed-inline' or variant in RESERVE_VARIANTS,
+                  exploration_start_seconds=reserve, reserve_during_replay=variant == 'combined-replay-reserve')
     recomputed = score()
     assert all(recomputed[key] == value for key, value in terminal.items()), label
     phases = defaultdict(Counter)
@@ -187,6 +188,7 @@ def main():
     parser.add_argument('archives', type=Path, nargs='+')
     parser.add_argument('--requirements', choices=('Full', 'Short'))
     parser.add_argument('--resume', action='store_true', help='Reuse completed comparisons with identical inputs')
+    parser.add_argument('--variant', choices=VARIANTS, action='append', help='Repeat only the selected variants')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     for archive in args.archives:
@@ -195,10 +197,14 @@ def main():
                 continue
             reserve = None
             for variant in VARIANTS:
-                calibration = reserve if variant == 'combined-reserve' else None
+                calibration = reserve if variant in RESERVE_VARIANTS else None
                 settings = row['settings']
                 label = f'{settings["defect"]}-{settings["requirements"][0]}-{variant}'
                 summary = args.output / f'{label}.json'
+                if args.variant and variant not in args.variant and not (
+                    variant == 'baseline' and any(mode in RESERVE_VARIANTS for mode in args.variant)
+                ):
+                    continue
                 if args.resume and summary.exists():
                     recorded = json.loads(summary.read_bytes())
                     expected = {'source_run_id': row['id'], 'archive_sha256': digest,
