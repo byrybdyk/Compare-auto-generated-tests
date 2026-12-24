@@ -83,13 +83,16 @@ function App() {
   const [profile, setProfile] = useState<'technical' | 'pilot' | 'experiment'>('experiment');
   const [legacyPilot, setLegacyPilot] = useState(false);
   const [demonstration, setDemonstration] = useState<{
-    codex_enabled: boolean; execution_order: string; protocol_version: string;
+    codex_enabled: boolean; execution_order: string; method_a_execution_order: string; protocol_version: string;
     prompt_version: string; artifact_schema_version: string;
   }>();
   const generation4 = !legacyPilot && provider !== 'Ollama';
   const pilotReady = !generation4 || !!demonstration && (provider === 'Mock' || demonstration.codex_enabled);
   const [method, setMethod] = useState("Both");
   const methods = method === "Both" ? copied?.methods.length === 2 ? copied.methods : ["A", "C"] : [method];
+  const demoOrder = demonstration && (methods.includes('C')
+    ? copied?.execution_order ?? demonstration.execution_order
+    : demonstration.method_a_execution_order);
   const [requirements, setRequirements] = useState("Both");
   const variants = requirements === "Both" ? copied?.requirements.length === 2 ? copied.requirements : ["Full", "Short"] : [requirements];
   const runCount = repeats * variants.length * methods.length;
@@ -289,7 +292,7 @@ function App() {
           ? {defect, budget: copied?.budget, scenario}
           : {defect, budget: demo ? 120 : budget, repeats, requirements: variants, methods, provider,
              ...(provider !== 'Mock' ? {master_seed: masterSeed, queue_order: queueOrder, generation_profile: profile} : {}),
-             ...(demo ? {execution_order: demo.execution_order, generation_profile: 'technical',
+             ...(demo ? {execution_order: demoOrder, generation_profile: 'technical',
                master_seed: masterSeed, queue_order: queueOrder} : {}),
              scenario: provider === "Mock" ? scenario : undefined}),
       });
@@ -356,9 +359,11 @@ function App() {
         <option value="legacy">Совместимый пилот</option>
       </select></>}
       {generation4 ? <p role="status">{demonstration
-        ? `${demonstration.execution_order} · ${demonstration.protocol_version} · промпты ${demonstration.prompt_version} · схема ${demonstration.artifact_schema_version}`
+        ? `${demoOrder} · ${demonstration.protocol_version} · промпты ${demonstration.prompt_version} · схема ${demonstration.artifact_schema_version}`
         : 'Версии демонстрационного протокола недоступны.'}
         {' · Техническая демонстрация вне научной выборки.'}
+        {demonstration && methods.length > 1 && demoOrder !== demonstration.method_a_execution_order &&
+          ` Метод A · ${demonstration.method_a_execution_order}.`}
         {provider === 'Codex' && demonstration && !demonstration.codex_enabled &&
           ' Для Codex включите BENCHMARK_CODEX_UI_DEMONSTRATION при запуске стенда.'}</p>
         : <p>{provider === 'Ollama' ? 'generation-2 · промпты universal-2 · схема checks-2 · execution-2'

@@ -8,6 +8,8 @@ from pathlib import Path
 from uuid import uuid4
 from time import time
 
+from app.technical_execution import SCIENTIFIC_V1, SCIENTIFIC_V2
+
 TERMINAL_STATUSES = {'COMPLETED', 'CANCELLED_DURING_EXECUTION', 'CANCELLED_BEFORE_START'}
 GATEWAY_RETRIES = 3
 
@@ -69,6 +71,9 @@ def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
                 **settings, "requirements": [item["requirements"]],
                 "methods": [item["method"]], "repeats": 1,
             }
+            if settings.get('execution_order') == SCIENTIFIC_V2 and item['method'] == 'A':
+                configuration.update(execution_order=SCIENTIFIC_V1, provenance={
+                    **settings['provenance'], 'classification_version': SCIENTIFIC_V1})
             if 'seeds' in item:
                 configuration.update(seeds=item['seeds'], repeat_index=item['repeat'],
                                      planned_position=item['planned_position'], actual_position=item['number'])
@@ -475,6 +480,7 @@ def history(path: Path) -> list[dict]:
     for session_id, group in grouped.items():
         group.reverse()
         first_id, settings, _, queued, _ = group[0]
+        settings = next((row[1] for row in group if row[1].get('execution_order') == SCIENTIFIC_V2), settings)
         selected = next((run_id for run_id, _, status, _, _ in group if status in {"RUNNING", 'WAITING_FOR_QUOTA', 'WAITING_FOR_GATEWAY', 'PAUSED', 'CANCEL_REQUESTED'}), first_id)
         requirements = list(dict.fromkeys(row[1].get("requirements", ["Full"])[0] for row in group))
         methods = list(dict.fromkeys(row[1].get("methods", ["A"])[0] for row in group))

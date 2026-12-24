@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 from app.argument_wire import encode_call
 from app.protocol_v2 import ACCUMULATED_PROTOCOL
-from app.technical_execution import SCIENTIFIC_V1
-from app.versioned_run import Evaluation
+from app.technical_execution import SCIENTIFIC_V1, SCIENTIFIC_V2
+from app.versioned_run import Evaluation, run_versioned
 from runner import evaluator_v2
 
 
@@ -65,6 +65,42 @@ class CSchedulingTests(unittest.TestCase):
         self.assertEqual(inline, [0, 0, 1, 2, 2, 3, 1])
         self.assertEqual(next(event for event in baseline_events if event['stage'] == 'replay_plan'),
                          next(event for event in inline_events if event['stage'] == 'replay_plan'))
+
+    def test_v2_rechecks_inline_until_first_reproduction(self):
+        cases = [
+            {'id': prop, 'counterexample_id': str(index), 'input': {'args': [index], 'kwargs': {}}}
+            for index, prop in enumerate(('first', 'first', 'first', 'second'))
+        ]
+        events, calls = [], []
+        fixed_attempts = Counter()
+
+        def execute(revision, _code, _digest, remaining, phase, case):
+            index = case['input']['args'][0] if case else None
+            calls.append((revision, phase, index, remaining))
+            if phase == 'search':
+                return {'status': 'FAIL', 'duration': 1, 'completed_checks': 4, 'candidates': cases}
+            if phase == 'replay':
+                fixed_attempts[index] += 1
+            status = 'PASS' if phase == 'explore' or index == 0 and fixed_attempts[0] == 2 else 'FAIL'
+            return {'status': status, 'duration': 1, 'completed_checks': 1}
+
+        run_versioned('C', None, 120, lambda *_: ('', 100), execute, events.append,
+                      protocol=ACCUMULATED_PROTOCOL, execution_order=SCIENTIFIC_V2, summarize_evidence=lambda: {})
+        fixed = [call for call in calls if call[0] == 'fixed']
+        self.assertEqual([(phase, index) for _, phase, index, _ in fixed],
+                         [('replay', index) for index in (0, 0, 1, 1, 2, 3, 3, 2)] + [('explore', None)])
+        self.assertEqual(calls[0][-1], 20)
+        self.assertEqual(fixed[0][-1], 20)
+        self.assertTrue(all(left[-1] > right[-1] for left, right in zip(fixed, fixed[1:])))
+        self.assertEqual(next(event for event in events if event['stage'] == 'replay_plan')['version'], SCIENTIFIC_V2)
+        self.assertEqual(events[-1]['classification_version'], SCIENTIFIC_V2)
+
+    def test_v2_rejects_method_a_and_reservation_overrides(self):
+        for method, override in [('A', {}), ('C', {'early_fixed_replay': True, 'exploration_start_seconds': 1})]:
+            with self.subTest(method=method), self.assertRaises(ValueError):
+                run_versioned(method, None, 120, self.fail, self.fail, self.fail,
+                              protocol=ACCUMULATED_PROTOCOL, execution_order=SCIENTIFIC_V2,
+                              summarize_evidence=lambda: {}, **override)
 
     def test_reserve_defers_late_recheck_to_run_exploration(self):
         fixed, events = self.run_schedule(early=True, budget=7, reserve=1.5)

@@ -6,7 +6,7 @@ from time import monotonic
 from app.protocol_v2 import (ACCUMULATED_EXECUTION, ACCUMULATED_PROTOCOL, CLASSIFICATION_VERSION,
                              TYPED_EXECUTION, TYPED_PROTOCOL, canonical)
 from app.technical_execution import EARLY_RECHECK_V1, LIMITED_REPLAY_V1, REPLAY_LIMITS, replay_input_key
-from app.technical_execution import SCIENTIFIC_REPLAY_LIMIT, SCIENTIFIC_V1
+from app.technical_execution import SCIENTIFIC_ORDERS, SCIENTIFIC_REPLAY_LIMIT, SCIENTIFIC_V1, SCIENTIFIC_V2
 
 DEFINITE_MODEL_FAILURES = {'ARTIFACT_CONTRACT', 'ARGUMENT_INCOMPATIBLE'}
 SUBSTANTIVE = {'PASS', 'FAIL'}
@@ -50,10 +50,10 @@ class Evaluation:
         self.exploration_start_seconds = exploration_start_seconds
         self.reserve_during_replay = reserve_during_replay
         self.fixed_replay_cost = 0
-        self.scientific = execution_order == SCIENTIFIC_V1
+        self.scientific = execution_order in SCIENTIFIC_ORDERS
         self.reproductions = {}
         if self.scientific:
-            self.classification = SCIENTIFIC_V1
+            self.classification = execution_order
 
     def phase(self, revision, phase, case=None, *, reserve=0):
         start = monotonic()
@@ -112,7 +112,7 @@ class Evaluation:
 
     def confirmations(self, revision, source, phase):
         early = {}
-        if self.execution_order in {EARLY_RECHECK_V1, SCIENTIFIC_V1}:
+        if self.scientific or self.execution_order == EARLY_RECHECK_V1:
             early = {item['counterexample_id']: item['result'] for item in source.get('early_rechecks', [])}
         for case in source.get('candidates', []):
             yield case, self.confirmed(revision, case, phase, observed=early.get(case.get('counterexample_id')))
@@ -195,7 +195,7 @@ class Evaluation:
                 counts[case['id']] += 1
             else:
                 omitted.append(case)
-        plan = {'stage': 'replay_plan', 'version': SCIENTIFIC_V1 if self.scientific else LIMITED_REPLAY_V1,
+        plan = {'stage': 'replay_plan', 'version': self.execution_order if self.scientific else LIMITED_REPLAY_V1,
                 'limit_per_property': self.replay_limit,
                 'artifact_sha256': self.digest, 'unique_findings': len(seen),
                 'omitted': len(seen) - len(selected),
@@ -255,7 +255,7 @@ class Evaluation:
         buggy_confirmations = list(self.confirmations('buggy', buggy, 'recheck')) if self.typed else [
             (case, None) for case in candidates
         ]
-        if self.execution_order in {EARLY_RECHECK_V1, SCIENTIFIC_V1}:
+        if self.scientific or self.execution_order == EARLY_RECHECK_V1:
             buggy_confirmations.sort(key=lambda item: not item[1])
         plan = None
         if self.replay_limit is not None:
@@ -277,8 +277,9 @@ class Evaluation:
             fixed_failure = outcome == 'FAIL' and not self.typed and self.confirmed('fixed', case, 'replay')
             if outcome == 'FAIL' and self.typed:
                 if self.early_fixed_replay and case['id'] not in early_fixed_properties:
-                    early_fixed_properties.add(case['id'])
                     fixed_failure = self.fixed_recheck(case, deferred_rechecks)
+                    if fixed_failure or self.execution_order != SCIENTIFIC_V2:
+                        early_fixed_properties.add(case['id'])
                     pending |= not fixed_failure
                     fixed_replays_complete &= fixed_failure
                 else:
@@ -341,9 +342,9 @@ class Evaluation:
 def run_versioned(method, context, budget, generate, execute, publish, *, protocol=None, execution_order=None,
                   replay_limit=None, summarize_evidence=None, early_fixed_replay=False,
                   exploration_start_seconds=None, reserve_during_replay=False):
-    scientific = execution_order == SCIENTIFIC_V1
+    scientific = execution_order in SCIENTIFIC_ORDERS
     if early_fixed_replay or exploration_start_seconds is not None:
-        if not scientific or method != 'C' or not early_fixed_replay or (
+        if execution_order != SCIENTIFIC_V1 or method != 'C' or not early_fixed_replay or (
             exploration_start_seconds is not None and not 0 < exploration_start_seconds < budget
         ):
             raise ValueError('Experimental scheduling requires the generation-4 method C contract')
@@ -353,8 +354,12 @@ def run_versioned(method, context, budget, generate, execute, publish, *, protoc
         if (protocol != ACCUMULATED_PROTOCOL or method not in {'A', 'C'} or budget != 120
                 or replay_limit is not None or summarize_evidence is None):
             raise ValueError('Scientific generation-4 requires A/C and the approved 120-second budget')
+        if execution_order == SCIENTIFIC_V2:
+            if method != 'C':
+                raise ValueError('Scientific generation-4 v2 requires method C')
+            early_fixed_replay = True
         replay_limit = SCIENTIFIC_REPLAY_LIMIT if method == 'C' else None
-        publish({'stage': 'scientific_profile', 'version': SCIENTIFIC_V1, 'method': method})
+        publish({'stage': 'scientific_profile', 'version': execution_order, 'method': method})
     if not scientific and execution_order is not None and (
         execution_order != EARLY_RECHECK_V1 or protocol != ACCUMULATED_PROTOCOL or method != 'C'
     ):
@@ -364,7 +369,7 @@ def run_versioned(method, context, budget, generate, execute, publish, *, protoc
         raise ValueError('Unsupported technical Replay limit')
     publish({'stage': 'generation', 'budget': budget})
     code, used = generate(context, budget)
-    classification = SCIENTIFIC_V1 if scientific else CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
+    classification = execution_order if scientific else CLASSIFICATIONS.get(protocol, CLASSIFICATION_VERSION)
     if used >= budget:
         publish({'stage': 'completed', 'reason': 'BUDGET_EXHAUSTED',
                  'classification_version': classification, 'metrics': {'D': 0, 'F': 'UNKNOWN'},

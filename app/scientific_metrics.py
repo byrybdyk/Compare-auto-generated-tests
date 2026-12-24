@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from app.technical_execution import SCIENTIFIC_REPLAY_LIMIT, SCIENTIFIC_V1, replay_input_key
+from app.technical_execution import SCIENTIFIC_ORDERS, SCIENTIFIC_REPLAY_LIMIT, SCIENTIFIC_V1, replay_input_key
 
 SUBSTANTIVE = {'PASS', 'FAIL'}
 GENERATION_FAILURES = {
@@ -10,14 +10,18 @@ GENERATION_FAILURES = {
 }
 
 
-def scientific_method(events):
+def scientific_profile(events):
     for event in events:
-        if event['stage'] == 'scientific_profile' and event.get('version') == SCIENTIFIC_V1:
-            return event['method']
+        if event['stage'] == 'scientific_profile' and event.get('version') in SCIENTIFIC_ORDERS:
+            return event['version'], event['method']
         settings = event.get('settings', {})
-        if event['stage'] == 'queued' and settings.get('execution_order') == SCIENTIFIC_V1:
-            return settings['methods'][0]
-    return None
+        if event['stage'] == 'queued' and settings.get('execution_order') in SCIENTIFIC_ORDERS:
+            return settings['execution_order'], settings['methods'][0]
+    return SCIENTIFIC_V1, None
+
+
+def scientific_method(events):
+    return scientific_profile(events)[1]
 
 
 def scientific_outcomes(events, method, *, incomplete):
@@ -129,7 +133,7 @@ def scientific_outcomes(events, method, *, incomplete):
             name = findings[identity]['id']
             (selected if counts[name] < SCIENTIFIC_REPLAY_LIMIT else omitted).append(identity)
             counts[name] += 1
-        valid_plan = bool(plan and plan.get('version') == SCIENTIFIC_V1
+        valid_plan = bool(plan and plan.get('version') == scientific_profile(events)[0]
                           and plan.get('limit_per_property') == SCIENTIFIC_REPLAY_LIMIT
                           and [key(case) for case in plan.get('selected', [])] == selected
                           and [key(case) for case in plan.get('omitted_findings', [])] == omitted

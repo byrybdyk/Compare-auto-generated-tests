@@ -7,15 +7,15 @@ try {
   const page = await browser.newPage();
   const post = data => page.request.post(base + '/api/runs', data);
   const versions = {protocol_version: 'generation-4', prompt_version: 'universal-4',
-    artifact_schema_version: 'checks-4', classification_version: 'scientific-generation-4-v1'};
+    artifact_schema_version: 'checks-4', classification_version: 'scientific-generation-4-v2'};
   const intent = {'X-Benchmark-Intent': 'generation-4-ui-demonstration'};
   const data = {provider: 'Mock', defect: 'youtube-dl-1', budget: 120, generation_profile: 'technical',
-    execution_order: versions.classification_version};
+    execution_order: versions.classification_version, methods: ['C']};
   assert.equal((await post({data})).status(), 403);
   assert.equal((await post({data: {...data, generation_profile: 'experiment'}, headers: intent})).status(), 422);
 
   await page.goto(base + '/?view=new');
-  await page.getByText(/scientific-generation-4-v1.*universal-4.*checks-4/).waitFor();
+  await page.getByText(/scientific-generation-4-v2.*universal-4.*checks-4/).waitFor();
   const pilot = page.getByRole('button', {name: 'Запустить пилот BugsInPy'});
   assert.equal(await pilot.isDisabled(), true);
   await page.getByLabel('Провайдер', {exact: true}).selectOption('Mock');
@@ -42,7 +42,11 @@ try {
   assert.deepEqual(report.scientific_groups, []);
   for (const [index, run] of report.runs.entries()) {
     const {events, settings} = run;
-    for (const [key, version] of Object.entries(versions)) assert.equal(settings.provenance[key], version, key);
+    const executionOrder = run.method === 'A' ? 'scientific-generation-4-v1' : versions.classification_version;
+    for (const [key, version] of Object.entries({...versions, classification_version: executionOrder})) {
+      assert.equal(settings.provenance[key], version, key);
+    }
+    assert.equal(settings.execution_order, executionOrder);
     assert.equal(settings.budget, 120);
     assert.equal(settings.generation_profile, 'technical');
     assert.equal(run.method, index < 2 ? 'A' : 'C');
@@ -54,6 +58,7 @@ try {
     assert.equal(run.metrics.F, 0);
     if (run.method === 'C') {
       const plan = events.find(event => event.stage === 'replay_plan');
+      assert.equal(plan.version, executionOrder);
       assert.equal(plan.limit_per_property, 5);
       assert.equal(plan.selected.length, 5);
       assert.ok(plan.omitted > 0);

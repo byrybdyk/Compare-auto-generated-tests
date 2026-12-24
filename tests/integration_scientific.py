@@ -2,6 +2,7 @@
 
 import io
 import json
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from zipfile import ZipFile
 
 from app.accumulated_fixture import PROVENANCE, TARGET
 from app.protocol_v2 import build_artifact, ACCUMULATED_ARTIFACT
-from app.technical_execution import SCIENTIFIC_V1
+from app.technical_execution import SCIENTIFIC_V1, SCIENTIFIC_V2
 
 
 ROOT = 'http://127.0.0.1:8000'
@@ -71,7 +72,8 @@ def mock():
 
 
 def run_saved(web, settings, code, duration, *, seeds=None, source=None):
-    settings = web.RunSettings(**settings, provenance={**PROVENANCE, 'classification_version': SCIENTIFIC_V1})
+    settings = web.RunSettings(**settings, provenance={
+        **PROVENANCE, 'classification_version': settings['execution_order']})
     session, [run_id] = web.run_queue.enqueue(web.DATABASE, settings.model_dump())
     claimed, configuration = web.run_queue.claim(web.DATABASE)
     assert run_id == claimed
@@ -249,7 +251,7 @@ def escaped(edges, vertices):
     print('Explicit target exceptions A/C, ambiguous target/oracle/precondition/dependency and ZIP verified', flush=True)
 
 
-def limited_c(web):
+def limited_c(web, order=SCIENTIFIC_V1):
     source = '''from hypothesis import strategies as st
 from measurements import window_total
 
@@ -271,7 +273,7 @@ def failing(readings, window):
         for name, strategy in [('oracle', 'inputs'), ('failing', 'failing_inputs')]
     ]
     code = build_artifact({'source': source, 'checks': checks}, 'C', TARGET, artifact_version=ACCUMULATED_ARTIFACT)
-    events = run_saved(web, {**SETTINGS, 'methods': ['C']}, code, 1)
+    events = run_saved(web, {**SETTINGS, 'methods': ['C'], 'execution_order': order}, code, 1)
     plan = next(event for event in events if event['stage'] == 'replay_plan')
     assert len(plan['selected']) == 10 and plan['omitted'] == 6
     coverage = events[-1]['replay_coverage']
@@ -282,21 +284,27 @@ def failing(readings, window):
                      if event['stage'] == 'phase_started' and event['phase'] == phase)
         end = next(index for index, event in enumerate(events)
                    if event['stage'] == 'phase_result' and event['phase'] == phase)
-        [early] = [index for index, event in enumerate(events)
-                   if event['stage'] == 'early_recheck' and event['phase'] == phase]
-        assert start < early < end
+        early = [index for index, event in enumerate(events)
+                 if event['stage'] == 'early_recheck' and event['phase'] == phase]
+        assert len(early) == (2 if phase == 'search' and order == SCIENTIFIC_V2 else 1)
+        assert all(start < index < end for index in early)
     replays = [event for event in events if event['stage'] == 'phase_result' and event['phase'] == 'replay']
     assert len(replays) == 15
-    assert [event['selection'] for event in replays[:10]] == [
-        {key: item[key] for key in ('id', 'input')} for item in plan['selected']]
-    assert [event['selection']['id'] for event in replays[10:]] == ['failing'] * 5
+    expected = [{key: item[key] for key in ('id', 'input')} for item in plan['selected']]
+    failures = [item for item in expected if item['id'] == 'failing']
+    if order == SCIENTIFIC_V2:
+        first_failure = failures.pop(0)
+        expected.insert(expected.index(first_failure) + 1, first_failure)
+    assert [event['selection'] for event in replays] == expected + failures
     assert events.index(replays[-1]) < next(index for index, event in enumerate(events)
                                            if event['stage'] == 'phase_started' and event['phase'] == 'explore')
-    print('C Search and Exploration early Recheck, Replay cap and mandatory Replay Recheck verified', flush=True)
+    auditor = Path(__file__).resolve().parents[1] / 'checks/generation-4-admission/audit-c-scheduling.py'
+    assert runpy.run_path(str(auditor))['audit'](events)['metrics'] == events[-1]['metrics']
+    print(order, 'C scheduling, ZIP recompute and independent evidence audit verified', flush=True)
 
 
 if __name__ == '__main__':
-    scope = set(sys.argv[1:]) or {'mock', 'a', 'c', 'archived', 'exceptions'}
+    scope = set(sys.argv[1:]) or {'mock', 'a', 'c', 'c-v2', 'archived', 'exceptions'}
     if 'mock' in scope:
         mock()
     from app import web
@@ -311,6 +319,8 @@ if __name__ == '__main__':
             schedule(web)
         if 'c' in scope:
             limited_c(web)
+        if 'c-v2' in scope:
+            limited_c(web, SCIENTIFIC_V2)
         if 'archived' in scope:
             archived(web)
         if 'archived-c' in scope:

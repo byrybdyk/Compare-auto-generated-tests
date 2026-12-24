@@ -7,7 +7,7 @@ from statistics import mean
 from app.run_queue import preserved_metrics
 from app.accumulated_metrics import incomplete_delivery
 from app.scientific_metrics import scientific_method, scientific_outcomes
-from app.technical_execution import SCIENTIFIC_V1
+from app.technical_execution import SCIENTIFIC_ORDERS
 
 VERSION = 1
 
@@ -134,7 +134,7 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
         method = scientific_method(events)
         scientific = scientific_outcomes(events, method, incomplete=incomplete_delivery(events)) if method else {}
         metrics = scientific['metrics'] if method else preserved_metrics(events)
-        if settings.get('execution_order') == SCIENTIFIC_V1:
+        if settings.get('execution_order') in SCIENTIFIC_ORDERS:
             metrics.setdefault('F_all', 'UNKNOWN')
         metrics = {name: value if value in (0, 1) else 'UNKNOWN' for name, value in metrics.items()}
         waits = [event for event in events if event['stage'] == 'quota_wait']
@@ -233,7 +233,7 @@ def build_report(records, now=None, *, include_events=True, prepare_run=None):
             'planned_defects': len({row['defect'] for row in planned}),
             'intermediate': intermediate, 'scientific': key[0] != 'Mock' and key[7] not in {'technical', 'pilot'},
             'D': metric(started, 'D'), 'F': metric(started, 'F'),
-            **({'F_all': metric(started, 'F_all')} if key[9] == SCIENTIFIC_V1 else {}),
+            **({'F_all': metric(started, 'F_all')} if key[9] in SCIENTIFIC_ORDERS else {}),
             'quota_interruptions': sum(row['quota']['interruptions'] for row in planned),
             'quota_wait_seconds': sum(row['quota']['wait_seconds'] for row in planned)})
     return {'metrics_version': VERSION, 'aggregation': 'equal_defect_weight', 'intermediate': intermediate,

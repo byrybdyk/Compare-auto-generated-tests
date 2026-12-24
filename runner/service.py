@@ -22,7 +22,7 @@ from app.protocol_v2 import (ACCUMULATED_PROTOCOL, ACCUMULATED_MAX_ARTIFACT_BYTE
 from runner.check_trace import CheckTrace
 from runner.observation_journal import ObservationJournal
 from runner.deadline import WATCHDOG
-from app.technical_execution import EARLY_RECHECK_V1, SCIENTIFIC_V1
+from app.technical_execution import EARLY_RECHECK_V1, SCIENTIFIC_ORDERS, SCIENTIFIC_V1, SCIENTIFIC_V2
 
 PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
 LOG_LIMIT = 32_768
@@ -136,7 +136,7 @@ class RunControl(BaseModel, extra='forbid'):
 
 class ObservedJob(TestJob):
     observation_deadline: float = Field(allow_inf_nan=False)
-    execution_order: Literal[EARLY_RECHECK_V1, SCIENTIFIC_V1] | None = None
+    execution_order: Literal[EARLY_RECHECK_V1, SCIENTIFIC_V1, SCIENTIFIC_V2] | None = None
     recheck_per_property: Literal[True] | None = None
 
 
@@ -230,7 +230,7 @@ PhaseId = Annotated[str, PathParam(pattern=r"^[a-f0-9]{32}$")]
 @app.post("/observations/{phase_id}", status_code=202)
 async def start_observed_phase(phase_id: PhaseId, job: ObservedJob):
     if job.protocol != ACCUMULATED_PROTOCOL or (
-        job.phase not in {"search", "explore"} and job.execution_order != SCIENTIFIC_V1
+        job.phase not in {"search", "explore"} and job.execution_order not in SCIENTIFIC_ORDERS
     ):
         raise HTTPException(status_code=422, detail="Expected accumulated Search or Exploration")
     if job.recheck_per_property and (job.execution_order != SCIENTIFIC_V1 or job.phase != 'search'):
@@ -399,11 +399,12 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
     completed_checks = 0
     searching = job.phase in {"search", "explore"}
     order = getattr(job, 'execution_order', None)
-    scientific = order == SCIENTIFIC_V1
+    scientific = order in SCIENTIFIC_ORDERS
     early_recheck = (searching and order == EARLY_RECHECK_V1
                      or scientific and job.phase in {'evaluate', 'search', 'explore'})
     early_confirmed = False
-    per_property = getattr(job, 'recheck_per_property', None)
+    per_property = (order == SCIENTIFIC_V2 and job.revision == 'buggy' and job.phase == 'search'
+                    or getattr(job, 'recheck_per_property', None))
     confirmed_properties = set()
     trace = None
 
@@ -443,6 +444,8 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                 typed = job.protocol != VERSION
                 if manifest['version'] != PROTOCOL_ARTIFACTS[job.protocol]:
                     raise ValueError('Artifact and execution protocol differ')
+                if order == SCIENTIFIC_V2 and manifest['method'] != 'C':
+                    raise ValueError('Scientific generation-4 v2 requires method C')
             except ValueError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from error
             trace = CheckTrace(len(manifest['checks']) if manifest['method'] == 'A' and job.phase == 'evaluate' else 0,
@@ -594,7 +597,7 @@ async def execute_active(job: TestJob, on_candidate: Callable[[list | dict], Awa
                         recheck = job.model_copy(update={
                             'phase': 'explore_recheck' if job.phase == 'explore' else 'recheck',
                             'selection': {'id': finding['id'], 'input': finding['input']},
-                            'execution_order': SCIENTIFIC_V1 if scientific else None,
+                            'execution_order': order if scientific else None,
                             **({'recheck_per_property': None} if per_property else {}),
                         })
                         repeat = await execute_early_recheck(recheck, cutoff)

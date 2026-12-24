@@ -44,7 +44,7 @@ from app import protocol_v2
 from app.protocol_v2 import ARTIFACT_VERSION, CLASSIFICATION_VERSION, PROMPT_VERSION, VERSION as GENERATION_PROTOCOL
 from app.seed_plan import VERSION as SEED_VERSION
 from app.versioned_run import run_versioned
-from app.technical_execution import SCIENTIFIC_V1
+from app.technical_execution import SCIENTIFIC_ORDERS, SCIENTIFIC_V1, SCIENTIFIC_V2
 from app.accumulated_metrics import incomplete_delivery
 from app.scientific_metrics import scientific_outcomes
 
@@ -135,7 +135,7 @@ class RunSettings(BaseModel, extra="forbid"):
     master_seed: int = Field(default=42, ge=0, le=2**31 - 1)
     queue_order: Literal['sequential', 'randomized'] = 'sequential'
     generation_profile: Literal['technical', 'pilot', 'experiment'] = 'experiment'
-    execution_order: Literal[SCIENTIFIC_V1] | None = None
+    execution_order: Literal[SCIENTIFIC_V1, SCIENTIFIC_V2] | None = None
     seeds: dict[str, int] = Field(default_factory=dict)
     repeat_index: int | None = None
     planned_position: int | None = None
@@ -150,18 +150,23 @@ class RunSettings(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def fixture_has_one_configuration(self):
-        if self.execution_order == SCIENTIFIC_V1 and self.defect == 'youtube-dl-1':
+        if self.execution_order == SCIENTIFIC_V2 and (
+            'C' not in self.methods or self.generation_profile != 'technical'
+            or self.defect != 'youtube-dl-1' and (self.methods != ['C'] or self.provider != 'Mock')
+        ):
+            raise ValueError('Generation-4 v2 requires method C in the technical profile')
+        if self.execution_order in SCIENTIFIC_ORDERS and self.defect == 'youtube-dl-1':
             if (self.provider not in {'Mock', 'Codex'} or self.generation_profile != 'technical'
                     or self.budget != 120 or self.scenario != 'success'):
                 raise ValueError('The generation-4 UI demonstration requires technical Mock or Codex and T=120')
             return self
-        if self.execution_order == SCIENTIFIC_V1 and (
+        if self.execution_order in SCIENTIFIC_ORDERS and (
             self.provider not in {'Mock', 'Codex'} or self.budget != 120
             or self.defect not in {'synthetic-typed', *admission_fixtures.FIXTURES}
             or self.provider == 'Codex' and self.defect not in admission_fixtures.FIXTURES
         ):
             raise ValueError('Scientific execution requires Mock or an allowlisted Codex technical fixture')
-        if (self.execution_order == SCIENTIFIC_V1 and self.provider == 'Mock'
+        if (self.execution_order in SCIENTIFIC_ORDERS and self.provider == 'Mock'
                 and self.defect in admission_fixtures.FIXTURES):
             if self.generation_profile != 'technical' or self.scenario != 'success':
                 raise ValueError('Archived scientific-profile verification requires technical Mock settings')
@@ -226,7 +231,7 @@ def run_fixture(
     protocol = settings.provenance.get('protocol_version')
     versioned = protocol in protocol_v2.SUPPORTED_PROTOCOLS
     accumulated = protocol == protocol_v2.ACCUMULATED_PROTOCOL
-    scientific = settings.execution_order == SCIENTIFIC_V1
+    scientific = settings.execution_order in SCIENTIFIC_ORDERS
     if scientific and not (accumulated and (
         settings.provider == 'Mock' and (settings.defect in {'synthetic-typed', 'youtube-dl-1'} or archived_artifact is not None)
         or settings.defect == 'youtube-dl-1' and settings.provider == 'Codex'
@@ -340,7 +345,7 @@ def run_fixture(
                 "environment": "python-3.7" if settings.defect != "score-fixture" else "python-3.12",
                 "code": code, "budget": budget, "artifact_sha256": digest,
                 "phase": phase, "arguments": arguments if not versioned else None,
-                **({'execution_order': SCIENTIFIC_V1} if scientific else {}),
+                **({'execution_order': settings.execution_order} if scientific else {}),
                 **({'protocol': protocol, 'selection': arguments,
                     'hypothesis_seed': settings.seeds['hypothesis_search' if revision == 'buggy'
                                                       else 'hypothesis_explore']} if versioned else {}),
@@ -880,12 +885,13 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
     if settings.execution_order is None:
         configuration.pop('execution_order')
     admission = settings.defect in admission_fixtures.FIXTURES
-    demonstration = settings.defect == 'youtube-dl-1' and settings.execution_order == SCIENTIFIC_V1
+    scientific = settings.execution_order in SCIENTIFIC_ORDERS
+    demonstration = settings.defect == 'youtube-dl-1' and scientific
     if demonstration and (x_benchmark_intent != UI_DEMONSTRATION_INTENT
                           or settings.provider == 'Codex' and not ui_codex_enabled()):
         raise HTTPException(status_code=403, detail='UI_DEMONSTRATION_DISABLED')
-    manual = settings.execution_order == SCIENTIFIC_V1 and settings.provider == 'Codex'
-    if settings.execution_order == SCIENTIFIC_V1 and admission and not manual:
+    manual = scientific and settings.provider == 'Codex'
+    if scientific and admission and not manual:
         raise HTTPException(status_code=403, detail='SCIENTIFIC_ARCHIVE_REEXECUTION_ONLY')
     if admission:
         manual_intent = (MANUAL_SCIENTIFIC_CONTROL_INTENT
@@ -909,8 +915,8 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
         configuration['provenance'] = ollama_provenance(settings.generation_profile)
     elif settings.defect == 'synthetic-typed' or demonstration:
         configuration['provenance'] = accumulated_fixture.PROVENANCE
-        if settings.execution_order == SCIENTIFIC_V1:
-            configuration['provenance'] = {**configuration['provenance'], 'classification_version': SCIENTIFIC_V1}
+        if scientific:
+            configuration['provenance'] = {**configuration['provenance'], 'classification_version': settings.execution_order}
     else:
         configuration['provenance'] = {}
     session_id, ids = run_queue.enqueue(DATABASE, configuration)
@@ -919,7 +925,7 @@ def start(settings: RunSettings, x_benchmark_intent: str = Header(default='')):
 
 @app.get('/api/ui-demonstration')
 def ui_demonstration():
-    return {'codex_enabled': ui_codex_enabled(), 'execution_order': SCIENTIFIC_V1,
+    return {'codex_enabled': ui_codex_enabled(), 'execution_order': SCIENTIFIC_V2, 'method_a_execution_order': SCIENTIFIC_V1,
             'protocol_version': protocol_v2.ACCUMULATED_PROTOCOL, 'prompt_version': protocol_v2.ACCUMULATED_PROMPT,
             'artifact_schema_version': protocol_v2.ACCUMULATED_ARTIFACT}
 
