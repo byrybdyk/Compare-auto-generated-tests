@@ -87,10 +87,13 @@ def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None], *, r
         try:
             event = json.loads(line)
         except ValueError as exc:
+            evidence = {'stage': 'gateway_event_json'}
+            if isinstance(exc, json.JSONDecodeError):
+                evidence.update(line=exc.lineno, column=exc.colno, position=exc.pos)
             if retain_errors:
-                publish({'type': 'response_rejected', 'code': 'INCOMPLETE_RESPONSE',
+                publish({'type': 'response_rejected', 'code': 'INCOMPLETE_RESPONSE', **evidence,
                          'raw': line.decode('utf-8', errors='replace')})
-            raise GenerationFailure("INCOMPLETE_RESPONSE") from exc
+            raise GenerationFailure("INCOMPLETE_RESPONSE", evidence=evidence) from exc
         if not isinstance(event, dict):
             raise GenerationFailure("INCOMPLETE_RESPONSE")
         kind = event.get("type")
@@ -102,17 +105,22 @@ def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None], *, r
             if retain_errors:
                 publish(event)
             code = event.get("code")
+            evidence = {'gateway_terminal': True}
+            if code == 'WAITING_FOR_QUOTA':
+                evidence['resetHint'] = event.get('resetHint')
+            if code == 'INVALID_RESULT' and event.get('stage') in ('assistant_json', 'answer_envelope'):
+                evidence.update({key: event[key] for key in ('stage', 'path', 'position') if key in event})
             raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "PROVIDER_ERROR",
-                                    evidence={'gateway_terminal': True, **(
-                                        {'resetHint': event.get('resetHint')} if code == 'WAITING_FOR_QUOTA' else {})})
+                                    evidence=evidence)
         elif kind == "interrupted":
             raise GenerationFailure("BUDGET_EXHAUSTED")
         elif kind == "completed":
             result = event.get("result")
             if not started or not isinstance(result, dict) or not isinstance(result.get("answer"), str):
+                evidence = {'stage': 'gateway_event_contract'}
                 if retain_errors:
-                    publish({'type': 'response_rejected', 'code': 'INVALID_RESULT', 'event': event})
-                raise GenerationFailure("INVALID_RESULT")
+                    publish({'type': 'response_rejected', 'code': 'INVALID_RESULT', **evidence, 'event': event})
+                raise GenerationFailure("INVALID_RESULT", evidence=evidence)
             publish(event)
             return result["answer"]
         elif kind != "delta" or not started or not isinstance(event.get("text"), str):
@@ -389,10 +397,18 @@ class CodexProvider:
         remaining()
         if versioned:
             try:
-                code = build_artifact(json.loads(code), method, target, artifact_version=artifact_version)
+                result = json.loads(code)
+            except json.JSONDecodeError as error:
+                evidence = {'stage': 'answer_json', 'code': 'INVALID_ANSWER_JSON', 'path': '$.answer',
+                            'line': error.lineno, 'column': error.colno, 'position': error.pos}
+                publish({'type': 'artifact_rejected', **evidence, 'detail': str(error)})
+                raise GenerationFailure('ARTIFACT_CONTRACT', evidence=evidence) from error
+            try:
+                code = build_artifact(result, method, target, artifact_version=artifact_version)
             except (TypeError, ValueError) as error:
-                publish({'type': 'artifact_rejected', 'detail': str(error)})
-                raise GenerationFailure('ARTIFACT_CONTRACT') from error
+                evidence = {'stage': artifact_version, 'code': 'ARTIFACT_CONTRACT'}
+                publish({'type': 'artifact_rejected', **evidence, 'detail': str(error)})
+                raise GenerationFailure('ARTIFACT_CONTRACT', evidence=evidence) from error
         remaining()
         return code, monotonic() - start
 

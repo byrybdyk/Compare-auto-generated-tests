@@ -220,16 +220,27 @@ async function serveGatewayTurn(threadId, snapshot) {
     } else if (turn.status === "completed") {
       const message = events.findLast(event =>
         event.method === "item/completed" && event.params.item?.type === "agentMessage");
+      const raw = message?.params.item.text;
+      if (typeof raw !== "string") {
+        publish({type: "error", code: "INVALID_RESULT", stage: "answer_envelope"});
+        return;
+      }
       let output;
       try {
-        output = JSON.parse(message?.params.item.text ?? "null");
+        output = JSON.parse(raw);
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
+        const position = error.message.match(/ at position (\d+)(?: \(line \d+ column \d+\))?$/)?.[1];
+        publish({type: "error", code: "INVALID_RESULT", stage: "assistant_json", raw,
+          ...(position === undefined ? {} : {position: Number(position)})});
+        return;
       }
       if (output && Object.keys(output).length === 1 && typeof output.answer === "string") {
         publish({type: "completed", result: output});
       } else {
-        publish({type: "error", code: "INVALID_RESULT"});
+        const path = output && typeof output === "object" && !Array.isArray(output) &&
+          typeof output.answer !== "string" ? "$.answer" : "$";
+        publish({type: "error", code: "INVALID_RESULT", stage: "answer_envelope", path, raw});
       }
     } else {
       publish(providerError(turn.error, "PROVIDER_ERROR"));

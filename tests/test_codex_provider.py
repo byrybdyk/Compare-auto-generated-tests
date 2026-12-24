@@ -5,11 +5,86 @@ import threading
 from uuid import uuid4
 from unittest.mock import patch
 
-from app.codex_provider import CodexProvider, GenerationFailure, consume_events
+from app.codex_provider import MODEL, CodexProvider, GenerationFailure, consume_events
 from app.protocol_v2 import ACCUMULATED_PROMPTS, ACCUMULATED_PROTOCOL, PROMPTS, read_artifact
 
 
 class CodexProviderTests(unittest.TestCase):
+    def generate_checks4(self, method, answer, events):
+        context = {'buggy_code': 'def identity(value): return value',
+                   'requirements': 'Return the supplied value.',
+                   'interface': {'module': 'fixture', 'name': 'identity', 'signature': '(value)'}}
+        provider = object.__new__(CodexProvider)
+
+        def request(route, _budget, data=None):
+            if route == '/v1/generations':
+                return io.BytesIO(json.dumps({'id': data['generation_id']}).encode())
+            stream = [{'type': 'started', 'model': MODEL},
+                      {'type': 'completed', 'result': {'answer': answer}}]
+            return io.BytesIO('\n'.join(map(json.dumps, stream)).encode())
+
+        provider.request = request
+        return provider.generate(context, 1, method, events.append, versioned=True, protocol=ACCUMULATED_PROTOCOL)[0]
+
+    def test_checks4_distinguishes_the_two_archived_answer_parse_errors(self):
+        # Minimal fragments matching the two C/Short failures, through the historical answer envelope.
+        cases = [
+            (r"""{"source":"re.fullmatch(r'height\s*', expression)"}""", 'Invalid \\escape', 32),
+            (r"""{"source":"quote = draw(st.sampled_from(['\"', "'"]))"}""", "Expecting ',' delimiter", 48),
+        ]
+        for answer, message, position in cases:
+            with self.subTest(message=message):
+                events = []
+                with self.assertRaises(GenerationFailure) as error:
+                    self.generate_checks4('C', answer, events)
+                self.assertEqual(error.exception.code, 'ARTIFACT_CONTRACT')
+                self.assertEqual(error.exception.evidence, {
+                    'stage': 'answer_json', 'code': 'INVALID_ANSWER_JSON', 'path': '$.answer',
+                    'line': 1, 'column': position + 1, 'position': position,
+                })
+                self.assertEqual(events[-2]['result']['answer'].encode(), answer.encode())
+                self.assertIn(message, events[-1]['detail'])
+                self.assertEqual(events[-1]['stage'], 'answer_json')
+
+    def test_checks4_round_trip_and_schema_rejection_for_both_methods(self):
+        source = (
+            'from fixture import identity\n'
+            'import re\n\n'
+            'def oracle(value):\n'
+            '    pattern = r"\\w+\\s+\'word\'"\n'
+            '    return identity(value) == value and bool(re.fullmatch(pattern, value))\n'
+            'def strategy():\n'
+            '    from hypothesis import strategies as st\n'
+            '    return st.just({"args": ["text \'word\'"], "kwargs": {}})\n'
+            '# Unicode: \u2603\n'
+        ).replace('\n', '\r\n')
+        for method in ('A', 'C'):
+            check = {'id': 'case', 'oracle': 'oracle', 'preconditions': []}
+            if method == 'A':
+                check.update(args=["text 'word'"], kwargs={})
+                invalid = {**check, 'args': {'type': 'invalid'}}
+            else:
+                check['strategy'] = 'strategy'
+                invalid = {**check, 'strategy': 'missing'}
+            for entry in (check, invalid):
+                with self.subTest(method=method, valid=entry is check):
+                    events = []
+                    answer = '\n ' + json.dumps({'source': source, 'checks': [entry]}, ensure_ascii=False) + ' \t'
+                    if entry is check:
+                        code = self.generate_checks4(method, answer, events)
+                        self.assertEqual(read_artifact(code)['checks'], [check])
+                        self.assertEqual(code.split('\n', 2)[2].encode(), source.encode())
+                    else:
+                        with self.assertRaises(GenerationFailure) as error:
+                            self.generate_checks4(method, answer, events)
+                        self.assertEqual(error.exception.code, 'ARTIFACT_CONTRACT')
+                        self.assertEqual(error.exception.evidence, {
+                            'stage': 'checks-4', 'code': 'ARTIFACT_CONTRACT',
+                        })
+                        self.assertEqual(events[-1]['stage'], 'checks-4')
+                    self.assertEqual(next(event['result']['answer'] for event in events
+                                          if event['type'] == 'completed').encode(), answer.encode())
+
     def test_versioned_answer_uses_the_shared_contract(self):
         context = {'buggy_code': 'def inc(n, *, step=1): return n',
                    'requirements': 'Add step to n.',
@@ -97,6 +172,33 @@ class CodexProviderTests(unittest.TestCase):
         ], published.append)
         self.assertEqual(result, "check")
         self.assertEqual([event["type"] for event in published], ["started", "delta", "completed"])
+
+    def test_gateway_events_report_the_failed_layer(self):
+        started = b'{"type":"started","model":"gpt-6.2-sol"}'
+        cases = [
+            (b'{"type":', 'INCOMPLETE_RESPONSE',
+             {'stage': 'gateway_event_json', 'line': 1, 'column': 9, 'position': 8}),
+            (b'{"type":"error","code":"INVALID_RESULT","stage":"assistant_json","raw":"{bad"}',
+             'INVALID_RESULT', {'stage': 'assistant_json', 'gateway_terminal': True}),
+            (b'{"type":"error","code":"INVALID_RESULT","stage":"answer_envelope","path":"$.answer","raw":"{}"}',
+             'INVALID_RESULT', {'stage': 'answer_envelope', 'path': '$.answer', 'gateway_terminal': True}),
+            (b'{"type":"completed","result":{"answer":{"checks":[],"source":""}}}', 'INVALID_RESULT',
+             {'stage': 'gateway_event_contract'}),
+        ]
+        for line, code, evidence in cases:
+            with self.subTest(stage=evidence['stage']):
+                events = []
+                with self.assertRaises(GenerationFailure) as error:
+                    consume_events([started, line], events.append, retain_errors=True)
+                self.assertEqual(error.exception.code, code)
+                self.assertEqual(error.exception.evidence, evidence)
+                self.assertEqual(events[-1]['stage'], evidence['stage'])
+                if 'raw' in events[-1]:
+                    try:
+                        expected = json.loads(line).get('raw')
+                    except json.JSONDecodeError:
+                        expected = line.decode()
+                    self.assertEqual(events[-1]['raw'], expected)
 
     def test_rejects_a_different_model_and_incomplete_stream(self):
         for lines, code in [
