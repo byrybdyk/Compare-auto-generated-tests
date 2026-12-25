@@ -22,6 +22,7 @@ from app.codex_provider import CodexProvider, MODEL
 
 STARTED = {'type': 'started', 'model': MODEL}
 PREFLIGHT = {'type': 'error', 'code': 'PREFLIGHT_RPC_FAILED', 'rpc': 'model/list', 'failure': 'timeout'}
+TOKEN = 'synthetic-only'
 ANSWER = json.dumps({
     'source': 'from example import inc\ndef oracle(n): return inc(n) == n\n',
     'checks': [{'id': 'case', 'oracle': 'oracle', 'preconditions': [], 'args': [1], 'kwargs': {}}],
@@ -54,11 +55,12 @@ class GatewayDouble:
     def client(self):
         provider = object.__new__(CodexProvider)
         provider.base = 'https://stub'
-        provider.token = 'synthetic-only'
+        provider.token = TOKEN
         provider.opener = self
         return provider
 
     def open(self, request, timeout):
+        assert request.get_header('Authorization') == f'Bearer {TOKEN}'
         route = request.selector
         self.calls.append(route)
         if route == '/v1/generations':
@@ -66,19 +68,23 @@ class GatewayDouble:
             assert identifier not in self.jobs
             mode = self.faults.pop(0) if self.faults else 'success'
             self.jobs[identifier] = (mode, self.cell)
-            self.clock.now += self.elapsed
+            self.clock.now += 120 if mode == 'lost_at_deadline' else self.elapsed
             if mode in {'BUSY', 'SERVICE_UNAVAILABLE'}:
                 status = 409 if mode == 'BUSY' else 503
                 body = json.dumps({'code': mode, 'id': identifier, 'dispatch': 'not_sent'}).encode()
                 raise HTTPError(request.full_url, status, mode, {}, response(body, status))
-            if mode == 'lost_submit':
+            if mode in {'lost_submit', 'lost_at_deadline'}:
                 self.turns[self.cell] += 1
                 raise URLError('response lost after dispatch')
             return response(json.dumps({'id': identifier}).encode(), 201)
         identifier, action = route.split('/')[-2:]
         mode, cell = self.jobs[identifier]
+        if action == 'interrupt' and mode == 'lost_at_deadline':
+            return response(b'{"accepted":true}', 202)
         if action == 'state':
             state = {'id': identifier, 'finished': True, 'terminal': True, 'started': mode != 'preflight'}
+            if mode == 'lost_at_deadline':
+                state.update(finished=False, terminal=False, started=False, dispatch='unknown')
             if mode == 'preflight':
                 state.update(dispatch='not_sent', reason=PREFLIGHT['code'],
                              rpc=PREFLIGHT['rpc'], failure=PREFLIGHT['failure'], elapsed_seconds=self.elapsed)
@@ -184,18 +190,24 @@ def check_long_queue(root):
         assert recomputed == metrics
         assert [row['generation_attempts'] for row in metrics['runs']] == [
             row['generation_attempts'] for row in report['runs']]
+        assert TOKEN not in json.dumps(primary)
+        assert TOKEN not in json.dumps(report)
+        with ZipFile(archive) as bundle:
+            assert all(TOKEN.encode() not in bundle.read(name) for name in bundle.namelist())
         print(f'360 cells, {len(gateway.jobs)} admissions, 360 distinct turns, exact cumulative G and ZIP parity')
 
 
 def check_uncertain_and_budget(root):
     for mode, elapsed, faults, status, spent, reason in [
         ('ambiguous', 0.25, ['lost_submit'], 'PAUSED', 0.25, 'DISPATCH_UNCERTAIN'),
+        ('ambiguous_at_deadline', 0.25, ['lost_at_deadline'], 'PAUSED', 120, 'DISPATCH_UNCERTAIN'),
         ('budget', 119.9375, ['preflight'], 'COMPLETED', 119.9375, 'BUDGET_EXHAUSTED'),
         ('limit', 0.25, ['preflight'] * 4, 'PAUSED', 1, 'GATEWAY_RETRIES_EXHAUSTED'),
     ]:
         folder = root / mode
         folder.mkdir()
-        path, session_id, (run_id,) = setup(folder)
+        repeats = 2 if mode == 'ambiguous_at_deadline' else 1
+        path, session_id, (run_id, *pending) = setup(folder, repeats=repeats)
         clock = Clock()
         gateway = GatewayDouble(clock, faults, elapsed)
         with (patch.object(web, 'DATABASE', path), patch('app.run_queue.time', clock),
@@ -205,13 +217,15 @@ def check_uncertain_and_budget(root):
                 patch.object(web, 'run_versioned', generation_only)):
             asyncio.run(drain(clock, path, session_id, {status}))
             assert len(gateway.jobs) == len(faults), (mode, gateway.calls, web.read(run_id)['events'][-3:])
-            if mode == 'ambiguous':
-                assert gateway.calls[-1].endswith('/state')
+            if status == 'PAUSED' and reason == 'DISPATCH_UNCERTAIN':
+                identifier = next(iter(gateway.jobs))
+                assert gateway.calls[-1] == f'/v1/generations/{identifier}/state'
                 assert gateway.turns == {0: 1}
                 assert not web.run_queue.resume(path, run_id)
             else:
                 assert not gateway.turns
-            assert web.run_queue.read_session(path, session_id)[0]['status'] == status
+            rows = web.run_queue.read_session(path, session_id)
+            assert [row['status'] for row in rows] == [status, *['QUEUED' for _ in pending]]
             assert isclose(web.run_queue.generation_spent(path, run_id), spent, abs_tol=1e-10), mode
             with web.report_snapshot(session_id) as (_, report, _):
                 assert report['runs'][0]['reason'] == reason

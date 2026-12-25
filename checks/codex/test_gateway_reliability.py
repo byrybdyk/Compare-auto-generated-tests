@@ -1,8 +1,9 @@
 import json
+import sqlite3
 import sys
 import threading
 import unittest
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -53,7 +54,7 @@ class ReliabilityTests(unittest.TestCase):
         command = [sys.executable, '-c', 'import json,sys,time; body=json.loads(sys.stdin.readline()); '
                    'print(sys.argv[1] if body["context"] == "timeout" else \'{"type":"completed"}\', flush=True); '
                    'time.sleep(.15)', json.dumps(preflight)]
-        first, second = uuid4().hex, uuid4().hex
+        first, second, pending = (uuid4().hex for _ in range(3))
 
         def payload(identifier, context):
             return {'generation_id': identifier, 'context': context, 'requirements': 'fixture', 'budget_ms': 2000}
@@ -70,14 +71,23 @@ class ReliabilityTests(unittest.TestCase):
                 with request(f'/{second}/events') as reply:
                     self.assertEqual([json.loads(line) for line in reply], [{'type': 'completed'}])
 
+            # A Gateway crash between dispatch and final-state persistence can leave only the admission record.
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('INSERT INTO admissions VALUES (?,?)', (pending, json.dumps({'id': pending})))
             with running_gateway(command, path) as request:
                 with request(f'/{first}/state') as reply:
                     state = json.load(reply)
                     self.assertEqual(state['dispatch'], 'not_sent')
                     self.assertEqual(state['rpc'], 'model/list')
                     self.assertTrue(state['finished'])
-                with self.assertRaises(HTTPError) as error:
-                    request('', payload(first, 'timeout'))
-                with error.exception as reply:
-                    self.assertEqual(reply.status, 409)
-                    self.assertEqual(json.load(reply)['code'], 'DUPLICATE_GENERATION')
+                with request(f'/{pending}/state') as reply:
+                    state = json.load(reply)
+                    self.assertEqual(state['id'], pending)
+                    self.assertTrue(state['reconciled'])
+                    self.assertNotEqual(state.get('dispatch'), 'not_sent')
+                for identifier in (first, pending):
+                    with self.assertRaises(HTTPError) as error:
+                        request('', payload(identifier, 'timeout'))
+                    with error.exception as reply:
+                        self.assertEqual(reply.status, 409)
+                        self.assertEqual(json.load(reply)['code'], 'DUPLICATE_GENERATION')

@@ -210,17 +210,28 @@ class CodexProviderTests(unittest.TestCase):
                 consume_events(lines, lambda _: None)
             self.assertEqual(error.exception.code, code)
 
-    def test_elapsed_budget_classifies_late_request_failure_as_timeout(self):
-        provider = object.__new__(CodexProvider)
-        elapsed = 0.0
+    def test_late_request_failure_requires_finished_dispatch_state(self):
+        for finished in (False, True):
+            with self.subTest(finished=finished):
+                provider = object.__new__(CodexProvider)
+                elapsed = 0.0
+                identifier = None
 
-        def request(*_args):
-            nonlocal elapsed
-            elapsed = 2.0
-            raise GenerationFailure("SERVICE_UNAVAILABLE")
+                def request(route, _budget, data=None):
+                    nonlocal elapsed, identifier
+                    if route == '/v1/generations':
+                        identifier = data['generation_id']
+                        elapsed = 2.0
+                        raise GenerationFailure('SERVICE_UNAVAILABLE')
+                    if route == f'/v1/generations/{identifier}/interrupt':
+                        return io.BytesIO(b'{"accepted":true}')
+                    self.assertEqual(route, f'/v1/generations/{identifier}/state')
+                    return io.BytesIO(json.dumps({'id': identifier, 'started': True,
+                                                  'terminal': finished, 'finished': finished,
+                                                  'dispatch': 'possible'}).encode())
 
-        provider.request = request
-        with patch("app.codex_provider.monotonic", lambda: elapsed):
-            with self.assertRaises(GenerationFailure) as error:
-                provider.generate({"buggy_code": "fixture", "requirements": "fixture"}, 1.0, "A", lambda _: None)
-        self.assertEqual(error.exception.code, "BUDGET_EXHAUSTED")
+                provider.request = request
+                with patch('app.codex_provider.monotonic', lambda: elapsed), self.assertRaises(GenerationFailure) as error:
+                    provider.generate({'buggy_code': 'fixture', 'requirements': 'fixture'}, 1.0, 'A', lambda _: None)
+                self.assertEqual(error.exception.code, 'BUDGET_EXHAUSTED' if finished else 'DISPATCH_UNCERTAIN')
+                self.assertEqual(error.exception.evidence['state']['id'], identifier)

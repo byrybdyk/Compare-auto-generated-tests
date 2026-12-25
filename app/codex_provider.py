@@ -113,7 +113,7 @@ def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None], *, r
             raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "PROVIDER_ERROR",
                                     evidence=evidence)
         elif kind == "interrupted":
-            raise GenerationFailure("BUDGET_EXHAUSTED")
+            raise GenerationFailure("BUDGET_EXHAUSTED", evidence={'gateway_terminal': True})
         elif kind == "completed":
             result = event.get("result")
             if not started or not isinstance(result, dict) or not isinstance(result.get("answer"), str):
@@ -330,8 +330,9 @@ class CodexProvider:
             publish({'type': 'request', 'model': MODEL, 'payload': payload, 'dispatch_unix': time(),
                      **({'prompt_version': prompt_version, 'context_sha256': content_hash(context),
                          'schema': schema, 'request_sha256': content_hash(payload)} if versioned else {})})
+            submit_budget = remaining()
             sent = True
-            with self.request("/v1/generations", remaining(), payload) as response:
+            with self.request("/v1/generations", submit_budget, payload) as response:
                 if getattr(response, 'status', None) is not None:
                     publish({'type': 'gateway_http', 'route': 'submit', 'status': response.status})
                 if generation_id(response) != identifier:
@@ -351,21 +352,30 @@ class CodexProvider:
             evidence = dict(getattr(exc, 'evidence', {}))
             if 'http_status' in evidence:
                 evidence['route'] = 'events' if admitted else 'submit'
+            rejected_id = evidence.pop('rejected_id', None)
+            rejected_before_dispatch = (not admitted and rejected_id == identifier and
+                                        (reason, evidence.get('http_status')) in
+                                        {('BUSY', 409), ('SERVICE_UNAVAILABLE', 503)})
             if isinstance(exc, TimeoutError) or reason == "BUDGET_EXHAUSTED" or monotonic() >= deadline:
-                if sent:
+                if sent and not rejected_before_dispatch and not evidence.get('gateway_terminal'):
+                    # The generation watchdog must leave the bounded recovery requests alone.
+                    finished.set()
+                    watcher.join(timeout=0.1)
                     try:
                         with self.request(f"/v1/generations/{identifier}/interrupt", 1, {}):
                             pass
                     except GenerationFailure:
                         pass
-                    if not evidence.get('gateway_terminal'):
-                        evidence['state'] = self.reconcile_generation(identifier, 1)
+                    state = self.reconcile_generation(identifier, 1)
+                    evidence['state'] = state
+                    if not (state.get('terminal') and state.get('finished') and
+                            state.get('dispatch') in ('not_sent', 'possible')):
+                        evidence.update(id=identifier, reason=reason)
+                        raise GenerationFailure('DISPATCH_UNCERTAIN', evidence=evidence) from exc
                 raise GenerationFailure("BUDGET_EXHAUSTED", evidence={**evidence, 'id': identifier}) from exc
             if sent:
                 evidence.update(id=identifier, reason=reason)
-                rejected_id = evidence.pop('rejected_id', None)
-                if (not admitted and rejected_id == identifier
-                        and (reason, evidence.get('http_status')) in {('BUSY', 409), ('SERVICE_UNAVAILABLE', 503)}):
+                if rejected_before_dispatch:
                     evidence['dispatch'] = 'not_sent'
                 elif (reason == 'WAITING_FOR_QUOTA' and not evidence.get('gateway_terminal')) or reason in {
                                'DUPLICATE_GENERATION', 'PREFLIGHT_RPC_FAILED', 'SERVICE_UNAVAILABLE',
