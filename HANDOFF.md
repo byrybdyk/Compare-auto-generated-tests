@@ -2,7 +2,7 @@
 
 ## Продолжение generation-4
 
-Текущий порядок работ зафиксирован в [AUTONOMOUS_QUEUE.md](AUTONOMOUS_QUEUE.md). Ближайший этап [#68](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/68) — авторизованная техническая серия A/v1 + C/v2, затем независимая оценка и контроль на двух новых парах. [Паспорт и команды](docs/generation-4-admission-68.md)
+Текущий порядок работ зафиксирован в [AUTONOMOUS_QUEUE.md](AUTONOMOUS_QUEUE.md). Ближайший этап [#68](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/68) — авторизованная техническая серия A/v1 + C/v2, затем независимая оценка и контроль на двух новых парах. Кандидат стенда закреплён на `7b0a0e4de3f77a36e6f9c3eef328f75906d9dbdd`. [Ручной запуск](MANUAL_RUN.md) · [Паспорт](docs/generation-4-admission-68.md)
 
 - [#69](https://github.com/byrybdyk/Compare-auto-generated-tests/issues/69) — подготовлен и проверен черновик манифеста с параметрами A/v1 + C/v2, хешами, статистическим протоколом и результатами синтетической проверки. Действующий фильтр v1 сохранён. Утверждение и результаты #68 ожидаются. [Манифест и границы](docs/generation-4-methodology-69.md)
 
