@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {Paged} from './paged';
 import {RunJournal} from './journal';
+import {SessionPdf} from './session-pdf';
 import {ExecutionEvidence, OutcomeEvidence, PropertyTable, ReplayCoverage, RunMode, phaseLabel, revisionLabel, seconds,
   type ExecutionDiagnostics, type PhaseResult} from './diagnostics';
 import {ru} from './labels';
@@ -49,6 +50,7 @@ function ExperimentSummary({sessionId}: {sessionId: string}) {
       <a href={url} target="_blank" rel="noopener">Открыть на отдельной странице</a>
       <a href={`${url}?download=true`}>Скачать автономный HTML</a>
     </div>
+    <SessionPdf sessionId={sessionId} scientific />
     {open && <iframe className="report-summary-frame" src={url} title="Предпросмотр сводки эксперимента" sandbox="" />}
   </section>;
 }

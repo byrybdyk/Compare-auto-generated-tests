@@ -156,6 +156,10 @@ export async function buildSessionPdf(sessionId: string, signal: AbortSignal): P
       ...report.runs.flatMap(runContent),
     ],
   };
+  return renderPdf(document);
+}
+
+export function renderPdf(document: TDocumentDefinitions): Promise<Blob> {
   const pdf = pdfMake.createPdf(document, undefined, undefined, embeddedFonts as unknown as Record<string, string>);
   return new Promise(resolve => pdf.getBlob(resolve));
 }

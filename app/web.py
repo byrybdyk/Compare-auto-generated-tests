@@ -24,7 +24,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import accumulated_fixture, admission_fixtures, experiment_summary, observation_delivery, run_queue
+from app import accumulated_fixture, admission_fixtures, experiment_summary, observation_delivery, run_queue, scientific_pdf
 from app.check_artifact import read_check
 from app.archive import RECOMPUTE_SCRIPT, TemporaryResponse, write_json_member, write_member
 from app.report_events import ReportEvents, write_document
@@ -1011,10 +1011,9 @@ def pdf_evidence(session_id: str):
 
 
 @app.get('/api/sessions/{session_id}/experiment-summary')
-def session_experiment_summary(session_id: str, download: bool = False):
+def session_experiment_summary(session_id: str, download: bool = False, format: Literal['html', 'pdf-data'] = 'html'):
     def prepare(run, events):
-        run.update(experiment_summary.collect(run, events, session_id == experiment_summary.REVIEWED_SESSION))
-        run.pop('reproduction')
+        experiment_summary.prepare_run(run, events, session_id)
 
     with report_snapshot(session_id, prepare_run=prepare) as (_, report, _):
         runs = report['runs']
@@ -1027,6 +1026,8 @@ def session_experiment_summary(session_id: str, download: bool = False):
                 fixture = admission_fixtures.load(defect)
             except (OSError, ValueError, KeyError):
                 pass  # Historical sessions remain readable without the matching fixture.
+        if format == 'pdf-data':
+            return scientific_pdf.build_data(session_id, runs, fixture)
         html = experiment_summary.render(session_id, runs, fixture)
     headers = {'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'",
                'X-Content-Type-Options': 'nosniff'}

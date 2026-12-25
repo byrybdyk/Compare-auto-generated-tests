@@ -109,13 +109,16 @@ def collect(run, events, reviewed):
     base = None
     sample = {}
     sample_counts = Counter()
-    for event in events:
+    skipped = Counter()
+    for index, event in enumerate(events):
         stage = event['stage']
         revision = event.get('revision')
         if stage == 'context':
             context = event
         elif stage == 'artifact_saved':
             source = event.get('code')
+        elif stage == 'phase_skipped':
+            skipped[revision, event.get('phase'), event['result'].get('stop_reason')] += 1
         elif stage == 'phase_started':
             start = timestamp(event.get('at'))
             if start is not None:
@@ -133,7 +136,7 @@ def collect(run, events, reviewed):
                 key = event_key(event, event['case_id'])
                 curated = reviewed and event['case_id'] == REVIEWED_CASE and event.get('oracle') == 'o47'
                 if key not in sample and (sample_counts[revision] < 4 or curated):
-                    sample[key] = {'finding': event, 'outcomes': defaultdict(set), 'actual': {}}
+                    sample[key] = {'finding': event, 'event_index': index, 'outcomes': defaultdict(set), 'actual': {}}
                     sample_counts[revision] += 1
 
     def outcome(case, identity, revision, phase, status):
@@ -169,10 +172,11 @@ def collect(run, events, reviewed):
             outcome({**case, 'artifact_sha256': event.get('artifact_sha256')},
                     case.get('id'), revision, label, event['result'].get('status'))
     phases = [{**{key: entry.get(key) for key in ('revision', 'phase')},
-               'result': {key: entry['result'].get(key) for key in ('status', 'stop_reason', 'duration')}}
+               'result': {key: entry['result'].get(key) for key in
+                          ('status', 'stop_reason', 'duration', 'counters', 'completed_checks')}}
               for entry in run['phases'] if entry.get('revision') and entry.get('phase')]
     return {'context': context, 'source': source, 'findings': total_findings, 'phases': phases,
-            'timeline': timeline, 'sample': list(sample.values())}
+            'timeline': timeline, 'sample': list(sample.values()), 'skipped': skipped}
 
 
 def timeline_chart(run):
@@ -236,8 +240,7 @@ def cards(run, reviewed):
         oracle = event.get('oracle')
         review = ''
         actual = dict(item['actual'])
-        if (reviewed and identity == REVIEWED_CASE and oracle == 'o47'
-                and 'REPRODUCED' in outcomes['fixed', 'Recheck']):
+        if reviewed_false_positive(item, reviewed):
             review = ('<p class="review"><b>Проверенное ложное срабатывание.</b> Сохранённый оракул ожидает A = 2. '
                       'Значение на Fixed взято из ручного аудита #44.</p>')
             actual['fixed'] = {'A': 1, 'a': 0}
@@ -254,6 +257,13 @@ def cards(run, reviewed):
                      + details('Код оракула', python_source(oracles.get(oracle)))
                      + table(('Ревизия', 'Наблюдаемый статус', 'Возвращённое значение', 'Перепроверка'), rows) + '</article>')
     return ''.join(cards) or '<p>Типизированные записи находок отсутствуют.</p>'
+
+
+def reviewed_false_positive(item, reviewed):
+    event = item['finding']
+    return (reviewed and event['case_id'] == REVIEWED_CASE and event.get('oracle') == 'o47'
+            and 'REPRODUCED' in item['outcomes'].get(('fixed', 'Recheck'), ()))
+
 
 def metrics_table(cells):
     def metric(run, name):
@@ -332,7 +342,7 @@ def metrics_table(cells):
                                        for runs in cells)) for label, cell in fields])
 
 
-def defect_context(runs, fixture):
+def defect_sources(runs, fixture):
     contexts = [run['context'] for run in runs]
     first = next((context for context in contexts if context.get('buggy_code')), {})
     buggy = first.get('buggy_code')
@@ -345,13 +355,18 @@ def defect_context(runs, fixture):
     if isinstance(interface, dict):
         interface = f'{interface["module"]}.{interface["name"]}{interface["signature"]}' if all(
             isinstance(interface.get(key), str) for key in ('module', 'name', 'signature')) else None
+    description = ADMISSION_DEFECTS.get(runs[0]['defect']) if use_fixture else None
+    return buggy, fixed, interface, diff, description
+
+
+def defect_context(runs, fixture):
+    buggy, fixed, interface, diff, description = defect_sources(runs, fixture)
     requirements = []
     for req in ('Full', 'Short'):
         texts = list(dict.fromkeys(run['context']['requirements'] for run in runs
                                    if run['requirements'] == req and 'requirements' in run['context']))
         requirements.append(f'<section><h3>{REQUIREMENTS[req]}</h3>' + ''.join(pre(text) for text in texts or [None])
                             + '</section>')
-    description = ADMISSION_DEFECTS.get(runs[0]['defect']) if use_fixture else None
     return ('<section><h2>Дефект и публичный интерфейс</h2>'
             f'<p><code>{value(interface)}</code></p><div class="two">{"".join(requirements)}</div>'
             '<h3>Buggy → Fixed</h3>' + (f'<p>{escape(description)}</p>' if description else '') + pre(diff)
@@ -364,6 +379,11 @@ def supported(runs):
     return (bool(runs) and len({run['defect'] for run in runs}) == 1
             and all(run['status'] == 'COMPLETED' and run['protocol_version'] == ACCUMULATED_PROTOCOL
                     and (run['method'], run['requirements']) in CELLS for run in runs))
+
+
+def prepare_run(run, events, session_id):
+    run.update(collect(run, events, session_id == REVIEWED_SESSION))
+    run.pop('reproduction')
 
 
 def render(session_id, runs, fixture=None):
@@ -462,22 +482,25 @@ svg .fixed { stroke: #a04213; stroke-dasharray: 4 2 }
 """
 
 
-def archive_html(archive):
+def archive_summary(archive, renderer=render):
     with ZipFile(archive) as bundle:
         session = json.loads(bundle.read('session.json'))
         runs = []
         for record in session['runs']:
             events = json.loads(bundle.read(f'runs/{record["id"]}/events.json'))
             run = build_report([{**record, 'events': events}], include_events=False)['runs'][0]
-            run.update(collect(run, events, session['id'] == REVIEWED_SESSION))
-            run.pop('reproduction')
+            prepare_run(run, events, session['id'])
             runs.append(run)
         fixture = None
         if supported(runs):
             member = f'inputs/{runs[0]["defect"]}.json'
             if member in bundle.namelist():
                 fixture = json.loads(bundle.read(member))
-        return render(session['id'], runs, fixture)
+        return renderer(session['id'], runs, fixture)
+
+
+def archive_html(archive):
+    return archive_summary(archive)
 
 
 def main():

@@ -1,6 +1,6 @@
 ﻿import {useEffect, useRef, useState} from 'react';
 
-export function SessionPdf({sessionId}: {sessionId: string}) {
+export function SessionPdf({sessionId, scientific = false}: {sessionId: string; scientific?: boolean}) {
   const [preview, setPreview] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -13,7 +13,7 @@ export function SessionPdf({sessionId}: {sessionId: string}) {
   function save(url: string) {
     const link = document.createElement('a');
     link.href = url;
-    link.download = `experiment-${sessionId}.pdf`;
+    link.download = `${scientific ? 'scientific' : 'experiment'}-${sessionId}.pdf`;
     link.click();
   }
 
@@ -27,8 +27,9 @@ export function SessionPdf({sessionId}: {sessionId: string}) {
     setBusy(true);
     setError('');
     try {
-      const {buildSessionPdf} = await import('./pdf');
-      const blob = await buildSessionPdf(sessionId, controller.signal);
+      const buildPdf = scientific ? (await import('./scientific-pdf')).buildScientificPdf
+        : (await import('./pdf')).buildSessionPdf;
+      const blob = await buildPdf(sessionId, controller.signal);
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       if (download) {
@@ -44,16 +45,18 @@ export function SessionPdf({sessionId}: {sessionId: string}) {
     }
   }
 
-  return <section aria-label="PDF-отчёт">
+  const label = scientific ? 'научный PDF' : 'PDF';
+  return <section aria-label={scientific ? 'Научный PDF-отчёт' : 'PDF-отчёт'}>
     <div className="report-summary-actions">
       <button type="button" disabled={busy} aria-expanded={!!preview}
         onClick={() => preview ? setPreview(undefined) : void generate(false)}>
-        {preview ? 'Скрыть PDF' : 'Просмотреть PDF'}
+        {preview ? `Скрыть ${label}` : `Просмотреть ${label}`}
       </button>
-      <button type="button" disabled={busy} onClick={() => void generate(true)}>Скачать PDF</button>
+      <button type="button" disabled={busy} onClick={() => void generate(true)}>Скачать {label}</button>
     </div>
     {busy && <p role="status">Формирование PDF…</p>}
     {error && <p role="alert">{error}</p>}
-    {preview && <iframe className="report-summary-frame" src={preview} title="Просмотр PDF-отчёта" />}
+    {preview && <iframe className="report-summary-frame" src={preview}
+      title={scientific ? 'Просмотр научного PDF-отчёта' : 'Просмотр PDF-отчёта'} />}
   </section>;
 }

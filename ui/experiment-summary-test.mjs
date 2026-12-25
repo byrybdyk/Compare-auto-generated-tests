@@ -13,7 +13,7 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'), 'ru');
   for (const [label, expected] of [
     ['Провайдер', 'Codex'], ['Начальное значение (seed)', '86'], ['Порядок очереди', 'sequential'],
-    ['Профиль генерации', 'experiment'], ['Метод', 'Both'], ['Бюджет прогона T (секунды)', '120'],
+    ['Профиль генерации', 'technical'], ['Метод', 'Both'], ['Бюджет прогона T (секунды)', '120'],
     ['Независимые прогоны', '1'], ['Требования', 'Both'],
   ]) {
     assert.equal(await page.getByLabel(label, {exact: true}).inputValue(), expected);
@@ -43,6 +43,24 @@ try {
     }
     assert.equal(await preview.locator('svg').count(), 4);
     assert.equal(await preview.getByText('Техническая демонстрация. Сводка по одному дефекту.').count(), 1);
+    const scientificEvidence = await (await page.request.get(
+      `${base}/api/sessions/${id}/experiment-summary?format=pdf-data`)).json();
+    assert.deepEqual(scientificEvidence.cells.map(cell => [cell.method, cell.requirements, ...cell.runs.map(run => run.metrics)]),
+      runs.map(run => [run.method, run.requirements, run.metrics]));
+    if (defect === 'reservations') {
+      const reviewed = scientificEvidence.sample.find(item => item.case_id === '47-case-sensitive-key');
+      assert.equal(reviewed.reviewed_false_positive, true);
+      assert.ok(reviewed.outcomes.some(outcome =>
+        outcome.revision === 'fixed' && outcome.statuses.includes('REPRODUCED')));
+    }
+    const scientificDownload = page.waitForEvent('download', {timeout: 60000});
+    await page.getByRole('button', {name: 'Скачать научный PDF', exact: true}).click();
+    const scientificPath = join(archiveRoot, `${defect}-scientific.pdf`);
+    await (await scientificDownload).saveAs(scientificPath);
+    const scientificPdf = await readFile(scientificPath);
+    assert.equal(scientificPdf.subarray(0, 4).toString(), '%PDF');
+    const pageCount = (scientificPdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length;
+    assert.ok(pageCount >= 4 && pageCount <= 6, `Scientific PDF has ${pageCount} pages`);
     const generated = preview.locator('details').filter({has: preview.getByText('Сгенерированный код Python', {exact: true})}).first();
     await generated.locator('summary').click();
     assert.ok(await generated.locator('.keyword').first().isVisible());
