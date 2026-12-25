@@ -1,12 +1,13 @@
 param([string] $Distribution = 'Ubuntu', [switch] $EnableCodex, [switch] $RestartGateway,
-      [switch] $PrepareLogin, [switch] $RenewCertificate, [switch] $ManualScientific)
+      [switch] $PrepareLogin, [switch] $RenewCertificate, [switch] $ManualScientific,
+      [ValidatePattern('^[a-z0-9][a-z0-9_-]*$')] [string] $ManualProject = 'benchmark-manual-44')
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if ($ManualScientific -and -not $EnableCodex) { throw 'ManualScientific requires EnableCodex.' }
 $codexCompose = @('-f', 'compose.yaml', '-f', 'compose.codex.yaml')
 $webUrl = 'http://127.0.0.1:8000'
 if ($ManualScientific) {
-    $codexCompose += @('-f', 'compose.manual-scientific.yaml', '-p', 'benchmark-manual-44')
+    $codexCompose += @('-f', 'compose.manual-scientific.yaml', '-p', $ManualProject)
     $webUrl = 'http://127.0.0.1:18044'
 }
 if (-not $ManualScientific) {

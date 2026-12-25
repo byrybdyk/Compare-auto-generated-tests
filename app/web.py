@@ -153,7 +153,11 @@ class RunSettings(BaseModel, extra="forbid"):
     def fixture_has_one_configuration(self):
         if self.execution_order == SCIENTIFIC_V2 and (
             'C' not in self.methods or self.generation_profile != 'technical'
-            or self.defect != 'youtube-dl-1' and (self.methods != ['C'] or self.provider != 'Mock')
+            or (
+                self.defect != 'youtube-dl-1'
+                and not (self.provider == 'Codex' and self.defect in admission_fixtures.FIXTURES)
+                and (self.methods != ['C'] or self.provider != 'Mock')
+            )
         ):
             raise ValueError('Generation-4 v2 requires method C in the technical profile')
         if self.execution_order in SCIENTIFIC_ORDERS and self.defect == 'youtube-dl-1':
