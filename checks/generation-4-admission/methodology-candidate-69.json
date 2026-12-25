@@ -1,0 +1,241 @@
+{
+  "manifest_version": 1,
+  "status": "draft-unapproved",
+  "issue": 69,
+  "freeze": {
+    "date": null,
+    "owner_approval": null
+  },
+  "source": {
+    "branch": "generation-4",
+    "candidate_sha": "4e5a9f2156cecc01d56c4b31a5d016e159f19e0e",
+    "offline_admission_candidate_sha": "dcc66549e651d7b166e7d7aea4c7b0193c0b1fcc",
+    "tested_regression_sha": "ff26b07507a0a9fcc5d0acb870cdcde28beeb18b",
+    "git_blob_sha256": {
+      "Dockerfile": "73e788ceaa48b91e713427fb3644b926a66baa71669d61ed4c35e13eb8281a0f",
+      "compose.yaml": "99774ff73dd9d3d152ecb88136974d6bc043ce905e7dd6e626633d941d781c92",
+      "compose.codex.yaml": "76487ea4805a41d805cf400a33603aa22c3c72b2e4fe12908de44a351f441824",
+      "compose.manual-scientific.yaml": "841847f6e77001831ba7e815dc0cc9e33f97ab25b711e31aa296c3386d7a193a",
+      "checks/codex/wsl_admission_gateway.py": "2fbf118910d0666ee199483d8d887cb64161441c2727a9853477680adb3deba3",
+      "checks/codex/run-wsl-gateway.sh": "d7f34ad5cda0cae8d66bac3984ff41b30f280ce72693434b60551fc556d48656",
+      "checks/codex/check.mjs": "ae010ffc8f146f37112a10d4c0234eee90241964828ab58ac66d95f3f36847ef",
+      "app/codex_provider.py": "e898b9d8afb1009bb1cd6bcc377e7a244c7119bf89518681eccf7325951701a6",
+      "app/protocol_v2.py": "6ffc67103e61710d063dca3a9e88873feba8103667feb704c1889851dc98807f",
+      "app/argument_wire.py": "b41d11f18d1b7e50e96dad0ae01a5718c36d30dcf24c8ece458330123de3e32b",
+      "app/technical_execution.py": "64cdf356697a17660ad071591f1dac9a30ef421fb03c21afb21dfdce6186333a",
+      "app/versioned_run.py": "5fa4544d73a00baf9556a3befa69ef18c703ea05061826cdbdcdd4cb83504171",
+      "app/scientific_metrics.py": "2e088d69bd61c398bf7cbba0c29c3080fd36986dd6d83afb8fb61b228e445ead",
+      "app/seed_plan.py": "7c2d4db605b298e8363ebda020b71a1009359978c723cf8f728180464b04aed6",
+      "app/web.py": "3a38e28eeaa4f857f4fe96403a6bcda5f110e792830aaeb1a03bfd5a37f834c2",
+      "runner/service.py": "27c65dc7910172910dccb447c39d0fbf72c99c69abf56a7aed14928c3e4b2bc0",
+      "runner/evaluator_v2.py": "286d00668dec7d72f12532277a7f05de655c6c7be3849cba1eb6b059f2ce7937",
+      "checks/ac_analysis.py": "35d57d8e620ea48ce3ca23ef7f21d4a7db94b62d0a71dc95dbcc3694d4470e79",
+      "checks/corpus/manifest.schema.json": "20620b528bf2c5eccc1ad4bb44e40271c345d605744f73b03ec2f438efda05d7",
+      "checks/generation-4-admission/candidate-configuration.json": "3939fe5413bb7a1a8e93698e652a34b49e0ce622e899698b3caf509fcbf71322",
+      "docs/experiment-decisions.md": "e6f6eab00f531fdd4d00803edde65d4c13bce120211465e57f6ff199ee5eaa6e"
+    }
+  },
+  "admission": {
+    "issue": 68,
+    "status": "pending",
+    "approved_route": null,
+    "reviewed_evidence": null
+  },
+  "corpus": {
+    "selection_issue": 34,
+    "experiment_issue": 35,
+    "catalog_path": "corpus.json",
+    "bugsinpy_catalog_revision": null,
+    "approved_corpus_sha256": null,
+    "required_scientific_defects": 30,
+    "inclusion": "Original BugsInPy Buggy/Fixed, compatible public interface, isolated repeatable original regression Buggy FAIL / Fixed PASS, attributable repair, reproducible environment, reviewed Full/Short and Buggy context fitting the request envelope.",
+    "exclusion": "Technical/control/pilot or tuning cases, duplicates, incompatible interfaces, ambiguous or unstable pairs, irreproducible environments, external services, inadequate contract or context leakage. A/C outcomes, quotas and timeouts cannot determine membership.",
+    "selection_and_replacement": "Classify before A/C outcomes. Round-robin across the five ordered classes in #32 with lexicographic canonical IDs. Before freeze use the same-class reserve first, then the global reserve. After freeze log deviations and retain affected unknowns.",
+    "per_defect_evidence": [
+      "canonical_id",
+      "defect_class",
+      "pair_manifest_sha256",
+      "buggy_revision",
+      "fixed_revision",
+      "full_sha256",
+      "short_sha256",
+      "buggy_context_sha256",
+      "revision_images_and_dependencies",
+      "original_regression_qa"
+    ]
+  },
+  "design": {
+    "defects": 30,
+    "methods": [
+      "A",
+      "C"
+    ],
+    "requirements": [
+      "Full",
+      "Short"
+    ],
+    "repeats": [
+      1,
+      2,
+      3
+    ],
+    "planned_runs": 360,
+    "planned_model_requests": 360,
+    "model_requests_per_cell": 1,
+    "key": [
+      "defect",
+      "method",
+      "requirements",
+      "repeat"
+    ],
+    "scientific_generation_profile": "experiment",
+    "candidate_execution_order_by_method": {
+      "A": "scientific-generation-4-v1",
+      "C": "scientific-generation-4-v2"
+    },
+    "candidate_classification_version_by_method": {
+      "A": "scientific-generation-4-v1",
+      "C": "scientific-generation-4-v2"
+    },
+    "current_analyzer_execution_order": "scientific-generation-4-v1",
+    "owner_approved_analysis_profile_rule": null,
+    "independence": "Fresh model session, clean execution and separate Hypothesis state per run; no shared counterexamples. Same conditions apart from assigned method/requirements; reuse the exact generated artifact on Buggy and Fixed."
+  },
+  "versions": {
+    "protocol": "generation-4",
+    "prompt": "universal-4",
+    "artifact_schema": "checks-4",
+    "default_technical_classification": "execution-4",
+    "prompt_utf8_sha256": {
+      "A": "33ff22b2e804c68e57a2e29d3da84357dab5c7ed7128fd3ded3166972d8ef55a",
+      "C": "2bf9b4d026e27085cf62e456f9e14741e6adf3792d5bc352f444596089c85814"
+    },
+    "canonical_schema_sha256": {
+      "A": "406ef144091130da6d5c737f35a80d915b561550b8a4451a899aa01918c95a8a",
+      "C": "5a527b6252ea1187985399b594fdba397c4e10c3d496f06df9c18e0212f2163d"
+    },
+    "artifact_utf8_bytes": 65536,
+    "gateway_request_bytes": 32768,
+    "gateway_events_bytes": 262144
+  },
+  "provider": {
+    "candidate": "Codex",
+    "model": "gpt-6.2-sol",
+    "cli_version": "0.172.0",
+    "cli_sha256_offline_reference": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+    "transport": "Strict App Server stdio in Ubuntu WSL2 via authenticated HTTPS Gateway",
+    "session": "Fresh ephemeral thread, one structured turn",
+    "sampling_seed": null,
+    "sampling_parameters": "No explicit sampling overrides configured in the reference route.",
+    "approved_runtime_identity": null,
+    "other_provider_roles": {
+      "Mock": "Offline verification",
+      "Ollama": "Separate historical/reference provider; no fallback or pooling with candidate Codex"
+    }
+  },
+  "environment": {
+    "offline_reference": {
+      "docker_engine": "29.9.1",
+      "docker_compose": "5.6.0",
+      "python_web": "3.12.15",
+      "web_image_id": "sha256:7308a4bff0c17965db01f292fc88f255b36cbde7797f38d9b0159e9d21ab2d80",
+      "runner_image_id": "sha256:1f95ed5b5cf0a7e70488a151fbaabe972540ab851c0ce4f4fc391d25ac610f04"
+    },
+    "python_evaluator": "3.7.17",
+    "hypothesis": "6.79.4",
+    "approved_runtime_passport": null,
+    "isolation": {
+      "generator": "Public Buggy source and interface, one reviewed requirements variant, fixed method prompt and schema only. No Fixed, patch, original regression, Git history, other runs, tools, web, arbitrary files, MCP or agents.",
+      "runner": "Trusted Runner alone accesses Docker daemon. Clean separate unprivileged containers for each run/revision and strict Recheck, no network/credentials/socket/database/other runs, allowlisted images and mounts, read-only where possible, bounded resources and cleanup."
+    }
+  },
+  "budget": {
+    "T_seconds": 120,
+    "Buggy": "T-G",
+    "Fixed": "T-G",
+    "independent_revision_deadlines": true,
+    "start_execution_if": "G < T",
+    "measured_seconds_cap_per_cell": "2T-G",
+    "timing": "Track generation G, per-phase execution, setup, quota wait, cleanup, and calendar time separately. No transfers between revision budgets.",
+    "quota": "Retain attempts, times, cause and dispatch evidence on the original cell; keep one final outcome. Under #32 a confirmed recoverable quota permits a clean retry with full T and G from the uninterrupted attempt. Retain all-attempt timings separately.",
+    "unknown_dispatch": "Reconcile queue and Gateway evidence. No automatic resend if dispatch is uncertain. Repeat transport only with affirmative not_sent evidence under the authorized route. Never switch model, provider or account.",
+    "scientific_quota_dispatch_rule_approval": null
+  },
+  "seeds": {
+    "plan_version": "sha256-plan-1",
+    "queue_order": "randomized",
+    "scientific_master_seed": null,
+    "scopes": [
+      "queue",
+      "llm",
+      "hypothesis_search",
+      "hypothesis_explore"
+    ],
+    "policy": "Per-defect queue seed; distinct repeat and phase scopes, shared matching scopes across conditions. Save materialized order and planned/actual positions. Codex does not accept a benchmark sampling seed.",
+    "admission_reference_only": {
+      "technical": 63041,
+      "independent_control": 52187
+    }
+  },
+  "hypothesis_search": {
+    "phase": "generate",
+    "deadline": null,
+    "database": null,
+    "minimization": false,
+    "schedule": "round-robin-sha256-1",
+    "chunk_examples": 32,
+    "max_examples_per_property_per_phase": 10000,
+    "A_v1": "Early strict Recheck on each revision until first confirmed failure in its stream; later findings rechecked in discovery order within the remaining revision budget.",
+    "C_v2": "Buggy Search rechecks early per property until first confirmation; use remaining Buggy time for later Rechecks. Fix the Replay plan before Fixed: at most five unique typed inputs per property, confirmed first, discovery order within groups. Strict early Replay Recheck per property; after its first confirmation, defer later failures to Recheck in Replay order. Replay and required Recheck finish before Exploration. Exploration uses the remaining Fixed time without a forced reserve and retains its early stream Recheck and late Rechecks. On interruption of Replay or required Recheck preserve the plan tail and skip Exploration.",
+    "force_exploration_reserve": false,
+    "replay_limit_per_property": 5
+  },
+  "outcomes": {
+    "values": [
+      0,
+      1,
+      "UNKNOWN"
+    ],
+    "D": "1 for strictly reproduced Buggy FAIL and same-check substantive Fixed PASS; 0 for standard completion/exhaustion without confirmation or unresolved candidates, including failed generation; otherwise UNKNOWN without confirmation.",
+    "F": "1 for strictly reproduced substantive Fixed FAIL; 0 after a complete protocol assessment with sufficient evidence and no substantive failure; otherwise UNKNOWN without confirmation.",
+    "F_all": "Diagnostic; same criterion for 1 as F; 0 additionally requires same-check Fixed PASS for every saved unique Buggy finding; otherwise UNKNOWN.",
+    "UNKNOWN": "Preserve determined outcomes, mark unresolved metrics, and retain every planned slot. Infrastructure, insufficient evidence, omitted checks or unreliable strict Recheck may prevent an outcome.",
+    "unexpected_exceptions": "Require valid input, met preconditions, explicit expectation of normal return and reliable attribution to the target, plus ordinary strict Recheck for a positive."
+  },
+  "analysis": {
+    "H1": {
+      "D_contrast": "C/Full-A/Full",
+      "minimum_advantage": 0.1,
+      "F_condition": "C/Full",
+      "maximum_F": 0.05
+    },
+    "H2": {
+      "D_contrast": "A/Full-A/Short",
+      "minimum_advantage": 0.05
+    },
+    "aggregation": "Average planned repeats within each defect and give defects equal weight. Defined-only contrasts use common defects. Planned omissions enter as UNKNOWN; duplicate keys reject.",
+    "unknown_bounds": {
+      "lower_fill": 0,
+      "upper_fill": 1,
+      "contrast_lower": "L(X)-U(Y)",
+      "contrast_upper": "U(X)-L(Y)"
+    },
+    "bootstrap": {
+      "unit": "defect",
+      "paired": true,
+      "draws": 10000,
+      "defects_per_draw": 30,
+      "seed": 74113,
+      "algorithm": "Random(seed).choices over lexicographically sorted canonical IDs; one shared sequence for all metrics/contrasts, carrying entire defects.",
+      "confidence": 0.95,
+      "percentiles": [
+        0.025,
+        0.975
+      ],
+      "quantile_interpolation": "linear on (n-1)p",
+      "python_version_to_record": true
+    },
+    "decision": "Use the conservative lower advantage and H1 upper risk on the corpus. Confirmation also requires the corresponding usable interval endpoints; reject only if even the optimistic usable endpoint violates a threshold. Otherwise indeterminate, including degenerate distributions; zero confirmed F events cannot establish H1 risk.",
+    "sensitivity": "Report both UNKNOWN bounds, defined-only and coverage. Report descriptive quota exclusion with common paired defects, excluded runs, empty cells and coverage; main inference uses the full planned matrix. Bootstrap intervals apply to primary UNKNOWN boundaries under #32; the current quota sensitivity has no inferential intervals."
+  }
+}

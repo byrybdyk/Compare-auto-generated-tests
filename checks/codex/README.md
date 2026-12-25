@@ -149,24 +149,23 @@ wsl.exe -d Ubuntu -- sh "$repo/checks/codex/run-strict-wsl-auth.sh" login "$repo
 Complete the official ChatGPT device login in that terminal. Do not paste
 the device code into chat or logs. Keep the WSL authorization directory
 private and do not copy the Docker authorization volume into WSL.
-Reuse the WSL login on later launches. Start the admission gateway in a
-terminal and the application in a second terminal:
+Reuse the WSL login on later launches. Start Web, Runner and the protected
+Gateway with the production Worker route:
 
 ```powershell
-wsl.exe -d Ubuntu -- sh "$repo/checks/codex/run-wsl-gateway.sh" "$repo/.scratch/strict-wsl"
+./checks/codex/start-wsl-admission.ps1 -Distribution Ubuntu -EnableCodex
 ```
 
 ```powershell
-docker compose up -d
-./checks/codex/probe-wsl-gateway.ps1
+./checks/codex/probe-wsl-gateway.ps1 -Distribution Ubuntu -ReadinessOnly
 ```
 
 The gateway listens on WSL loopback port 18444. The Worker probe uses the
 public certificate as its only trust root and transfers the bearer token
 through stdin without printing it. The certificate, private key and token
 are created under the WSL user's private state directory. They are not in
-the repository or in the model sandbox. The probe uses two short live
-turns with synthetic data. For an offline file policy test, use:
+the repository or in the model sandbox. The readiness probe performs TLS,
+authentication and schema checks without starting a model turn. For an offline file policy test, use:
 
 ```powershell
 wsl.exe -d Ubuntu -- sh "$repo/checks/codex/probe-strict-filesystem.sh" "$repo/.scratch/strict-wsl"
@@ -178,9 +177,17 @@ or login checker could not start. Connection refused indicates the
 gateway is stopped or WSL loopback forwarding is unavailable. Check
 the listener and Docker host route before retrying. Certificate errors
 must be resolved by updating trusted admission certificate material,
-not by disabling verification. The short-lived certificate needs rotation
-after expiry, with gateway stopped. Worker admission tests must remain
-separate from application rollout.
+by renewing the Gateway certificate and updating the Worker trust root.
+The startup command renews the seven-day certificate if it expires within
+five minutes. For planned early renewal, add `-RenewCertificate` during an
+idle window. The launcher waits for the old loopback listener to close,
+retains the WSL authorization, key and bearer token, and recreates Web if
+the mounted certificate needs replacing. Verify `/api/providers/codex`
+returns `ready=true` before using Codex.
+
+Codex startup does not start or wait for Ollama. Ollama can be started
+separately with [its launcher](../ollama-container/README.md); it keeps the
+running Web container and its Codex configuration.
 
 The second-developer reproduction is an unchecked criterion in Issue #16.
 

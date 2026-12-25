@@ -1,0 +1,134 @@
+{
+    "purpose":  "technical re-execution on initial durable journal build before final watchdog and recovery changes",
+    "science":  false,
+    "cells":  [
+                  {
+                      "cell":  "intervals-A-Full",
+                      "source_run":  "6ad0b58f3de84d0a907776128744b845",
+                      "artifact_sha256":  "6e17132df16dc4b3c6e7cc848746ae8669d54bbcff2d5d878d228f0d115f69b5",
+                      "generation_seconds":  82.49353063300032,
+                      "budget_seconds":  37.50646936699968,
+                      "metrics":  {
+                                      "D":  1,
+                                      "F":  0
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  null,
+                      "runner_observations":  null,
+                      "worker_observations":  null,
+                      "result_zip_sha256":  "5f92d8c870832a006c27209f77ed8efdbba62e1bea905604eda8fdaf5c634648"
+                  },
+                  {
+                      "cell":  "intervals-A-Short",
+                      "source_run":  "b2f155ad85fe4f81af127f2607deaf18",
+                      "artifact_sha256":  "a96ad27e8aaae5e98fce21e9b442ecaf6af55f111477d89a7d1d339dfbdf86b5",
+                      "generation_seconds":  82.26516239300008,
+                      "budget_seconds":  37.73483760699992,
+                      "metrics":  {
+                                      "D":  1,
+                                      "F":  0
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  null,
+                      "runner_observations":  null,
+                      "worker_observations":  null,
+                      "result_zip_sha256":  "673f44e4fbf113c308766490f9cd83b955e351763cee23fa8e6f376a17ac99cb"
+                  },
+                  {
+                      "cell":  "intervals-C-Full",
+                      "source_run":  "867e94c33da64be5908c99a812ac41c7",
+                      "artifact_sha256":  "f642904affb544b31479c79f5591c2c1d1a26a04e2927570a02bbdbfadfed320",
+                      "generation_seconds":  49.1203180550001,
+                      "budget_seconds":  70.8796819449999,
+                      "metrics":  {
+                                      "D":  "UNKNOWN",
+                                      "F":  "UNKNOWN"
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  27538,
+                      "runner_observations":  32850,
+                      "worker_observations":  32850,
+                      "result_zip_sha256":  "ec786cefaa7641e098c385bb3c00b44d7a66c89b3baf1c8fc864fe67368e138f"
+                  },
+                  {
+                      "cell":  "intervals-C-Short",
+                      "source_run":  "4ef8c82a8f9a4afa99d2d8249d1c35f5",
+                      "artifact_sha256":  "636279e74cfb49c6d5c82697b3226bebc39a8db3b1e4a3d48c9ed54770ad1956",
+                      "generation_seconds":  42.81487366200008,
+                      "budget_seconds":  77.18512633799992,
+                      "metrics":  {
+                                      "D":  "UNKNOWN",
+                                      "F":  "UNKNOWN"
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  28958,
+                      "runner_observations":  36496,
+                      "worker_observations":  36496,
+                      "result_zip_sha256":  "8d3fd9331ca1abce2e70b27f031024b597c148ea22faf5aeaaf33e47a174e197"
+                  },
+                  {
+                      "cell":  "reservations-A-Full",
+                      "source_run":  "e54430d827b242879433cd813fda263d",
+                      "artifact_sha256":  "79abc212a766d264e3d517d7f791d5622c6397d69da788d269a7bab589e26be3",
+                      "generation_seconds":  99.46850884600008,
+                      "budget_seconds":  20.531491153999923,
+                      "metrics":  {
+                                      "D":  1,
+                                      "F":  0
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  null,
+                      "runner_observations":  null,
+                      "worker_observations":  null,
+                      "result_zip_sha256":  "38d747426050696829fb4242344d3a617aa28733f79844747fd98f8cd30556e5"
+                  },
+                  {
+                      "cell":  "reservations-A-Short",
+                      "source_run":  "12c6d0f46a74401ba62c9a6da729e3cf",
+                      "artifact_sha256":  "e8b7f562f20cc97f6e8de8120cd057f33254b1b51bf3ae070fc1e4a10e585644",
+                      "generation_seconds":  56.45470095900009,
+                      "budget_seconds":  63.54529904099991,
+                      "metrics":  {
+                                      "D":  1,
+                                      "F":  0
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  null,
+                      "runner_observations":  null,
+                      "worker_observations":  null,
+                      "result_zip_sha256":  "d3a0e10f56f69ac7e5189284ced7816f6c4f4701e627b2b504e5b44c1d48073b"
+                  },
+                  {
+                      "cell":  "reservations-C-Full",
+                      "source_run":  "6916a942c1ba4cb59fb2997e048b4c21",
+                      "artifact_sha256":  "bcf892d98841da07da8e5326855a3125f00aac40f6ccf32bc92ac6a1a2d830c8",
+                      "generation_seconds":  43.4605794160002,
+                      "budget_seconds":  76.5394205839998,
+                      "metrics":  {
+                                      "D":  "UNKNOWN",
+                                      "F":  "UNKNOWN"
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  22714,
+                      "runner_observations":  28946,
+                      "worker_observations":  28946,
+                      "result_zip_sha256":  "10c2a46bde12b7eb797d12fb085d621f265dad4faaa4ae090081e495d39ef3aa"
+                  },
+                  {
+                      "cell":  "reservations-C-Short",
+                      "source_run":  "5a43e5ac1c5d4da8af49251890e2226b",
+                      "artifact_sha256":  "d5297045db059d9bf360c5a3e2802cf4f1a02fa8d758630c2b1abf1de044c5cf",
+                      "generation_seconds":  41.909513911999966,
+                      "budget_seconds":  78.09048608800003,
+                      "metrics":  {
+                                      "D":  "UNKNOWN",
+                                      "F":  "UNKNOWN"
+                                  },
+                      "delivery_incomplete":  false,
+                      "completed_search_checks":  16688,
+                      "runner_observations":  25209,
+                      "worker_observations":  25209,
+                      "result_zip_sha256":  "e74eeb3fad9acf8d16a291815f8631937d42d90c5bb6011d3f0d307f4464bc07"
+                  }
+              ]
+}

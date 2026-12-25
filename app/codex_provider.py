@@ -2,30 +2,41 @@
 
 import json
 import os
+import re
 import ssl
 import socket
 import threading
 from http.client import HTTPSConnection, HTTPException
 from collections.abc import Callable, Iterable
-from math import ceil
+from math import floor
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 from uuid import UUID, uuid4
 
 from app.llm_provider import GenerationFailure
-from app.protocol_v2 import (ARTIFACT_VERSION, PROMPTS, PROMPT_VERSION, TYPED_ARTIFACT,
+from app.protocol_v2 import (ACCUMULATED_ARTIFACT, ACCUMULATED_PROMPT, ACCUMULATED_PROMPTS,
+                             ACCUMULATED_PROTOCOL, ARTIFACT_VERSION, PROMPTS, PROMPT_VERSION, TYPED_ARTIFACT,
                              TYPED_PROMPT, TYPED_PROMPTS, TYPED_PROTOCOL, Target,
                              build_artifact, content_hash, response_schema)
 
 MODEL = "gpt-6.2-sol"
+MAX_GATEWAY_REQUEST_BYTES = 32_768
+MAX_GATEWAY_EVENT_BYTES = 262_144
+
+
+def versioned_requirements(prompt, interface, requirements, schema):
+    return (prompt + "\n\nPublic interface: " + json.dumps(interface) + "\n\n" + requirements
+            + "\n\nPut the JSON result in the answer string. Result schema: " + json.dumps(schema))
+
+
 ERRORS = {
     "AUTH_REQUIRED", "BUDGET_EXHAUSTED", "INCOMPLETE_RESPONSE", "INVALID_RESULT",
     "ISOLATION_VIOLATION", "MODEL_MISMATCH", "PROVIDER_ERROR", "PROVIDER_UNAVAILABLE",
     "RESULT_TOO_LARGE", "SERVICE_UNAVAILABLE", "WAITING_FOR_QUOTA",
-    'CANCELLED',
+    'CANCELLED', 'READINESS_BUSY', 'BUSY', 'PREFLIGHT_RPC_FAILED', 'DUPLICATE_GENERATION',
 }
 METHOD_PROMPTS = {
     "A": (
@@ -67,13 +78,22 @@ class InterruptibleHTTPS(HTTPSHandler):
         return response
 
 
-def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None]) -> str:
+def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None], *, retain_errors=False) -> str:
     started = False
     for line in lines:
+        if retain_errors and len(line) > MAX_GATEWAY_EVENT_BYTES:
+            publish({'type': 'response_rejected', 'code': 'RESULT_TOO_LARGE', 'bytes': len(line)})
+            raise GenerationFailure('RESULT_TOO_LARGE')
         try:
             event = json.loads(line)
         except ValueError as exc:
-            raise GenerationFailure("INCOMPLETE_RESPONSE") from exc
+            evidence = {'stage': 'gateway_event_json'}
+            if isinstance(exc, json.JSONDecodeError):
+                evidence.update(line=exc.lineno, column=exc.colno, position=exc.pos)
+            if retain_errors:
+                publish({'type': 'response_rejected', 'code': 'INCOMPLETE_RESPONSE', **evidence,
+                         'raw': line.decode('utf-8', errors='replace')})
+            raise GenerationFailure("INCOMPLETE_RESPONSE", evidence=evidence) from exc
         if not isinstance(event, dict):
             raise GenerationFailure("INCOMPLETE_RESPONSE")
         kind = event.get("type")
@@ -82,14 +102,25 @@ def consume_events(lines: Iterable[bytes], publish: Callable[[dict], None]) -> s
                 raise GenerationFailure("MODEL_MISMATCH")
             started = True
         elif kind == "error":
+            if retain_errors:
+                publish(event)
             code = event.get("code")
-            raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "PROVIDER_ERROR")
+            evidence = {'gateway_terminal': True}
+            if code == 'WAITING_FOR_QUOTA':
+                evidence['resetHint'] = event.get('resetHint')
+            if code == 'INVALID_RESULT' and event.get('stage') in ('assistant_json', 'answer_envelope'):
+                evidence.update({key: event[key] for key in ('stage', 'path', 'position') if key in event})
+            raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "PROVIDER_ERROR",
+                                    evidence=evidence)
         elif kind == "interrupted":
-            raise GenerationFailure("BUDGET_EXHAUSTED")
+            raise GenerationFailure("BUDGET_EXHAUSTED", evidence={'gateway_terminal': True})
         elif kind == "completed":
             result = event.get("result")
             if not started or not isinstance(result, dict) or not isinstance(result.get("answer"), str):
-                raise GenerationFailure("INVALID_RESULT")
+                evidence = {'stage': 'gateway_event_contract'}
+                if retain_errors:
+                    publish({'type': 'response_rejected', 'code': 'INVALID_RESULT', **evidence, 'event': event})
+                raise GenerationFailure("INVALID_RESULT", evidence=evidence)
             publish(event)
             return result["answer"]
         elif kind != "delta" or not started or not isinstance(event.get("text"), str):
@@ -130,19 +161,31 @@ class CodexProvider:
         try:
             return self.opener.open(request, timeout=budget)
         except HTTPError as exc:
+            response = None
             with exc:
                 try:
                     response = json.load(exc)
                     code = response.get("code") if isinstance(response, dict) else None
-                except ValueError:
+                except (ValueError, OSError, HTTPException):
                     code = None
-            raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "SERVICE_UNAVAILABLE") from exc
+            evidence = {'http_status': exc.code}
+            if isinstance(code, str) and re.fullmatch('[A-Z_]{1,64}', code):
+                evidence['gateway_code'] = code
+            if isinstance(response, dict) and response.get('dispatch') == 'not_sent':
+                evidence['rejected_id'] = response.get('id')
+            raise GenerationFailure(code if isinstance(code, str) and code in ERRORS else "SERVICE_UNAVAILABLE",
+                                    evidence=evidence) from exc
         except (URLError, OSError, HTTPException) as exc:
             raise GenerationFailure("SERVICE_UNAVAILABLE") from exc
 
     def readiness(self):
-        with self.request("/readyz", 12) as response:
-            data = json.load(response)
+        try:
+            with self.request("/readyz", 12) as response:
+                data = json.load(response)
+        except ValueError as exc:
+            raise GenerationFailure("INVALID_READINESS") from exc
+        except (OSError, HTTPException) as exc:
+            raise GenerationFailure("SERVICE_UNAVAILABLE") from exc
         if data != {"status": "ready", "model": MODEL}:
             raise GenerationFailure("MODEL_MISMATCH")
 
@@ -160,6 +203,35 @@ class CodexProvider:
                 raise GenerationFailure("AUTH_REQUIRED") from exc
         raise GenerationFailure("AUTH_REQUIRED")
 
+    def generation_state(self, identifier, timeout):
+        if UUID(identifier).hex != identifier:
+            raise GenerationFailure('INCOMPLETE_RESPONSE')
+        with self.request(f'/v1/generations/{identifier}/state', timeout) as response:
+            state = json.load(response)
+            status = getattr(response, 'status', None)
+        if (not isinstance(state, dict) or state.get('id') != identifier
+                or not all(isinstance(state.get(key), bool) for key in ('started', 'terminal', 'finished'))):
+            raise GenerationFailure('INCOMPLETE_RESPONSE')
+        return {**state, **({'http_status': status} if status is not None else {})}
+
+    def reconcile_generation(self, identifier, timeout, *, wait=False):
+        deadline = monotonic() + timeout
+        while True:
+            try:
+                state = self.generation_state(identifier, max(0.001, min(2, deadline - monotonic())))
+                evidence = {key: state[key] for key in ('id', 'started', 'terminal', 'finished', 'reconciled',
+                                                       'dispatch', 'http_status', 'submit_status', 'reason', 'rpc',
+                                                       'rpc_code', 'failure', 'resetHint', 'elapsed_seconds')
+                            if key in state}
+            except (GenerationFailure, OSError, HTTPException, ValueError) as error:
+                evidence = {'state_error': getattr(error, 'code', 'INCOMPLETE_RESPONSE'),
+                            **{key: value for key, value in getattr(error, 'evidence', {}).items()
+                               if key in {'http_status', 'gateway_code'}}}
+            left = deadline - monotonic()
+            if not wait or evidence.get('finished') or left <= 0:
+                return evidence
+            sleep(min(0.25, left))
+
     def interrupt_generation(self, identifier):
         if UUID(identifier).hex != identifier:
             raise GenerationFailure('INCOMPLETE_RESPONSE')
@@ -171,11 +243,7 @@ class CodexProvider:
         except GenerationFailure:
             pass
         while monotonic() < deadline:
-            with self.request(f'/v1/generations/{identifier}/state', min(2, deadline - monotonic())) as response:
-                state = json.load(response)
-            if (not isinstance(state, dict) or state.get('id') != identifier
-                    or not all(isinstance(state.get(key), bool) for key in ('started', 'terminal', 'finished'))):
-                raise GenerationFailure('INCOMPLETE_RESPONSE')
+            state = self.generation_state(identifier, min(2, deadline - monotonic()))
             if state['finished']:
                 return
             if state['started'] and not state['terminal'] and not cancellation_requested:
@@ -200,13 +268,18 @@ class CodexProvider:
 
     def generate(self, context, budget, method, publish, cancel=None, *, versioned=False, protocol=None):
         typed = protocol == TYPED_PROTOCOL
-        versioned = versioned or typed
-        prompts = TYPED_PROMPTS if typed else PROMPTS
-        prompt_version = TYPED_PROMPT if typed else PROMPT_VERSION
+        accumulated = protocol == ACCUMULATED_PROTOCOL
+        versioned = versioned or typed or accumulated
+        prompts, prompt_version, artifact_version = (
+            (ACCUMULATED_PROMPTS, ACCUMULATED_PROMPT, ACCUMULATED_ARTIFACT) if accumulated else
+            (TYPED_PROMPTS, TYPED_PROMPT, TYPED_ARTIFACT) if typed else
+            (PROMPTS, PROMPT_VERSION, ARTIFACT_VERSION)
+        )
         start = monotonic()
         deadline = start + budget
         identifier = uuid4().hex
         sent = False
+        admitted = False
         finished = threading.Event()
 
         def remaining():
@@ -235,44 +308,90 @@ class CodexProvider:
                         raise ValueError("Empty Buggy or requirements")
                 except (TypeError, ValueError) as error:
                     raise GenerationFailure("INVALID_CONTEXT") from error
-                schema = response_schema(method)
-                requirements = (
-                    prompts[method] + "\n\nPublic interface: " + json.dumps(context["interface"])
-                    + "\n\n" + context["requirements"]
-                    + "\n\nPut the JSON result in the answer string. Result schema: " + json.dumps(schema)
-                )
+                schema = response_schema(method, artifact_version)
+                requirements = versioned_requirements(prompts[method], context["interface"], context["requirements"], schema)
             else:
                 requirements = PILOT_PROMPT + "\n\n" + METHOD_PROMPTS[method] + "\n\n" + context["requirements"]
+            budget_ms = floor(remaining() * 1000)
+            if budget_ms < 100:
+                raise GenerationFailure('BUDGET_EXHAUSTED')
             publish({'type': 'generation_reserved', 'id': identifier})
             payload = {
                 'generation_id': identifier,
                 "context": context["buggy_code"],
                 "requirements": requirements,
-                "budget_ms": max(100, ceil(remaining() * 1000)),
+                "budget_ms": budget_ms,
             }
-            publish({'type': 'request', 'model': MODEL, 'payload': payload,
+            if accumulated:
+                size = len(json.dumps(payload).encode())
+                if size > MAX_GATEWAY_REQUEST_BYTES:
+                    publish({'type': 'request_rejected', 'code': 'INPUT_TOO_LARGE', 'bytes': size})
+                    raise GenerationFailure('INPUT_TOO_LARGE')
+            publish({'type': 'request', 'model': MODEL, 'payload': payload, 'dispatch_unix': time(),
                      **({'prompt_version': prompt_version, 'context_sha256': content_hash(context),
                          'schema': schema, 'request_sha256': content_hash(payload)} if versioned else {})})
+            submit_budget = remaining()
             sent = True
-            with self.request("/v1/generations", remaining(), payload) as response:
+            with self.request("/v1/generations", submit_budget, payload) as response:
+                if getattr(response, 'status', None) is not None:
+                    publish({'type': 'gateway_http', 'route': 'submit', 'status': response.status})
                 if generation_id(response) != identifier:
                     raise GenerationFailure('INCOMPLETE_RESPONSE')
+            admitted = True
             with self.request(f"/v1/generations/{identifier}/events", remaining()) as stream:
+                if getattr(stream, 'status', None) is not None:
+                    publish({'type': 'gateway_http', 'route': 'events', 'status': stream.status})
                 def in_budget(event):
                     remaining()
                     publish(event)
-                code = consume_events(stream, in_budget)
+                code = consume_events(stream, in_budget, retain_errors=accumulated)
         except (GenerationFailure, TimeoutError, OSError, HTTPException) as exc:
             if cancel is not None and cancel.is_set():
                 raise GenerationFailure('CANCELLED') from exc
-            if isinstance(exc, TimeoutError) or getattr(exc, 'code', None) == "BUDGET_EXHAUSTED" or monotonic() >= deadline:
-                if identifier:
+            reason = getattr(exc, 'code', 'INCOMPLETE_RESPONSE')
+            evidence = dict(getattr(exc, 'evidence', {}))
+            if 'http_status' in evidence:
+                evidence['route'] = 'events' if admitted else 'submit'
+            rejected_id = evidence.pop('rejected_id', None)
+            rejected_before_dispatch = (not admitted and rejected_id == identifier and
+                                        (reason, evidence.get('http_status')) in
+                                        {('BUSY', 409), ('SERVICE_UNAVAILABLE', 503)})
+            if isinstance(exc, TimeoutError) or reason == "BUDGET_EXHAUSTED" or monotonic() >= deadline:
+                if sent and not rejected_before_dispatch and not evidence.get('gateway_terminal'):
+                    # The generation watchdog must leave the bounded recovery requests alone.
+                    finished.set()
+                    watcher.join(timeout=0.1)
                     try:
                         with self.request(f"/v1/generations/{identifier}/interrupt", 1, {}):
                             pass
                     except GenerationFailure:
                         pass
-                raise GenerationFailure("BUDGET_EXHAUSTED") from exc
+                    state = self.reconcile_generation(identifier, 1)
+                    evidence['state'] = state
+                    if not (state.get('terminal') and state.get('finished') and
+                            state.get('dispatch') in ('not_sent', 'possible')):
+                        evidence.update(id=identifier, reason=reason)
+                        raise GenerationFailure('DISPATCH_UNCERTAIN', evidence=evidence) from exc
+                raise GenerationFailure("BUDGET_EXHAUSTED", evidence={**evidence, 'id': identifier}) from exc
+            if sent:
+                evidence.update(id=identifier, reason=reason)
+                if rejected_before_dispatch:
+                    evidence['dispatch'] = 'not_sent'
+                elif (reason == 'WAITING_FOR_QUOTA' and not evidence.get('gateway_terminal')) or reason in {
+                               'DUPLICATE_GENERATION', 'PREFLIGHT_RPC_FAILED', 'SERVICE_UNAVAILABLE',
+                               'PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'INCOMPLETE_RESPONSE', 'BUSY',
+                               'MODEL_MISMATCH', 'AUTH_REQUIRED'}:
+                    state = self.reconcile_generation(identifier, max(0.001, min(2, deadline - monotonic())))
+                    evidence['state'] = state
+                    if (state.get('finished') and state.get('dispatch') == 'not_sent' and state.get('started') is False
+                            and state.get('reason') in {'PREFLIGHT_RPC_FAILED', 'BUSY', 'SERVICE_UNAVAILABLE'}):
+                        reason = state['reason']
+                        evidence['dispatch'] = 'not_sent'
+                    elif state.get('finished') and state.get('reason') == 'WAITING_FOR_QUOTA':
+                        reason = 'WAITING_FOR_QUOTA'
+                    else:
+                        reason = 'DISPATCH_UNCERTAIN'
+                raise GenerationFailure(reason, evidence=evidence) from exc
             if isinstance(exc, GenerationFailure):
                 raise
             raise GenerationFailure('INCOMPLETE_RESPONSE') from exc
@@ -288,11 +407,18 @@ class CodexProvider:
         remaining()
         if versioned:
             try:
-                code = build_artifact(json.loads(code), method, target,
-                                      artifact_version=TYPED_ARTIFACT if typed else ARTIFACT_VERSION)
+                result = json.loads(code)
+            except json.JSONDecodeError as error:
+                evidence = {'stage': 'answer_json', 'code': 'INVALID_ANSWER_JSON', 'path': '$.answer',
+                            'line': error.lineno, 'column': error.colno, 'position': error.pos}
+                publish({'type': 'artifact_rejected', **evidence, 'detail': str(error)})
+                raise GenerationFailure('ARTIFACT_CONTRACT', evidence=evidence) from error
+            try:
+                code = build_artifact(result, method, target, artifact_version=artifact_version)
             except (TypeError, ValueError) as error:
-                publish({'type': 'artifact_rejected', 'detail': str(error)})
-                raise GenerationFailure('ARTIFACT_CONTRACT') from error
+                evidence = {'stage': artifact_version, 'code': 'ARTIFACT_CONTRACT'}
+                publish({'type': 'artifact_rejected', **evidence, 'detail': str(error)})
+                raise GenerationFailure('ARTIFACT_CONTRACT', evidence=evidence) from error
         remaining()
         return code, monotonic() - start
 

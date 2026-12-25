@@ -12,7 +12,6 @@ services:
       - generation
     depends_on:
       - runner
-      - ollama
   ollama:
     image: ollama/ollama:0.40.18@sha256:4e0d5daa6c5cd91e27011977031466844c5ea4ba2393b35e78068835edec040b
     platform: linux/amd64
@@ -69,9 +68,11 @@ services:
       target: runner
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - runner-observations:/observations
     read_only: true
 volumes:
   runs:
+  runner-observations:
   ollama-state:
     driver_opts:
       type: tmpfs

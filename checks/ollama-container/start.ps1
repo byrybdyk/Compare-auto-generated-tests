@@ -3,6 +3,16 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 Push-Location $repo
 try {
+    $runningWeb = docker compose ps --status running -q web
+    if ($LASTEXITCODE) { throw 'Cannot inspect Compose services' }
+    if ($runningWeb) {
+        # Leave the running Web container and its optional Codex secret intact.
+        docker compose up -d --wait runner
+    } else {
+        docker compose up -d --build --wait web runner
+    }
+    if ($LASTEXITCODE) { throw 'Web and Runner startup failed' }
+
     function Read-OllamaList {
         $ErrorActionPreference = 'Continue'
         $output = docker compose exec -T ollama ollama list 2>&1
@@ -27,8 +37,8 @@ try {
         docker compose exec -T ollama ollama pull qwen2.5-coder:3b
         if ($LASTEXITCODE) { throw 'Model provisioning failed; no fallback' }
     }
-    docker compose up -d --build --wait
-    if ($LASTEXITCODE) { throw 'Compose startup failed' }
+    docker compose up -d --wait ollama
+    if ($LASTEXITCODE) { throw 'Ollama healthcheck failed; Web and Runner remain running' }
     $ready = $null
     $deadline = [DateTime]::UtcNow.AddSeconds(25)
     do {

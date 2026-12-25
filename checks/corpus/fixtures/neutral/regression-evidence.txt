@@ -1,0 +1,7 @@
+Synthetic regression check in two separate linux/amd64 containers from
+python:3.7.17-slim-bullseye@sha256:603879aeff06df23f0d392a19f7ce02aa85e14e6b4d25fd9647b116e0cb93467.
+
+Run regression.py against each read-only revision using PYTHONPATH=/source,
+network none, no capabilities, read-only root and the unprivileged user 65534.
+Buggy: 1 test failed, 14 != -14, exit 1.
+Fixed: 1 test passed, exit 0.

@@ -1,5 +1,6 @@
 import json
-from app.protocol_v2 import CLASSIFICATION_VERSION, SUPPORTED_PROTOCOLS, TYPED_EXECUTION, TYPED_PROTOCOL
+from app.protocol_v2 import (ACCUMULATED_EXECUTION, ACCUMULATED_PROTOCOL, CLASSIFICATION_VERSION,
+                             SUPPORTED_PROTOCOLS, TYPED_EXECUTION, TYPED_PROTOCOL)
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -7,7 +8,10 @@ from pathlib import Path
 from uuid import uuid4
 from time import time
 
+from app.technical_execution import SCIENTIFIC_V1, SCIENTIFIC_V2
+
 TERMINAL_STATUSES = {'COMPLETED', 'CANCELLED_DURING_EXECUTION', 'CANCELLED_BEFORE_START'}
+GATEWAY_RETRIES = 3
 
 
 def plan_runs(
@@ -25,6 +29,8 @@ def plan_runs(
 
 def initialize(path: Path) -> None:
     with closing(sqlite3.connect(path)) as db, db:
+        # Reports and SSE can hold read snapshots while observations are committed.
+        db.execute('PRAGMA journal_mode=WAL')
         db.execute("""CREATE TABLE IF NOT EXISTS jobs (
             position INTEGER PRIMARY KEY, session_id TEXT NOT NULL,
             run_id TEXT NOT NULL UNIQUE, number INTEGER NOT NULL,
@@ -40,6 +46,8 @@ def initialize(path: Path) -> None:
             'attempts': 'INTEGER NOT NULL DEFAULT 0',
             'retry_at': 'REAL', 'waiting_since': 'REAL',
             'generation_spent': 'REAL NOT NULL DEFAULT 0',
+            'gateway_retries': 'INTEGER NOT NULL DEFAULT 0',
+            'dispatch_uncertain': 'INTEGER NOT NULL DEFAULT 0',
         }.items():
             if name not in columns:
                 db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
@@ -63,6 +71,9 @@ def enqueue(path: Path, settings: dict) -> tuple[str, list[str]]:
                 **settings, "requirements": [item["requirements"]],
                 "methods": [item["method"]], "repeats": 1,
             }
+            if settings.get('execution_order') == SCIENTIFIC_V2 and item['method'] == 'A':
+                configuration.update(execution_order=SCIENTIFIC_V1, provenance={
+                    **settings['provenance'], 'classification_version': SCIENTIFIC_V1})
             if 'seeds' in item:
                 configuration.update(seeds=item['seeds'], repeat_index=item['repeat'],
                                      planned_position=item['planned_position'], actual_position=item['number'])
@@ -86,13 +97,14 @@ def claim(path: Path, now=None) -> tuple[str, dict] | None:
         ).fetchone()
         if job is None:
             return None
-        if job[2] not in {'QUEUED', 'WAITING_FOR_QUOTA'}:
+        if job[2] not in {'QUEUED', 'WAITING_FOR_QUOTA', 'WAITING_FOR_GATEWAY'}:
             return None
-        if job[2] == 'WAITING_FOR_QUOTA':
+        if job[2] != 'QUEUED':
             if now < job[3]:
                 return None
             db.execute('INSERT INTO events (run_id,payload) VALUES (?,?)',
-                       (job[0], json.dumps({'stage': 'quota_probe', 'wait_seconds': max(0, now - job[4])})))
+                       (job[0], json.dumps({'stage': 'quota_probe' if job[2] == 'WAITING_FOR_QUOTA'
+                                            else 'gateway_probe', 'wait_seconds': max(0, now - job[4])})))
         db.execute("UPDATE jobs SET status='RUNNING', attempts=attempts+1 WHERE run_id=?", (job[0],))
         return job[0], json.loads(job[1])
 
@@ -124,6 +136,42 @@ def wait_for_quota(path, run_id, now=None):
         })))
 
 
+def recover_gateway_attempt(path, run_id, spent, evidence, now=None):
+    """Commit the retry decision and cumulative charge in the same transaction."""
+    now = time() if now is None else now
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute("""SELECT status, gateway_retries, generation_spent, settings FROM jobs
+                             WHERE run_id=?""", (run_id,)).fetchone()
+        if not row or row[0] != 'RUNNING':
+            return
+        _, retries, carried, settings = row
+        budget = json.loads(settings)['budget']
+        spent = min(budget, max(spent, carried))
+        safe = evidence.get('dispatch') == 'not_sent'
+        if not safe:
+            status, decision = 'PAUSED', 'DISPATCH_UNCERTAIN'
+        elif spent >= budget:
+            status, decision = 'COMPLETED', 'BUDGET_EXHAUSTED'
+        elif retries >= GATEWAY_RETRIES:
+            status, decision = 'PAUSED', 'GATEWAY_RETRIES_EXHAUSTED'
+        else:
+            status, decision = 'WAITING_FOR_GATEWAY', 'RETRY'
+        retry_at = now + 2 ** retries if decision == 'RETRY' else None
+        db.execute("""UPDATE jobs SET status=?, generation_spent=?, dispatch_uncertain=?, retry_at=?,
+                      waiting_since=?, gateway_retries=gateway_retries+? WHERE run_id=?""",
+                   (status, spent, not safe, retry_at, now, decision == 'RETRY', run_id))
+        db.execute('INSERT INTO events (run_id,payload) VALUES (?,?)', (run_id, json.dumps({
+            'stage': 'gateway_recovery', 'evidence': evidence, 'decision': decision, 'generation_seconds': spent,
+            'reason': decision if decision != 'RETRY' else evidence.get('reason'),
+            'remaining_seconds': budget - spent, 'retry_at': retry_at,
+        })))
+        if status == 'COMPLETED':
+            db.execute('INSERT INTO events (run_id,payload) VALUES (?,?)', (run_id, json.dumps({
+                'stage': 'completed', 'reason': decision, 'status': status, 'metrics': {'D': 0, 'F': 'UNKNOWN'},
+            })))
+
+
 def pause(path, run_id, reason, spent):
     with closing(sqlite3.connect(path)) as db, db:
         changed = db.execute("UPDATE jobs SET status='PAUSED',generation_spent=? WHERE run_id=? AND status='RUNNING'", (spent, run_id)).rowcount
@@ -136,7 +184,8 @@ def pause(path, run_id, reason, spent):
 
 def resume(path, run_id):
     with closing(sqlite3.connect(path)) as db, db:
-        changed = db.execute("UPDATE jobs SET status='QUEUED' WHERE run_id=? AND status='PAUSED'", (run_id,)).rowcount
+        changed = db.execute("""UPDATE jobs SET status='QUEUED',gateway_retries=0
+                                WHERE run_id=? AND status='PAUSED' AND dispatch_uncertain=0""", (run_id,)).rowcount
         if changed:
             db.execute('INSERT INTO events (run_id,payload) VALUES (?,?)', (run_id, json.dumps({'stage': 'provider_resume'})))
         return bool(changed)
@@ -147,15 +196,31 @@ def running_ids(path):
         return [row[0] for row in db.execute("SELECT run_id FROM jobs WHERE status='RUNNING'")]
 
 
+def requeue_unopened(path, run_id):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("""UPDATE jobs SET status='QUEUED', attempts=attempts-1
+                      WHERE run_id=? AND status='RUNNING'""", (run_id,))
+
+
 def preserved_metrics(events):
     from app.method_a import pair_metrics
+    from app.accumulated_metrics import incomplete_delivery
+    from app.scientific_metrics import scientific_method, scientific_outcomes
+    if method := scientific_method(events):
+        return scientific_outcomes(events, method, incomplete=incomplete_delivery(events))['metrics']
     metrics = {'D': 'UNKNOWN', 'F': 'UNKNOWN'}
+    accumulated = any(event.get('settings', {}).get('provenance', {}).get('protocol_version') == ACCUMULATED_PROTOCOL
+                      or event.get('classification_version') == ACCUMULATED_EXECUTION for event in events)
+    if accumulated:
+        from app.accumulated_metrics import metrics_from_evidence
+        return metrics_from_evidence(events)
     typed = any(event.get('settings', {}).get('provenance', {}).get('protocol_version') == TYPED_PROTOCOL
                 or event.get('classification_version') == TYPED_EXECUTION for event in events)
     if any(event.get('settings', {}).get('provenance', {}).get('protocol_version') in SUPPORTED_PROTOCOLS
            or event.get('classification_version') in (CLASSIFICATION_VERSION, TYPED_EXECUTION) for event in events):
         reliable_buggy = set()
         observed_fixed_failures = set()
+        accepted = {'REPRODUCED', 'NOT_RECHECKED'}
         for event in events:
             checkpoint = event.get('outcomes', event.get('metrics', {}))
             for name in metrics:
@@ -164,11 +229,11 @@ def preserved_metrics(events):
                     metrics[name] = value
             if event['stage'] == 'recheck' and 'input' in event:
                 key = (event.get('artifact_sha256'), event['case_id'], json.dumps(event['input'], sort_keys=not typed))
-                if event['revision'] == 'buggy' and event['reproduction'] in {'REPRODUCED', 'NOT_RECHECKED'}:
+                if event['revision'] == 'buggy' and event['reproduction'] in accepted:
                     reliable_buggy.add(key)
-                if event['revision'] == 'fixed' and event['reproduction'] in {'REPRODUCED', 'NOT_RECHECKED'}:
+                if event['revision'] == 'fixed' and event['reproduction'] in accepted:
                     metrics['F'] = 1
-            if event['stage'] == 'phase_result' and event.get('revision') == 'fixed':
+            if event.get('revision') == 'fixed' and event['stage'] == 'phase_result':
                 result = event.get('result', {})
                 for case in result.get('case_results', []):
                     if 'input' not in case:
@@ -249,9 +314,9 @@ def unfinished_codex_sessions(path: Path) -> list[str]:
     with closing(sqlite3.connect(path)) as db:
         return [row[0] for row in db.execute("""
             SELECT DISTINCT session_id FROM jobs
-            WHERE status IN ('QUEUED', 'PAUSED', 'WAITING_FOR_QUOTA')
+            WHERE status IN ('QUEUED', 'PAUSED', 'WAITING_FOR_QUOTA', 'WAITING_FOR_GATEWAY')
               AND json_extract(settings, '$.provider') = 'Codex'
-              AND COALESCE(json_extract(settings, '$.provenance.protocol_version'), '') NOT IN ('generation-2', 'generation-3')
+              AND COALESCE(json_extract(settings, '$.provenance.protocol_version'), '') NOT IN ('generation-2', 'generation-3', 'generation-4')
         """)]
 
 
@@ -415,7 +480,8 @@ def history(path: Path) -> list[dict]:
     for session_id, group in grouped.items():
         group.reverse()
         first_id, settings, _, queued, _ = group[0]
-        selected = next((run_id for run_id, _, status, _, _ in group if status in {"RUNNING", 'WAITING_FOR_QUOTA', 'PAUSED', 'CANCEL_REQUESTED'}), first_id)
+        settings = next((row[1] for row in group if row[1].get('execution_order') == SCIENTIFIC_V2), settings)
+        selected = next((run_id for run_id, _, status, _, _ in group if status in {"RUNNING", 'WAITING_FOR_QUOTA', 'WAITING_FOR_GATEWAY', 'PAUSED', 'CANCEL_REQUESTED'}), first_id)
         requirements = list(dict.fromkeys(row[1].get("requirements", ["Full"])[0] for row in group))
         methods = list(dict.fromkeys(row[1].get("methods", ["A"])[0] for row in group))
         completed = sum(row[2] == "COMPLETED" for row in group)
@@ -430,6 +496,7 @@ def history(path: Path) -> list[dict]:
                 'Cancelling' if cancellations.get(session_id) else "Completed" if terminal == len(group) else
                 "Running" if any(row[2] == "RUNNING" for row in group) else
                 'Waiting for quota' if any(row[2] == 'WAITING_FOR_QUOTA' for row in group) else
+                'Waiting for gateway' if any(row[2] == 'WAITING_FOR_GATEWAY' for row in group) else
                 'Paused' if any(row[2] == 'PAUSED' for row in group) else "Queued",
             "settings": {**settings, "requirements": requirements, "methods": methods,
                          "repeats": len(group) // (len(methods) * len(requirements))},

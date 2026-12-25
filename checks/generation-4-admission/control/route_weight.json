@@ -1,0 +1,110 @@
+{
+  "module": "route_weight",
+  "name": "route_weight",
+  "signature": "(edges, vertices, *, limit=None)",
+  "short": "Sum the weights of consecutive directed edges in an ordered route.",
+  "full": "Edges maps ordered pairs of vertices to integer weights. Sum all edges between consecutive vertices, including repeated edges. Missing edges raise KeyError. An empty or single-vertex route weighs zero. If a limit is supplied and the final total exceeds it, raise ValueError. Do not mutate inputs.",
+  "fixed": "def route_weight(edges, vertices, *, limit=None):\n    total = sum(edges[left, right] for left, right in zip(vertices, vertices[1:]))\n    if limit is not None and total > limit:\n        raise ValueError('route exceeds limit')\n    return total\n",
+  "cases": [
+    {
+      "args": [
+        {
+          "$dict": [
+            [
+              {
+                "$tuple": [
+                  "a",
+                  "b"
+                ]
+              },
+              4
+            ]
+          ]
+        },
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "kwargs": {},
+      "want": 4,
+      "different": false
+    },
+    {
+      "args": [
+        {
+          "$dict": [
+            [
+              {
+                "$tuple": [
+                  "a",
+                  "b"
+                ]
+              },
+              4
+            ],
+            [
+              {
+                "$tuple": [
+                  "b",
+                  "a"
+                ]
+              },
+              3
+            ]
+          ]
+        },
+        [
+          "a",
+          "b",
+          "a",
+          "b"
+        ]
+      ],
+      "kwargs": {},
+      "want": 11,
+      "different": true
+    },
+    {
+      "args": [
+        {
+          "$dict": [
+            [
+              {
+                "$tuple": [
+                  "a",
+                  "b"
+                ]
+              },
+              4
+            ]
+          ]
+        },
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "kwargs": {
+        "limit": 4
+      },
+      "want": 4,
+      "different": true
+    },
+    {
+      "args": [
+        {
+          "$dict": []
+        },
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "kwargs": {},
+      "raises": "KeyError",
+      "different": false
+    }
+  ],
+  "buggy": "def route_weight(edges, vertices, *, limit=None):\n    total = sum(edges[left, right] for left, right in dict.fromkeys(zip(vertices, vertices[1:])))\n    if limit is not None and total >= limit:\n        raise ValueError('route exceeds limit')\n    return total\n"
+}

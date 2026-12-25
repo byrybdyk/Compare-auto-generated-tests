@@ -1,0 +1,26 @@
+{
+  "commit": "8e2abbf3f53135688a8a946091dbaf4c0ebc22df",
+  "docker_engine": "29.9.1",
+  "compose": "5.6.0",
+  "codex_cli": "codex-cli 0.172.0",
+  "codex_binary_sha256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+  "provider": {
+    "ready": true,
+    "model": "gpt-6.2-sol"
+  },
+  "images": {
+    "compare-v01-evaluation:typed-fixed": "sha256:b810f57c03309d78b0d66a89854b22fddda58c25c2cf6c669423223f556495f8",
+    "compare-v01-evaluation:generation-4-intervals-buggy": "sha256:b7fe70547c56ab592efdd08f03e38d15fcfa34bcba1e8c02f5e66859b209411a",
+    "compare-v01-evaluation:generation-4-intervals-fixed": "sha256:18278e5fd901591225b8fadc5e2bf438c5ff38b39c1ea51a640769ab261dbc8f",
+    "compare-v01-evaluation:generation-4-reservations-buggy": "sha256:3badd34f2ae0469b2307a475ac9bbacbdd2f3feb6415b6275231c1f4443ebd15",
+    "compare-v01-evaluation:generation-4-reservations-fixed": "sha256:d7cdfcece1be3c1ace22bb131c9093a82197ae8c86ed4421f276193641cf73af",
+    "compare-v01-evaluation:generation-4-route_weight-buggy": "sha256:e29bb5551ed7b2c5b3164536df2c4209239c6d6eba683adf73196bc33a0d42a2",
+    "compare-v01-evaluation:generation-4-route_weight-fixed": "sha256:bb76a76c8d0b80f3201926a1dde61079dbed0e140480eb8066ff7b7a853ece81",
+    "compare-v01-evaluation:generation-4-journal-buggy": "sha256:ef346d2a15686476a254cff374e4fb56036ea0021fc9b6ee55bd0ce3db2ddb94",
+    "compare-v01-evaluation:generation-4-journal-fixed": "sha256:04ea75edf0c77eff15cb9d9d5120178ba747c0c41451cd8206328e4e96a80893"
+  },
+  "services": {
+    "web": "sha256:dfd485d22927af3122678885df47ad4bbb21c22c4f0254e571f421acc155c86f",
+    "runner": "sha256:1f0eeb8d05807e4f7d38d28099abc5c79e49774ab9d25d70a705438f6a7a2b8c"
+  }
+}

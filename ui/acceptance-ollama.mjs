@@ -13,16 +13,19 @@ try {
   const page = await browser.newPage();
   for (const profile of profiles) {
     await page.goto(base);
-    await page.getByLabel('Provider', {exact: true}).selectOption('Ollama');
-    await page.getByRole('button', {name: 'Check Ollama connection', exact: true}).click();
-    await page.getByText(/^Ready: qwen2.5-coder:3b/).waitFor();
-    assert.equal(await page.getByLabel('Independent runs', {exact: true}).inputValue(), '1');
+    await page.getByLabel('Провайдер', {exact: true}).selectOption('Ollama');
+    await page.getByRole('button', {name: 'Проверить подключение Ollama', exact: true}).click();
+    await page.getByText(/^Подключено qwen2.5-coder:3b/).waitFor();
+    assert.equal(await page.getByLabel('Независимые прогоны', {exact: true}).inputValue(), '1');
     if (profile === 'repeats') {
-      await page.getByLabel('Independent runs', {exact: true}).fill('3');
-      await page.getByLabel('Method', {exact: true}).selectOption('Both');
-      await page.getByLabel('Requirements', {exact: true}).selectOption('Both');
+      await page.getByLabel('Независимые прогоны', {exact: true}).fill('3');
+      await page.getByLabel('Метод', {exact: true}).selectOption('Both');
+      await page.getByLabel('Требования', {exact: true}).selectOption('Both');
+    } else {
+      await page.getByLabel('Метод', {exact: true}).selectOption('A');
+      await page.getByLabel('Требования', {exact: true}).selectOption('Full');
     }
-    await page.getByRole('button', {name: 'Run BugsInPy pilot', exact: true}).click();
+    await page.getByRole('button', {name: 'Запустить пилот BugsInPy', exact: true}).click();
     await page.waitForURL(url => url.searchParams.has('session'));
     const sessionId = new URL(page.url()).searchParams.get('session');
     const expected = profile === 'default' ? 1 : 12;
@@ -82,7 +85,7 @@ try {
       console.log('Default run recorded a generation failure; no Runner success claimed.');
     }
     await page.reload();
-    await page.getByRole('heading', {name: 'Descriptive results', exact: true}).waitFor();
+    await page.getByRole('heading', {name: 'Описательные результаты', exact: true}).waitFor();
     assert.equal(report.scientific_groups.length, profile === 'default' ? 1 : 4);
   }
   console.log('Actual Ollama UI default and 12 independent A/C Full/Short runs completed; no D/F success assumption.');

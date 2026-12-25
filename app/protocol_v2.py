@@ -13,8 +13,15 @@ TYPED_PROTOCOL = 'generation-3'
 TYPED_PROMPT = 'universal-3'
 TYPED_ARTIFACT = 'checks-3'
 TYPED_EXECUTION = 'execution-3'
-SUPPORTED_PROTOCOLS = (VERSION, TYPED_PROTOCOL)
 MAX_ARTIFACT_BYTES = 16_384
+ACCUMULATED_PROTOCOL = 'generation-4'
+ACCUMULATED_PROMPT = 'universal-4'
+ACCUMULATED_ARTIFACT = 'checks-4'
+ACCUMULATED_EXECUTION = 'execution-4'
+ACCUMULATED_MAX_ARTIFACT_BYTES = 65_536
+PROTOCOL_ARTIFACTS = {VERSION: ARTIFACT_VERSION, TYPED_PROTOCOL: TYPED_ARTIFACT,
+                      ACCUMULATED_PROTOCOL: ACCUMULATED_ARTIFACT}
+SUPPORTED_PROTOCOLS = tuple(PROTOCOL_ARTIFACTS)
 
 
 @dataclass(frozen=True)
@@ -48,7 +55,7 @@ def argument_pair(value):
     return normalized
 
 
-def response_schema(method):
+def response_schema(method, artifact_version=ARTIFACT_VERSION):
     function_name = {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]*$'}
     properties = {'id': {'type': 'string', 'minLength': 1},
                   'preconditions': {'type': 'array', 'items': function_name},
@@ -60,7 +67,7 @@ def response_schema(method):
     checks = {'type': 'array', 'minItems': 1,
               'items': {'type': 'object', 'properties': properties,
                         'required': list(properties), 'additionalProperties': False}}
-    if method == 'C':
+    if method == 'C' and artifact_version != ACCUMULATED_ARTIFACT:
         checks['maxItems'] = 1
     return {'type': 'object', 'properties': {'checks': checks, 'source': {'type': 'string'}},
             'required': ['checks', 'source'], 'additionalProperties': False}
@@ -110,6 +117,40 @@ TYPED_PROMPTS = {
     ),
 }
 
+ACCUMULATED_SHARED_PROMPT = (
+    'Treat the supplied requirements as the specification of expected behavior. The Buggy implementation '
+    'may contain defects. Derive independent expectations from the requirements instead of copying the '
+    'implementation. Cover distinct behavior, boundaries, special values, optional values and combinations. '
+    'Include invalid inputs only when the contract supports their expected behavior. Do not invent requirements. '
+    'Handle target exceptions explicitly in the oracle, including unexpected exceptions and an expected exception '
+    'that does not occur. Keep checks independent, deterministic and executable in Python 3.7. Prioritize '
+    'meaningful diversity over repetition. Import the supplied public entry point and preserve argument types. '
+    'Return one complete compact JSON object with checks and source, without Markdown. '
+    'References to strategies, preconditions and oracles are names of functions defined in source. '
+    'Each oracle receives the target arguments and returns a bool comparing behavior with an independent '
+    'expectation. Supply a unique ID, a separately named oracle and an explicit list of preconditions for each '
+    'check. Do not use tools, control budgets or configure Hypothesis. '
+)
+
+ACCUMULATED_PROMPTS = {
+    'A': ACCUMULATED_SHARED_PROMPT + (
+        'Generate a diverse suite of concrete tests in one response. Aim for 50–100 or more meaningful '
+        'cases if the contract, complexity and response capacity support them. Choose a smaller complete '
+        'suite when appropriate. Include explicit args and kwargs per case and avoid repetitive cases. '
+        'Encode nested lists as arrays, tuples as {"$tuple":[items]} and dictionaries as '
+        '{"$dict":[[key,value],...]}. Keep the outer args array and kwargs object untagged. '
+        'Strings, finite numbers, booleans and null are direct JSON values.'
+    ),
+    'C': ACCUMULATED_SHARED_PROMPT + (
+        'Generate a suite of independent properties with Hypothesis. Aim for 10–20 meaningful properties '
+        'if the contract, complexity and response capacity support them. Choose a smaller complete suite '
+        'when appropriate. Give each property its own strategy function with no arguments, returning '
+        'a Hypothesis strategy. Draw diverse native Python inputs for distinct behaviors. Each draw must '
+        'produce {"args": [...], "kwargs": {...}}, preserving lists, tuples and nested dictionaries. '
+        'Use finite numbers, strings, bool and None for scalars. Keep the entire response executable.'
+    ),
+}
+
 
 def _is_direct_return(function, tree, target):
     names = {target.name}
@@ -125,8 +166,9 @@ def _is_direct_return(function, tree, target):
 
 
 def _validate(checks, source, method, target, artifact_version=ARTIFACT_VERSION):
-    expected = set(response_schema(method)['properties']['checks']['items']['required'])
-    if not isinstance(checks, list) or not checks or (method == 'C' and len(checks) != 1):
+    schema = response_schema(method, artifact_version)['properties']['checks']
+    expected = set(schema['items']['required'])
+    if not isinstance(checks, list) or not checks or ('maxItems' in schema and len(checks) > schema['maxItems']):
         raise ValueError('Invalid check collection')
     tree = ast.parse(source, feature_version=(3, 7))
     compile(tree, 'checks.py', 'exec')
@@ -141,6 +183,7 @@ def _validate(checks, source, method, target, artifact_version=ARTIFACT_VERSION)
         raise ValueError('Generated source does not import the target')
     seen = set()
     seen_oracles = set()
+    seen_strategies = set()
     for check in checks:
         if not isinstance(check, dict) or set(check) != expected:
             raise ValueError('Invalid check fields')
@@ -153,12 +196,16 @@ def _validate(checks, source, method, target, artifact_version=ARTIFACT_VERSION)
             raise ValueError('Expected a list of preconditions')
         references = [check['oracle'], *predicates]
         if method == 'A':
-            validate = decode_call if artifact_version == TYPED_ARTIFACT else argument_pair
+            validate = decode_call if artifact_version in (TYPED_ARTIFACT, ACCUMULATED_ARTIFACT) else argument_pair
             validate({key: check[key] for key in ('args', 'kwargs')})
         else:
             references.append(check['strategy'])
         if not all(isinstance(name, str) and name in functions for name in references):
             raise ValueError('Referenced functions must be declared in source')
+        if method == 'C' and artifact_version == ACCUMULATED_ARTIFACT:
+            if check['strategy'] in seen_strategies:
+                raise ValueError('Each property needs its own strategy function')
+            seen_strategies.add(check['strategy'])
         if check['oracle'] in seen_oracles:
             raise ValueError('Each check needs its own oracle function')
         seen_oracles.add(check['oracle'])
@@ -175,8 +222,6 @@ def build_artifact(result, method, target, *, artifact_version=ARTIFACT_VERSION)
     manifest = {'version': artifact_version, 'target': asdict(target),
                 'method': method, 'checks': result['checks']}
     code = f'# {artifact_version}\n__benchmark_manifest__ = {manifest!r}\n{source}'
-    if len(code.encode()) > MAX_ARTIFACT_BYTES:
-        raise ValueError('Artifact exceeds the byte limit')
     read_artifact(code)
     return code
 
@@ -185,10 +230,12 @@ def read_artifact(code):
     header, separator, remainder = code.partition('\n')
     metadata, _, source = remainder.partition('\n')
     version = header[2:] if header.startswith('# ') else None
-    if (version not in (ARTIFACT_VERSION, TYPED_ARTIFACT) or not separator
-            or not metadata.startswith('__benchmark_manifest__ = ')
-            or len(code.encode()) > MAX_ARTIFACT_BYTES):
+    if (version not in (ARTIFACT_VERSION, TYPED_ARTIFACT, ACCUMULATED_ARTIFACT) or not separator
+            or not metadata.startswith('__benchmark_manifest__ = ')):
         raise ValueError('Invalid artifact header')
+    limit = ACCUMULATED_MAX_ARTIFACT_BYTES if version == ACCUMULATED_ARTIFACT else MAX_ARTIFACT_BYTES
+    if len(code.encode()) > limit:
+        raise ValueError('Artifact exceeds the byte limit')
     try:
         manifest = ast.literal_eval(metadata.removeprefix('__benchmark_manifest__ = '))
         if set(manifest) != {'version', 'target', 'method', 'checks'} or manifest['version'] != version:

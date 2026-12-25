@@ -1,0 +1,5 @@
+The model-facing files are buggy-context.txt, full.txt and short.txt.
+The existing pilot extractor selects definitions from Buggy youtube_dl/utils.py
+and omits the repository history link. The descriptions document the public
+predicate contract. Keep both source archives, original regression tests,
+patches, test inputs, build recipe and QA results on the evaluation side.

@@ -7,16 +7,16 @@ const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER ||
 try {
   const page = await browser.newPage();
   await page.goto(base);
-  await page.getByLabel('Provider', {exact: true}).selectOption('Ollama');
+  await page.getByLabel('Провайдер', {exact: true}).selectOption('Ollama');
   await page.route('**/api/providers/ollama', route => route.fulfill({json: {ready: false, reason: 'SERVICE_UNAVAILABLE'}}));
-  await page.getByRole('button', {name: 'Check Ollama connection'}).click();
-  await page.getByText('Ollama unavailable: SERVICE_UNAVAILABLE', {exact: true}).waitFor();
+  await page.getByRole('button', {name: 'Проверить подключение Ollama'}).click();
+  await page.getByText('Ollama недоступна: SERVICE_UNAVAILABLE', {exact: true}).waitFor();
   await page.unroute('**/api/providers/ollama');
-  await page.getByRole('button', {name: 'Check Ollama connection'}).click();
-  await page.getByText(/^Ready: qwen2.5-coder:3b/).waitFor();
-  await page.getByLabel('Method', {exact: true}).selectOption('Both');
-  await page.getByLabel('Requirements', {exact: true}).selectOption('Both');
-  await page.getByRole('button', {name: 'Run BugsInPy pilot'}).click();
+  await page.getByRole('button', {name: 'Проверить подключение Ollama'}).click();
+  await page.getByText(/^Подключено qwen2.5-coder:3b/).waitFor();
+  await page.getByLabel('Метод', {exact: true}).selectOption('Both');
+  await page.getByLabel('Требования', {exact: true}).selectOption('Both');
+  await page.getByRole('button', {name: 'Запустить пилот BugsInPy'}).click();
   await page.waitForURL(url => url.searchParams.has('session'));
   const sessionId = new URL(page.url()).searchParams.get('session');
   let runs;

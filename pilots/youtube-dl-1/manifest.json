@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "purpose": "bugsinpy-pilot",
+  "id": "youtube-dl-1",
+  "status": "candidate",
+  "reason": "Existing pilot reused to verify corpus infrastructure.",
+  "upstream": "https://github.com/ytdl-org/youtube-dl",
+  "bugsinpy": {
+    "project": "youtube-dl",
+    "bug_id": 1,
+    "catalog_commit": "11c5f1eea954a42132cfd06bf257766a7963e0fd",
+    "catalog_python": "3.7.0"
+  },
+  "license": {
+    "identifier": "Unlicense",
+    "evidence": {
+      "path": "license.txt",
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+    }
+  },
+  "interface": {
+    "module": "youtube_dl.utils",
+    "name": "match_str",
+    "signature": "(filter_str, dct)"
+  },
+  "buggy": {
+    "commit": "99036a1298089068dcf80c0985bfcc3f8c24f281",
+    "python": "3.7.17",
+    "image": "python:3.7.17-slim-bullseye@sha256:603879aeff06df23f0d392a19f7ce02aa85e14e6b4d25fd9647b116e0cb93467",
+    "platform": "linux/amd64",
+    "dependencies": {
+      "path": "dependencies.txt",
+      "sha256": "c547ddf34d8fbf21c4c18bcddfc8b701fd541f0ffbc60d2322c8440e6a22947a"
+    },
+    "environment": {
+      "path": "Dockerfile",
+      "sha256": "fb268652cf77b5a40ac07124e47d92608787e0acaef5f73beae9d92ed8871124"
+    },
+    "sources": [
+      {
+        "path": "buggy-context.txt",
+        "sha256": "744b99b6fe06269f45279791fa5c3bf37e41ad3d334b36c6d361a131d53093f7"
+      }
+    ],
+    "archive": {
+      "url": "https://codeload.github.com/ytdl-org/youtube-dl/tar.gz/99036a1298089068dcf80c0985bfcc3f8c24f281",
+      "sha256": "26790fd4f0ee95bb4b8cb266e296dbae35dbede4d7c224ea829623b0dddcff66"
+    }
+  },
+  "fixed": {
+    "commit": "1cc47c667419e0eadc0a6989256ab7b276852adf",
+    "python": "3.7.17",
+    "image": "python:3.7.17-slim-bullseye@sha256:603879aeff06df23f0d392a19f7ce02aa85e14e6b4d25fd9647b116e0cb93467",
+    "platform": "linux/amd64",
+    "dependencies": {
+      "path": "dependencies.txt",
+      "sha256": "c547ddf34d8fbf21c4c18bcddfc8b701fd541f0ffbc60d2322c8440e6a22947a"
+    },
+    "environment": {
+      "path": "Dockerfile",
+      "sha256": "fb268652cf77b5a40ac07124e47d92608787e0acaef5f73beae9d92ed8871124"
+    },
+    "sources": [],
+    "archive": {
+      "url": "https://codeload.github.com/ytdl-org/youtube-dl/tar.gz/1cc47c667419e0eadc0a6989256ab7b276852adf",
+      "sha256": "eb9a360a7924b969a3a73cc113a2664555957fc0f097dd6c2feceba078b5fc36"
+    }
+  },
+  "requirements": {
+    "Full": {
+      "path": "full.txt",
+      "sha256": "6cf2c7df3539ad37b4fc7d3605ce8c0d6305b563e3ab14e30bdbdbca17a5e54f"
+    },
+    "Short": {
+      "path": "short.txt",
+      "sha256": "d2d709fc6e605fe628985fd13ae5849fac08d23882e1c34f3fb970d205810194"
+    }
+  },
+  "context": {
+    "review": {
+      "path": "context-review.txt",
+      "sha256": "71a62a66522da4debe3c5e02bad0616c28af2d3cf5577c92d9efcad9fcdf43fb"
+    },
+    "sources": [
+      "buggy-context.txt"
+    ]
+  },
+  "regression": {
+    "archive_member": {
+      "path": "test/test_utils.py",
+      "sha256": "9f89df328fda10e6249c7fd89d85f62eec7888508c6c1e5c5fc7aefe44949054"
+    },
+    "evidence": {
+      "path": "README.md",
+      "sha256": "b28fa721b1f1c11334f9186583743e13c01e5fcbf1431d656cb4cf42b74d54be"
+    },
+    "buggy": "FAIL",
+    "fixed": "PASS"
+  },
+  "patches": [],
+  "qa": {
+    "recipe": {
+      "path": "Dockerfile",
+      "sha256": "fb268652cf77b5a40ac07124e47d92608787e0acaef5f73beae9d92ed8871124"
+    },
+    "test": "test.test_utils.TestUtil.test_match_str",
+    "module_sha256": {
+      "buggy": "8a7b4c4048bebe23a7d0d5ab76bc66619e9fba52ec43ae5de8d08d4486aefdc2",
+      "fixed": "73c04d7f96d4b5e398ad45f5133abf8dae8940055a24a822d61165980c147955"
+    }
+  }
+}

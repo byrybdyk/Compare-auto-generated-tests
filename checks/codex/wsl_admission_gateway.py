@@ -6,6 +6,7 @@ import json
 import os
 import signal
 import socket
+import sqlite3
 import ssl
 import subprocess
 import threading
@@ -14,6 +15,7 @@ import uuid
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from contextlib import closing
 
 FIELDS = {"context", "requirements", "budget_ms"}
 MAX_BODY = 32768
@@ -82,14 +84,18 @@ def parse_request(raw):
 
 
 class Job:
-    def __init__(self, request, command):
+    def __init__(self, request, command, record=lambda *_: None):
         request = dict(request)
         self.id = request.pop('generation_id', uuid.uuid4().hex)
         self.events = []
         self.lock = threading.Condition()
         self.finished = False
+        self.final_state = None
         self.terminal = False
         self.started = False
+        self.dispatch_possible = False
+        self.record = record
+        self.created = time.monotonic()
         self.cancelled = False
         self.bytes = 0
         request = {**request, "deadline_unix_ms": int(time.time() * 1000) + request["budget_ms"]}
@@ -136,11 +142,14 @@ class Job:
                 except ValueError:
                     continue
                 if not isinstance(event, dict) or event.get("type") not in {
-                    "started", "delta", "completed", "interrupted", "error", "device_code",
+                    "dispatch_possible", "started", "delta", "completed", "interrupted", "error", "device_code",
                 }:
                     continue
                 with self.lock:
                     if self.terminal:
+                        continue
+                    if event["type"] == "dispatch_possible":
+                        self.dispatch_possible = True
                         continue
                     self.bytes += len(line.encode())
                     if self.bytes > MAX_EVENTS_BYTES:
@@ -151,6 +160,7 @@ class Job:
                         break
                     self.events.append(event)
                     self.started |= event["type"] == "started"
+                    self.dispatch_possible |= self.started
                     self.terminal = event["type"] in {"completed", "interrupted", "error"}
                     self.lock.notify_all()
         except (OSError, UnicodeError):
@@ -167,8 +177,32 @@ class Job:
             with self.lock:
                 if not self.terminal:
                     self.events.append({"type": "error", "code": "PROVIDER_UNAVAILABLE"})
+                self.terminal = True
+                self.final_state = self.state(finished=True)
+                try:
+                    self.record(self.id, self.final_state)
+                except sqlite3.Error:
+                    # The durable admission record still precludes replay.
+                    pass
                 self.finished = True
                 self.lock.notify_all()
+
+    def state(self, *, finished=None):
+        if self.final_state is not None:
+            return self.final_state
+        finished = self.finished if finished is None else finished
+        final = self.events[-1] if finished and self.events else {}
+        proof = {"reason": final["code"]} if final.get("type") == "error" and "code" in final else {}
+        if final.get("code") == "PREFLIGHT_RPC_FAILED" and not self.dispatch_possible:
+            proof = {"dispatch": "not_sent", "reason": final["code"],
+                     "rpc": final.get("rpc"), "failure": final.get("failure"),
+                     "rpc_code": final.get("rpc_code")}
+        elif final.get("code") == "WAITING_FOR_QUOTA":
+            proof = {"reason": final["code"], "resetHint": final.get("resetHint")}
+        return {"id": self.id, "started": self.started, "terminal": self.terminal,
+                "finished": finished, "dispatch": "possible" if self.dispatch_possible else "unknown",
+                **({"elapsed_seconds": time.monotonic() - self.created} if finished else {}),
+                **proof}
 
     def cancel(self):
         with self.lock:
@@ -191,17 +225,19 @@ class Job:
         offset = 0
         while True:
             with self.lock:
-                self.lock.wait_for(lambda: offset < len(self.events) or self.finished or self.terminal)
-                chunk = self.events[offset:]
+                self.lock.wait_for(lambda: offset < len(self.events) - (self.terminal and not self.finished)
+                                   or self.finished)
+                end = len(self.events) - (self.terminal and not self.finished)
+                chunk = self.events[offset:end]
                 offset += len(chunk)
-                finished = self.finished or self.terminal
+                finished = self.finished
             yield from chunk
             if finished:
                 return
 
 
 class Gateway(ThreadingHTTPServer):
-    def __init__(self, address, token, command, status_command, login_command, tls):
+    def __init__(self, address, token, command, status_command, login_command, tls, state_path=None):
         super().__init__(address, Handler)
         self.token = token
         self.command = command
@@ -214,6 +250,23 @@ class Gateway(ThreadingHTTPServer):
         self.reconciling_groups = {}
         self.cancelled_ids = set()
         self.used_ids = set()
+        self.state_path = state_path
+        if state_path:
+            with closing(sqlite3.connect(state_path)) as db, db:
+                db.execute("CREATE TABLE IF NOT EXISTS admissions (id TEXT PRIMARY KEY, state TEXT NOT NULL)")
+
+    def record(self, identifier, state):
+        if self.state_path:
+            with closing(sqlite3.connect(self.state_path)) as db, db:
+                db.execute("INSERT OR REPLACE INTO admissions VALUES (?,?)", (identifier, json.dumps(state)))
+
+    def recorded(self, identifier):
+        if self.state_path:
+            with closing(sqlite3.connect(self.state_path)) as db:
+                row = db.execute("SELECT state FROM admissions WHERE id=?", (identifier,)).fetchone()
+                if row:
+                    return json.loads(row[0])
+        return None
 
     def process_request_thread(self, request, client_address):
         try:
@@ -264,6 +317,10 @@ class Handler(BaseHTTPRequestHandler):
             return False
         with self.server.lock:
             current = self.server.job
+            recorded = getattr(self.server, 'recorded', lambda _: None)(match[1])
+            if not stop and recorded and recorded.get('finished') and (not current or current.id != match[1]):
+                self.reply(200, recorded)
+                return True
             if current and (current.id == match[1] or not current.finished):
                 return False
             commands = [self.server.command, self.server.login_command]
@@ -313,8 +370,8 @@ class Handler(BaseHTTPRequestHandler):
             job = self.job_at('state')
             if job:
                 with job.lock:
-                    self.reply(200, {'id': job.id, 'started': job.started,
-                                     'terminal': job.terminal, 'finished': job.finished})
+                    state = job.state()
+                self.reply(200, state)
             return
         job = self.job_at("events")
         if not job:
@@ -363,22 +420,40 @@ class Handler(BaseHTTPRequestHandler):
     def start_job(self, request, command, *, login=False):
         with self.server.lock:
             identifier = request.get('generation_id')
+            record = getattr(self.server, 'record', lambda *_: None) if not login else lambda *_: None
+
+            def reject(status, code):
+                state = {"id": identifier, "dispatch": "not_sent", "reason": code,
+                         "started": False, "terminal": True, "finished": True,
+                         "elapsed_seconds": 0, "submit_status": status}
+                if identifier:
+                    record(identifier, state)
+                self.reply(status, {"code": code, **state})
+
             if identifier in self.server.cancelled_ids:
                 self.reply(409, {'code': 'CANCELLED'})
                 return
-            if identifier in self.server.used_ids:
+            if identifier in self.server.used_ids or (
+                identifier and getattr(self.server, 'recorded', lambda _: None)(identifier) is not None
+            ):
                 self.reply(409, {'code': 'DUPLICATE_GENERATION'})
                 return
             if self.server.job and not self.server.job.finished:
                 if login and self.server.job.is_login and not self.server.job.terminal:
                     self.reply(200, {"id": self.server.job.id})
                 else:
-                    self.reply(409, {"code": "BUSY"})
+                    reject(409, "BUSY")
                 return
+            if not login and (owned_job_groups([self.server.command, self.server.login_command])
+                              or pending_gateway_forks()):
+                reject(409, "BUSY")
+                return
+            if identifier:
+                record(identifier, {"id": identifier})
             try:
-                job = Job(request, command)
+                job = Job(request, command, record)
             except OSError:
-                self.reply(503, {"code": "SERVICE_UNAVAILABLE"})
+                reject(503, "SERVICE_UNAVAILABLE")
                 return
             job.is_login = login
             self.server.job = job
@@ -404,7 +479,8 @@ def main():
     with Gateway(("127.0.0.1", args.port), token,
                  ["sh", wrapper, "turn", args.staged],
                  ["sh", wrapper, "ready-rpc", args.staged],
-                 ["sh", wrapper, "login-rpc", args.staged], context) as gateway:
+                 ["sh", wrapper, "login-rpc", args.staged], context,
+                 args.token_file.with_name("admissions.sqlite3")) as gateway:
         print("WSL admission gateway listening on loopback.", flush=True)
         gateway.serve_forever()
 

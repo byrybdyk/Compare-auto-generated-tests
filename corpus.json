@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "technical": [
+    {
+      "action": "include",
+      "id": "neutral-scale",
+      "manifest": "checks/corpus/fixtures/neutral/manifest.json",
+      "reason": "Exercise the corpus validator with a first-party synthetic fixture."
+    }
+  ],
+  "pilot": [
+    {
+      "action": "include",
+      "id": "youtube-dl-1",
+      "manifest": "pilots/youtube-dl-1/manifest.json",
+      "reason": "Reuse the existing BugsInPy pilot to verify the original regression and public interface."
+    }
+  ],
+  "scientific": []
+}

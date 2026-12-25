@@ -13,7 +13,7 @@ from urllib.request import HTTPHandler, ProxyHandler, Request, build_opener
 
 from app.codex_provider import RejectRedirects
 from app.llm_provider import GenerationFailure
-from app.protocol_v2 import PROMPTS, PROMPT_VERSION, Target, build_artifact, content_hash, response_schema
+from app.protocol_v2 import ARTIFACT_VERSION, PROMPTS, PROMPT_VERSION, Target, build_artifact, content_hash, response_schema
 
 MODEL = 'qwen2.5-coder:3b'
 DIGEST = 'f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225'
@@ -53,6 +53,15 @@ class LocalHTTP(HTTPHandler):
 
 
 class OllamaProvider:
+    origin = None
+    version = VERSION
+    prompts = PROMPTS
+    prompt_version = PROMPT_VERSION
+    artifact_version = ARTIFACT_VERSION
+    response_limit = 131072
+    cold = True
+    capture_stream = False
+
     def __init__(self, configuration=None):
         self.configuration = configuration or OllamaConfiguration()
         self.connection = None
@@ -63,7 +72,7 @@ class OllamaProvider:
         if route not in {'/api/version', '/api/tags', '/api/chat', '/api/ps'} and not (
                 route == '/api/generate' and data == {'model': self.configuration.model, 'keep_alive': 0}):
             raise GenerationFailure('PROVIDER_ERROR')
-        request = Request(ORIGIN + route, data=None if data is None else json.dumps(data).encode(),
+        request = Request((self.origin or ORIGIN) + route, data=None if data is None else json.dumps(data).encode(),
                           headers={'Content-Type': 'application/json'})
         self.stream_socket = None
         self.connection = None
@@ -105,7 +114,7 @@ class OllamaProvider:
     def _readiness(self, budget):
         started = monotonic()
         with self.request('/api/version', budget) as response:
-            if json.loads(response.read(65537)) != {'version': VERSION}:
+            if json.loads(response.read(65537)) != {'version': self.version}:
                 raise GenerationFailure('VERSION_MISMATCH')
         with self.request('/api/tags', max(0.001, budget - (monotonic() - started))) as response:
             tags = json.loads(response.read(262145))
@@ -117,7 +126,7 @@ class OllamaProvider:
             raise GenerationFailure('MODEL_MISSING')
         if len(matches) != 1 or matches[0].get('digest') != self.configuration.digest:
             raise GenerationFailure('MODEL_MISMATCH')
-        return {'status': 'ready', 'model': self.configuration.model, 'digest': self.configuration.digest, 'version': VERSION}
+        return {'status': 'ready', 'model': self.configuration.model, 'digest': self.configuration.digest, 'version': self.version}
 
     def interrupt(self):
         connection = self.connection
@@ -172,7 +181,7 @@ class OllamaProvider:
                     sleep(0.05)
                 age = (datetime.now(timezone.utc) - datetime.fromisoformat(evidence['observed_at'])).total_seconds()
                 observed_at = datetime.fromisoformat(evidence['observed_at'])
-                if (evidence.get('schema') != 1 or evidence.get('platform') != 'docker' or evidence.get('version') != VERSION
+                if (evidence.get('schema') != 1 or evidence.get('platform') != 'docker' or evidence.get('version') != self.version
                         or evidence.get('observation_valid') is not True
                         or evidence.get('server_alive') is not True or evidence.get('runner_pids') != []
                         or not 0 <= age <= 2 or observed_at < started_at or evidence.get('idle_seconds', 0) < 0.75):
@@ -237,27 +246,36 @@ class OllamaProvider:
                 raise GenerationFailure('INVALID_CONTEXT') from error
             self.readiness(remaining())
             reset_started = monotonic()
-            with self.request('/api/generate', remaining(), {'model': self.configuration.model, 'keep_alive': 0}) as response:
-                unloaded = json.loads(response.read(65537))
-            if not isinstance(unloaded, dict) or unloaded.get('done') is not True or unloaded.get('done_reason') != 'unload':
-                raise GenerationFailure('CACHE_RESET_UNCONFIRMED')
+            if self.cold:
+                with self.request('/api/generate', remaining(), {'model': self.configuration.model, 'keep_alive': 0}) as response:
+                    unloaded = json.loads(response.read(65537))
+                if not isinstance(unloaded, dict) or unloaded.get('done') is not True or unloaded.get('done_reason') != 'unload':
+                    raise GenerationFailure('CACHE_RESET_UNCONFIRMED')
             while True:
                 with self.request('/api/ps', remaining()) as response:
                     loaded = json.loads(response.read(65537)).get('models')
                 if not isinstance(loaded, list):
                     raise GenerationFailure('CACHE_RESET_UNCONFIRMED')
-                if not any(item.get('name') == self.configuration.model or item.get('model') == self.configuration.model
-                           or item.get('digest') == self.configuration.digest for item in loaded):
+                matches = any(item.get('digest') == self.configuration.digest or
+                              item.get('name') == self.configuration.model or
+                              item.get('model') == self.configuration.model for item in loaded)
+                if not self.cold:
+                    if not matches:
+                        raise GenerationFailure('MODEL_NOT_WARM')
+                    break
+                if not matches:
                     break
                 sleep(min(0.1, remaining()))
             reset_seconds = monotonic() - reset_started
-            instruction = PROMPTS[method]
+            instruction = self.prompts[method]
             options = {**OPTIONS, 'seed': seed, 'temperature': temperature,
                        'num_ctx': self.configuration.num_ctx, 'num_predict': self.configuration.num_predict}
-            body = {'model': self.configuration.model, 'stream': True, 'format': response_schema(method),
+            body = {'model': self.configuration.model, 'stream': True, 'format': response_schema(method, self.artifact_version),
                     'options': options, 'truncate': False, 'shift': False,
                     'messages': [{'role': 'system', 'content': instruction},
                                  {'role': 'user', 'content': json.dumps(context)}]}
+            if self.capture_stream:
+                body['think'] = False
             service_instance = None
             try:
                 observation = json.loads(Path('/ollama-state/status.json').read_text())
@@ -268,8 +286,8 @@ class OllamaProvider:
             publish({'type': 'started', 'model': self.configuration.model, 'digest': self.configuration.digest, 'service_instance': service_instance,
                      'prompt_sha256': sha256(instruction.encode()).hexdigest(),
                      'prompt': instruction, 'schema': body['format'], 'parameters': options,
-                     'cache_reset': {'model_unloaded': True, 'seconds': reset_seconds}})
-            publish({'type': 'request', 'body': body, 'prompt_version': PROMPT_VERSION,
+                     'cache_reset': {'model_unloaded': self.cold, 'seconds': reset_seconds}})
+            publish({'type': 'request', 'body': body, 'prompt_version': self.prompt_version,
                      'request_sha256': sha256(json.dumps(body).encode()).hexdigest(),
                      'context_sha256': content_hash(context)})
             terminal = None
@@ -277,6 +295,8 @@ class OllamaProvider:
                 while True:
                     remaining()
                     line = response.readline(65537)
+                    if line and self.capture_stream:
+                        publish({'type': 'response_line', 'hex': line.hex()})
                     remaining()
                     if not line:
                         break
@@ -299,7 +319,7 @@ class OllamaProvider:
                     if not isinstance(chunk, str):
                         raise GenerationFailure('INCOMPLETE_RESPONSE')
                     text += chunk
-                    if len(text) > 131072:
+                    if len(text) > self.response_limit:
                         raise GenerationFailure('RESULT_TOO_LARGE')
                     if chunk:
                         publish({'type': 'delta', 'text': chunk})
@@ -311,14 +331,17 @@ class OllamaProvider:
                          'prompt_eval_count': terminal.get('prompt_eval_count'),
                          'prompt_eval_cached_count': terminal.get('prompt_eval_cached_count'),
                          'eval_count': terminal.get('eval_count'), 'response_bytes': len(text.encode()),
-                         'load_duration_ns': terminal.get('load_duration')})
+                         'load_duration_ns': terminal.get('load_duration'),
+                         'prompt_eval_duration_ns': terminal.get('prompt_eval_duration'),
+                         'eval_duration_ns': terminal.get('eval_duration'),
+                         'total_duration_ns': terminal.get('total_duration')})
             if terminal and terminal.get('done_reason') == 'length':
                 raise GenerationFailure('OUTPUT_LIMIT_EXCEEDED')
             if not terminal or terminal.get('done_reason') != 'stop':
                 raise GenerationFailure('INCOMPLETE_RESPONSE')
             try:
                 result = json.loads(text)
-                code = build_artifact(result, method, target)
+                code = build_artifact(result, method, target, artifact_version=self.artifact_version)
             except (TypeError, ValueError) as error:
                 publish({'type': 'artifact_rejected', 'detail': str(error)})
                 raise GenerationFailure('ARTIFACT_CONTRACT') from error

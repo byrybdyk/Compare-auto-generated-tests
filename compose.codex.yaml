@@ -2,6 +2,7 @@ services:
   web:
     environment:
       CODEX_GATEWAY_CONFIG: /run/secrets/benchmark_codex_gateway
+      BENCHMARK_CODEX_UI_DEMONSTRATION: ${BENCHMARK_CODEX_UI_DEMONSTRATION:-0}
     secrets:
       - benchmark_codex_gateway
 secrets:

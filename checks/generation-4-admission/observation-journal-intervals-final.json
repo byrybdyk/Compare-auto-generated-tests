@@ -1,0 +1,44 @@
+{
+    "candidate":  "f30a59dbed1b0a42cfa63ebc36b9a3c3c4725472",
+    "scientific":  false,
+    "intervals":  [
+                      {
+                          "variant":  "Full",
+                          "generation_seconds":  49.1203180550001,
+                          "budget_per_revision_seconds":  70.8796819449999,
+                          "source_artifact_sha256":  "f642904affb544b31479c79f5591c2c1d1a26a04e2927570a02bbdbfadfed320",
+                          "source_run_id":  "867e94c33da64be5908c99a812ac41c7",
+                          "runner_observations":  35368,
+                          "worker_observations":  35368,
+                          "completed_checks":  29673,
+                          "unique_findings":  5587,
+                          "metrics":  {
+                                          "D":  "UNKNOWN",
+                                          "F":  "UNKNOWN"
+                                      },
+                          "delivery_incomplete":  false,
+                          "archive_manifest_verified":  true,
+                          "offline_recompute_matched":  true,
+                          "archive_sha256":  "8c72a3dc36b8bdc61d4d23cf7bbcb4eac4ed6a2b92fa715b09e7c66351c9c1b5"
+                      },
+                      {
+                          "variant":  "Short",
+                          "generation_seconds":  42.81487366200008,
+                          "budget_per_revision_seconds":  77.18512633799992,
+                          "source_artifact_sha256":  "636279e74cfb49c6d5c82697b3226bebc39a8db3b1e4a3d48c9ed54770ad1956",
+                          "source_run_id":  "4ef8c82a8f9a4afa99d2d8249d1c35f5",
+                          "runner_observations":  43733,
+                          "worker_observations":  43733,
+                          "completed_checks":  34762,
+                          "unique_findings":  8839,
+                          "metrics":  {
+                                          "D":  "UNKNOWN",
+                                          "F":  "UNKNOWN"
+                                      },
+                          "delivery_incomplete":  false,
+                          "archive_manifest_verified":  true,
+                          "offline_recompute_matched":  true,
+                          "archive_sha256":  "5b0162244f3a22618d27e3a1e76cb1f3799289e0691948ec829d7d61524284d6"
+                      }
+                  ]
+}

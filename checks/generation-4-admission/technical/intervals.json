@@ -1,0 +1,85 @@
+{
+  "module": "intervals",
+  "name": "normalize",
+  "signature": "(intervals, *, ceiling=None)",
+  "short": "Return sorted, merged half-open integer intervals. Omit empty ranges.",
+  "full": "Each interval is a pair of integers (start, stop). Reject start > stop with ValueError. Sort by start and merge overlapping or adjacent ranges. Omit empty ranges. If ceiling is provided, clip each stop to ceiling and omit ranges empty after clipping. Return a fresh list of tuples.",
+  "fixed": "def normalize(intervals, *, ceiling=None):\n    ranges = []\n    for start, stop in intervals:\n        if start > stop:\n            raise ValueError('reversed interval')\n        if ceiling is not None:\n            stop = min(stop, ceiling)\n        if start < stop:\n            ranges.append((start, stop))\n    merged = []\n    for start, stop in sorted(ranges):\n        if merged and start <= merged[-1][1]:\n            left, right = merged[-1]\n            merged[-1] = (left, max(right, stop))\n        else:\n            merged.append((start, stop))\n    return merged\n",
+  "cases": [
+    {
+      "args": [
+        [
+          [
+            3,
+            5
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "kwargs": {},
+      "want": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          5
+        ]
+      ],
+      "different": false
+    },
+    {
+      "args": [
+        [
+          [
+            2,
+            2
+          ]
+        ]
+      ],
+      "kwargs": {},
+      "want": [],
+      "different": true
+    },
+    {
+      "args": [
+        [
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            4
+          ]
+        ]
+      ],
+      "kwargs": {},
+      "want": [
+        [
+          1,
+          4
+        ]
+      ],
+      "different": true
+    },
+    {
+      "args": [
+        [
+          [
+            4,
+            2
+          ]
+        ]
+      ],
+      "kwargs": {},
+      "raises": "ValueError",
+      "different": false
+    }
+  ],
+  "buggy": "def normalize(intervals, *, ceiling=None):\n    ranges = []\n    for start, stop in intervals:\n        if start > stop:\n            raise ValueError('reversed interval')\n        if ceiling is not None:\n            stop = min(stop, ceiling)\n        if start <= stop:\n            ranges.append((start, stop))\n    merged = []\n    for start, stop in sorted(ranges):\n        if merged and start < merged[-1][1]:\n            left, right = merged[-1]\n            merged[-1] = (left, max(right, stop))\n        else:\n            merged.append((start, stop))\n    return merged\n"
+}

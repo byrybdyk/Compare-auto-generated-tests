@@ -1,5 +1,6 @@
 import unittest
 
+from app.diagnostics_view import report_run
 from app.reporting import build_report
 
 
@@ -10,6 +11,22 @@ def run(defect, d, f, *, status='COMPLETED', provider='Ollama', attempts=1):
 
 
 class ReportingTests(unittest.TestCase):
+    def test_recheck_summary_preserves_finding_snapshot(self):
+        record = run('one', 1, 0)
+        finding = {'stage': 'counterexample', 'counterexample_id': 'first',
+                   'revision': 'buggy', 'reproduction': 'NOT_RECHECKED'}
+        confirmation = {**finding, 'stage': 'recheck', 'reproduction': 'REPRODUCED'}
+        pending = {**finding, 'stage': 'recheck', 'counterexample_id': 'second'}
+        plan = {'stage': 'replay_plan', 'selected': [{'counterexample_id': 'first',
+                                                     'reproduction': 'REPRODUCED'}]}
+        record['events'][:0] = [finding, confirmation, pending, plan]
+        full = build_report([record])['runs'][0]
+        compact = build_report([record], include_events=False, prepare_run=report_run)['runs'][0]
+        self.assertEqual(full['rechecks'], {'buggy / REPRODUCED': 1, 'buggy / NOT_RECHECKED': 1})
+        self.assertEqual(compact['rechecks'], full['rechecks'])
+        self.assertEqual(full['reproduction'][0]['reproduction'], 'NOT_RECHECKED')
+        self.assertEqual(full['events'][3]['selected'][0]['reproduction'], 'REPRODUCED')
+
     def test_configurations_of_the_same_model_are_not_pooled(self):
         rows = [run('a', 1, 0), run('b', 0, 'UNKNOWN')]
         for item, configuration in zip(rows, ['ctx4096', 'ctx8192']):

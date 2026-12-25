@@ -7,11 +7,12 @@ const browser = await chromium.launch({channel: process.env.BENCHMARK_BROWSER ||
 try {
   const page = await browser.newPage();
   await page.goto(base);
-  await page.getByLabel('Provider', {exact: true}).selectOption('Ollama');
-  await page.getByLabel('Method', {exact: true}).selectOption('C');
-  await page.getByRole('button', {name: 'Run BugsInPy pilot'}).click();
-  await page.getByRole('heading', {name: 'generation_event', exact: true}).first().waitFor();
-  await page.getByRole('button', {name: 'Cancel session', exact: true}).click();
+  await page.getByLabel('Провайдер', {exact: true}).selectOption('Ollama');
+  await page.getByLabel('Метод', {exact: true}).selectOption('C');
+  await page.getByLabel('Требования', {exact: true}).selectOption('Full');
+  await page.getByRole('button', {name: 'Запустить пилот BugsInPy'}).click();
+  await page.getByRole('heading', {name: 'Событие генерации', exact: true}).first().waitFor();
+  await page.getByRole('button', {name: 'Отменить сессию', exact: true}).click();
   await page.getByText('USER_CANCELLED', {exact: true}).first().waitFor();
   const id = new URL(page.url()).searchParams.get('run');
   const record = await (await page.request.get(`${base}/api/runs/${id}`)).json();

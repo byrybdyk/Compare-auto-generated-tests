@@ -1,0 +1,103 @@
+{
+  "module": "journal",
+  "name": "select",
+  "signature": "(entries, after, *, limit=None, category=None)",
+  "short": "Return the matching journal rows in sequence order.",
+  "full": "Rows are tuples (sequence, category, payload) ordered by sequence. Select rows with sequence strictly greater than after. If category is provided, require an exact match. If limit is provided, return at most that many matching rows. Negative limits raise ValueError and zero produces an empty list. Return a fresh list without mutating inputs.",
+  "fixed": "def select(entries, after, *, limit=None, category=None):\n    if limit is not None and limit < 0:\n        raise ValueError('negative limit')\n    result = []\n    for entry in entries:\n        sequence, entry_category, _ = entry\n        if sequence > after and (category is None or entry_category == category):\n            result.append(entry)\n    return result if limit is None else result[:limit]\n",
+  "cases": [
+    {
+      "args": [
+        [
+          {
+            "$tuple": [
+              1,
+              "A",
+              "x"
+            ]
+          },
+          {
+            "$tuple": [
+              2,
+              "B",
+              "y"
+            ]
+          }
+        ],
+        0
+      ],
+      "kwargs": {
+        "category": "B"
+      },
+      "want": [
+        [
+          2,
+          "B",
+          "y"
+        ]
+      ],
+      "different": false
+    },
+    {
+      "args": [
+        [
+          {
+            "$tuple": [
+              1,
+              "A",
+              "x"
+            ]
+          },
+          {
+            "$tuple": [
+              2,
+              "B",
+              "y"
+            ]
+          }
+        ],
+        1
+      ],
+      "kwargs": {},
+      "want": [
+        [
+          2,
+          "B",
+          "y"
+        ]
+      ],
+      "different": true
+    },
+    {
+      "args": [
+        [
+          {
+            "$tuple": [
+              1,
+              "A",
+              "x"
+            ]
+          }
+        ],
+        0
+      ],
+      "kwargs": {
+        "limit": 0
+      },
+      "want": [],
+      "different": true
+    },
+    {
+      "args": [
+        [],
+        0
+      ],
+      "kwargs": {
+        "limit": -1
+      },
+      "raises": "ValueError",
+      "different": false
+    }
+  ],
+  "buggy": "def select(entries, after, *, limit=None, category=None):\n    if limit is not None and limit < 0:\n        raise ValueError('negative limit')\n    result = []\n    for entry in entries:\n        sequence, entry_category, _ = entry\n        if sequence >= after and (category is None or entry_category == category):\n            result.append(entry)\n    return result if not limit else result[:limit]\n"
+}

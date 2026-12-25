@@ -6,10 +6,12 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "pdfmake": "0.2.20",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },
   "devDependencies": {
+    "@types/pdfmake": "0.2.12",
     "@types/react": "19.1.2",
     "@types/react-dom": "19.1.2",
     "playwright": "1.65.1",
